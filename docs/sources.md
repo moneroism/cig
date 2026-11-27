@@ -154,6 +154,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | libksba | gnupg.org | upstream GPG signature |
 | libnl | github.com | upstream GPG signature |
 | libpng | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| libtasn1 | ftp.gnu.org | upstream GPG signature |
 | libtool | ftp.gnu.org | upstream GPG signature |
 | libudev-zero | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | libxkbcommon | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -244,4 +245,4 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | zlib | github.com | upstream GPG signature |
 | zstd | github.com | upstream GPG signature |
 
-105 sources verified, 518 flagged.
+106 sources verified, 518 flagged.

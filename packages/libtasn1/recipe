@@ -1,0 +1,12 @@
+# libtasn1 - ASN.1 library (GnuTLS reads certificates with it; gnutls 3.8.14 no longer bundles
+# a copy). Only the library: the asn1Parser/asn1Coding/asn1Decoding tools are left out
+name=libtasn1
+version=4.21.0
+license="LGPL-2.1-or-later"
+source="https://ftp.gnu.org/gnu/libtasn1/libtasn1-$version.tar.gz"
+keys="B1D2BD1375BECB784CF4F8C4D73CF638C53C06BE"
+signature="https://ftp.gnu.org/gnu/libtasn1/libtasn1-$version.tar.gz.sig"
+sha256="1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87"
+style=gnu
+configure_args="--disable-doc --disable-valgrind-tests"
+post_install() { rm -f "$DEST"/usr/bin/asn1Parser "$DEST"/usr/bin/asn1Coding "$DEST"/usr/bin/asn1Decoding; rmdir "$DEST/usr/bin" 2>/dev/null || true; }
