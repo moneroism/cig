@@ -27,7 +27,7 @@ MEDIA_PKGS="$REPO/media-build/pkgs"
 OWN="cig-base cig-tools cig-check pixel clock"
 SKIP="linux linux-firmware cig-installer cig-live"
 
-[ -d "$DEV/pkgs" ] || die "$DEV/pkgs: no such folder (mount the dev image: see CLAUDE.md, or name its /var/cig)"
+[ -d "$DEV/pkgs" ] || die "$DEV/pkgs: no such folder (mount the dev image first, or name its /var/cig)"
 command -v gh > /dev/null || die "gh is not installed (sudo xbps-install -S github-cli; gh auth login)"
 gh auth status > /dev/null 2>&1 || die "gh is not logged in: gh auth login"
 FPR=$(awk '!/^#/ && NF { print $1; exit }' "$REPO/release-key")
