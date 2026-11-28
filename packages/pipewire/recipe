@@ -6,12 +6,12 @@
 # docs/sources.md). Both tarballs hold exactly their tag's tree, whose git archive matches the
 # BLAKE2 sums in Arch's PKGBUILDs for the same releases (checked 2026-11-03).
 name=pipewire
-version=1.6.11
+version=1.6.12
 _wpver=0.5.19
 license="MIT AND LGPL-2.1-or-later"
 source="pipewire-$version.tar.gz::https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/$version/pipewire-$version.tar.gz
     wireplumber-$_wpver.tar.gz::https://gitlab.freedesktop.org/pipewire/wireplumber/-/archive/$_wpver/wireplumber-$_wpver.tar.gz"
-sha256="f3f70c4af173cc93d05070a9d412efe3ef5889bdf4ac32298e2c0d9ae1350559 f9454eae3a5a6ca903c05ead2a7e47d7d3957fb0ffac3ebb11d92842603ae80f"
+sha256="73dd5d5c7e67993d33de0930df5189bd5cb8883d8e3c81ab7866b1370f029eb3 f9454eae3a5a6ca903c05ead2a7e47d7d3957fb0ffac3ebb11d92842603ae80f"
 depends="alsa-lib glib libudev-zero ncurses"
 makedepends="meson pkgconf lua"
 style=meson
