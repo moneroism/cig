@@ -3,6 +3,7 @@
 # when such a component does.
 name=dbus
 version=1.16.4
+rel=2
 license="AFL-2.1 OR GPL-2.0-or-later"
 source="https://dbus.freedesktop.org/releases/dbus/dbus-$version.tar.xz"
 keys="DA98F25C0871C49A59EAFF2C4DE8FF2A63C7CC90"
@@ -19,6 +20,9 @@ meson_args="-Dsystemd=disabled -Dx11_autolaunch=disabled -Dselinux=disabled -Dap
     -Druntime_dir=/run -Dsystem_socket=/run/dbus/system_bus_socket"
 do_install() {
     style_install
+    # the activation helper starts system services on demand; cig starts them with runit, and
+    # packaging (root:root) clears its setuid bit, so it could never run: left out
+    rm -f "$DEST/usr/libexec/dbus-daemon-launch-helper"
     cp -R "$PKGDIR/files/etc" "$DEST/"
 }
 post_install() {
