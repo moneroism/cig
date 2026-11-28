@@ -79,3 +79,6 @@ src/pixel/pixel
 src/clock/clock
 __pycache__/
 src/libre/libre-test
+
+# Chromium built in the dev chroot on the host disk (CIG_VAR=/cig/chromium-build)
+/chromium-build/
