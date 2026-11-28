@@ -3,6 +3,7 @@
 /* audit.c - check the system against the inventory */
 #include <dirent.h>
 #include <elf.h>
+#include <errno.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -421,8 +422,18 @@ int audit(bool quick)
 					continue;
 				rel += 2;
 				char *full = xasprintf("%s/%s", D, rel);
-				if (!sha256_file(full, hex) || strncmp(hex, l, 64))
+				errno = 0;
+				if (!sha256_file(full, hex)) {
+					/* a file kept from users (dbus's launch helper is 0110) is not modified */
+					if (errno == EACCES)
+						flag("%s: unreadable file (audit as root to check it): %s", e->name, rel);
+					else if (errno == ENOENT)
+						flag("%s: missing file: %s", e->name, rel);
+					else
+						flag("%s: cannot read file: %s (%s)", e->name, rel, strerror(errno));
+				} else if (strncmp(hex, l, 64)) {
 					flag("%s: modified file: %s", e->name, rel);
+				}
 				free(full);
 			}
 			free(sf);
