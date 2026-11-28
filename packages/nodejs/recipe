@@ -20,7 +20,7 @@ pre_build() {
 }
 do_build() {
     ./configure --prefix=/usr --shared-openssl --shared-zlib --with-intl=small-icu \
-        --without-npm --without-corepack
+        --without-npm   # (Node.js 25+ no longer bundles corepack: --without-corepack is gone)
     make BUILDTYPE=Release
 }
 do_install() { make DESTDIR="$DEST" install; }
