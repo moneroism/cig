@@ -35,8 +35,9 @@ into `/usr/lib/os-release` of every installed system.
 | 0.1.0 | Phase 0 + 1: boots in QEMU, fully managed by smoke |
 | 0.2.0 | Phase 2: the installer installs a bootable system |
 | 0.2.1 | partition editor and swap, signature URLs, fixes |
-| 0.3.0 | Phase 3: install media (ISO) and first bare-metal install ← current |
-| 0.4.0 | Phase 4: optional components |
+| 0.3.0 | Phase 3: install media (ISO) and first bare-metal install |
+| 0.4.0 | Phase 4: optional components (built and installed on the laptop; not published) |
+| 0.4.1 | netinstall medium and the signed package pool; the first signed release ← current |
 | 0.5.0 | Phase 5: security layers |
 | 1.0.0 | stable on real hardware |
 
@@ -206,9 +207,15 @@ Status (2026-10-06): the recipes are done (Mesa 26.2 with RADV and Zink, no LLVM
 softpipe; Vulkan loader; glslang); wlroots gets its GLES2/Vulkan renderers when an AMD GPU
 is detected, and everything else renders with pixman. Not yet tested on the RX570.
 
+Status (2026-11-27, 0.4.1): Intel too (the laptop's GPU): Mesa builds Iris (OpenGL/GLES) and
+ANV (Vulkan) when an Intel GPU is detected, still without LLVM on the installed system (Intel's
+shader library is compiled at build time by mesa-clc, a build tool that needs LLVM; it is never
+installed). Chromium ran on the laptop without GPU acceleration in 0.4.0 (Mesa had no Intel driver
+then); a GPU test with 0.4.1's Mesa is still open.
 
 
-### Phase 4 – Optional components (0.4.0)
+
+### Phase 4 – Optional components ✅ done (0.4.0, 0.4.1)
 
 - **package catalog** in the installer (a Packages screen: categories such as desktop,
   window managers, terminals, editors, development, network, sound; each package with its
@@ -288,7 +295,21 @@ is detected, and everything else renders with pixman. Not yet tested on the RX57
 
 **Exit criteria:** every component installs and works on the PC.
 
-### Phase 5 – Security layers (0.5.0)
+Status (2026-11-27, 0.4.1): the component sweep passes in QEMU (all optional components install
+one after another, `smoke audit` clean; graphical ones run in a headless session), and the laptop
+(ASUS E210MA) was installed from the 0.4.1 medium over WiFi with prebuilt packages: WiFi and
+Chromium work, about 100 MB of RAM with dwl; `smoke audit` reported only dbus's launch helper
+(unreadable to users, so a user's audit could not check it: since then the audit says so, and the
+helper, unused on cig, is no longer installed). 0.4.1 made the medium a
+**netinstall** medium: prebuilt packages come from cig's package pool (one index signed by a
+release key, every file's SHA256 in it), sources from their upstreams, and the ISO shrank from
+7.2 GiB to 3 GB (1.4 GB compressed). 0.4.1 is the first signed release (signed tag, signed SHA256SUMS,
+`cig-release.tar.gz` for `smoke update`). Open from the laptop: the internal microphone (playback
+not heard in the test), GPU acceleration with the new Intel driver, dead keys (no X11 Compose
+data yet). Added since: rofi (with gdk-pixbuf, PNG only), a clean Chromium build from the recipe
+(rel 3).
+
+### Phase 5 – Security layers (0.5.0) – in progress
 
 Each layer is optional in the installer.
 

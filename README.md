@@ -28,15 +28,17 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 |---|---|
 | **Base** | musl, BusyBox, sinit (PID 1, ~100 lines) + BusyBox runit, mdev, no systemd / udev / logind / X11 |
 | **Kernel** | linux-hardened 6.18 LTS, configured for the machine it runs on, signed modules, lockdown, booted by EFISTUB |
-| **Desktop** | Wayland: dwl + foot by default; sway, labwc, Chromium, PipeWire, Bluetooth and more as optional components |
+| **Desktop** | Wayland: dwl + foot by default; sway, labwc, Chromium, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
-> **Status:** 0.3.0 (beta), 0.4.0 in preparation. A bootable install medium (hybrid ISO: CD/DVD or
-> USB stick) runs a live system, and its installer installs a system that boots on its own with its
-> own linux-hardened kernel, signed modules and lockdown, and a Wayland desktop: tested in QEMU (UEFI)
-> and installed on a laptop (ASUS E210MA, eMMC). Phase 4 (optional components, the browser, the
-> libre-meter, `smoke update` from signed releases) is done in QEMU; its laptop test makes 0.4.0.
+> **Status:** 0.4.1 (beta), the first signed release; work on 0.5.0 (security layers) has begun.
+> The netinstall medium (hybrid ISO: CD/DVD or USB stick) runs a live system, and its installer
+> installs a system that boots on its own with its own linux-hardened kernel, signed modules and
+> lockdown, and a Wayland desktop with the components chosen (sway, labwc, PipeWire, Bluetooth,
+> Chromium, ...): prebuilt packages from cig's signed package pool, or compiled on the machine.
+> Tested in QEMU (UEFI) and installed on a laptop (ASUS E210MA, eMMC: WiFi, Chromium, about 100 MB
+> of RAM with dwl). Installed systems update themselves from signed releases (`smoke update`).
 > Not for daily use yet. See [`ROADMAP.md`](ROADMAP.md).
 
 ## Screenshots
@@ -102,7 +104,7 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
 | Admin | doas, for members of `wheel` (the only setuid program). `/etc/doas.conf` says `persist`: after a password the same terminal is not asked again for five minutes – a choice for usability; remove the word to be asked every time |
 | Packages | `cigbuild` builds, `smoke` installs: every package in its own folder under `/usr/pkg` |
 | TLS | OpenSSL 3.5 LTS |
-| Desktop | Wayland: dwl, foot (sway, labwc optional); CPU rendering (pixman) for now. No X11. |
+| Desktop | Wayland: dwl, foot (sway, labwc optional). GPU drivers from Mesa without LLVM for the detected GPU (AMD: RADV + Zink; Intel: Iris + ANV), otherwise CPU rendering (pixman). No X11. |
 | D-Bus | only with optional components that cannot work without it, all off by default: Bluetooth (BlueZ), the iwd WiFi daemon and the mako notification daemon (a session bus that startdwl starts only with mako); the system bus service runs only with BlueZ or iwd. Without BlueZ the Bluetooth drivers stay unloaded too (`cig-modload`; BlueZ installed later loads them when its service starts). PipeWire's Bluetooth audio is its own optional component (`pipewire-bluetooth`) for the same reason |
 | Sound | ALSA; PipeWire optional (off by default): WirePlumber, PulseAudio and ALSA compatibility, started per desktop session by `pipewire-launcher` (no systemd user units, no D-Bus); with it installed, ALSA programs play through PipeWire, so they need a running session |
 | Time | chrony with NTS (authenticated) to Netnod and PTB; Cloudflare only if neither answers within 60 s. Optional: off, no time server sees the machine |
@@ -363,7 +365,7 @@ sound, suspend); the report goes to `CIG-DATA` when the stick is plugged in, els
 
 ### Verifying a release
 
-From the release after 0.3.0 on, every release has a signed git tag `v<version>` and, next
+Since 0.4.1, every release has a signed git tag `v<version>` and, next
 to the ISO, `SHA256SUMS` with its detached signature `SHA256SUMS.asc` (both by the release
 key, `CD38EABE19D767349A620576BFD64F1940F00EA2`, in `release-key` and `keys/`). The ISO is
 published compressed, `cig-<version>.iso.xz` (Etcher and Rufus write it directly). With the
@@ -385,14 +387,15 @@ cig-<version>.iso` (the key must be listed in `release-key` with its public half
 `keys/<fingerprint>.gpg`, both committed; makes or checks the tag on the current commit,
 writes `cig-<version>.iso.xz`, writes and signs `cig-release.tar.gz` and `SHA256SUMS`,
 verifies them, pushes and uploads nothing). The release must be GitHub's "latest" release: `smoke update` fetches
-`releases/latest/download/`. `v0.2.0` and `v0.3.0` are unsigned.
+`releases/latest/download/`. `v0.2.0` and `v0.3.0` are unsigned; 0.4.0 was not published (0.4.1,
+the netinstall medium, replaced it).
 
 ### Testing in QEMU
 
 ```
 qemu-img create -f raw ~/cig-target.img 40G
-CIG_CDROM=~/cig/cig-0.3.0.iso CIG_TARGET=~/cig-target.img scripts/run-vm.sh   # the ISO as a CD
-CIG_IMG=~/cig/cig-0.3.0.iso CIG_TARGET=~/cig-target.img scripts/run-vm.sh     # as a disk (like a USB stick)
+CIG_CDROM=~/cig/cig-<version>.iso CIG_TARGET=~/cig-target.img scripts/run-vm.sh   # the ISO as a CD
+CIG_IMG=~/cig/cig-<version>.iso CIG_TARGET=~/cig-target.img scripts/run-vm.sh     # as a disk (like a USB stick)
 # in the VM, as root:  cig-install
 CIG_IMG=~/cig-target.img scripts/run-vm.sh      # boot the installed disk alone
 ```
@@ -444,9 +447,9 @@ See [`ROADMAP.md`](ROADMAP.md). In short:
 - [x] Phase 1 – smoke: symlink farm, inventory with install reasons, autoremove, audit
 - [x] Phase 2 – Installer (TUI), tested in QEMU (0.2.0)
 - [x] Phase 3 – Install media (ISO), first bare-metal install, basic usability (ALSA, clipboard, screenshots, DNS) (0.3.0)
-- [ ] 0.3.x – GPU acceleration: Mesa without LLVM (RADV + Zink); built, not yet tested on an AMD GPU
-- [ ] Phase 4 – Optional components (PipeWire, Bluetooth, sway, labwc, Chromium, ...), libre-meter, `smoke update` from signed releases: done in QEMU, laptop test pending (0.4.0)
-- [ ] Phase 5 – Security layers (allowlisting), read-only root, own kernel base config
+- [ ] 0.3.x – GPU acceleration: Mesa without LLVM (AMD: RADV + Zink; Intel: Iris + ANV since 0.4.1); built, GPU rendering not yet confirmed on hardware
+- [x] Phase 4 – Optional components (PipeWire, Bluetooth, sway, labwc, Chromium, ...), libre-meter, `smoke update` from signed releases, netinstall medium with a signed package pool (0.4.0, 0.4.1)
+- [ ] Phase 5 – Security layers (allowlisting), read-only root, own kernel base config (0.5.0, in progress)
 - [ ] Phase 6 – cig as a daily system, hardened_malloc, sandboxing
 - [ ] Phase 7 – Code quality: sanitizers, strict flags, fuzzing
 
