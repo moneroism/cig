@@ -670,7 +670,9 @@ versions_git() {
             local c=${cur//./$sep}; [ -z "$word" ] || c=${c%$sep$word*}-$word${cur##*$word}
             if [[ "$t" == *"$c"* ]]; then
                 pre=${t%%"$c"*}; suf=${t#*"$c"}
-                if [[ "$pre" =~ (^|[^0-9])$ ]] && [[ ! "$suf" =~ ^[0-9] ]]; then found=1; break 2; fi
+                # not part of a longer version: 1.4 is not the tail of v1.1.4 nor the head of v1.4.1
+                if [[ "$pre" =~ (^|[^0-9])$ ]] && [[ ! "$pre" =~ [0-9][$sep]$ ]] \
+                   && [[ ! "$suf" =~ ^[$sep]?[0-9] ]]; then found=1; break 2; fi
                 pre= suf=
             fi
         done
