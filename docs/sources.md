@@ -42,7 +42,7 @@ Keys are fetched by ID from public keyservers only, never from the forge that ho
 All checks also run on the host when a source is pinned (`cigbuild pin`, `cigbuild sig`). Every other source is **flagged**: its SHA256 was pinned
 on first download (trust on first use), and `smoke add` warns about it on every install.
 
-`scripts/audit-sources.sh` prints the current table (below, as of 2026-11-26).
+`scripts/audit-sources.sh` prints the current table (below, as of 2026-11-29).
 
 ## Flagged sources and why
 
@@ -55,11 +55,11 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | json-c, libxkbcommon, tmux, libffi, samurai, vulkan-headers, labwc, pipewire (+ wireplumber), pipewire-bluetooth | tags unsigned (labwc: matches Alpine's SHA-512; pipewire, wireplumber: each tarball is its tag's tree, whose git archive matches Arch's BLAKE2 sum) (vulkan-headers: annotated but not verifiable), releases unsigned | none upstream |
 | libyaml | release unsigned (GitHub); the tarball matches Alpine's SHA-512 (main/yaml) | none upstream |
 | fftw, cava, iniparser | releases and tags unsigned (fftw.org: only an MD5 file on the same host); fftw and cava match Void's SHA256 and Alpine's SHA-512; iniparser's GitLab archive holds the same tree as the GitHub mirror's, whose SHA256 is in Arch's PKGBUILD | none upstream |
-| glslang, fastfetch, wl-clipboard, jq, htop, dwl, vulkan-loader, brightnessctl | lightweight tags (cannot be signed), releases unsigned (jq: Sigstore attestation, htop: a SHA256 file on the same host) | Sigstore verification for jq |
+| glslang, fastfetch, wl-clipboard, jq, htop, dwl, vulkan-loader, brightnessctl, rofi | lightweight tags (cannot be signed), releases unsigned (jq: Sigstore attestation, htop: a SHA256 file on the same host) | Sigstore verification for jq |
 | go | Go's source releases are not GPG-signed (the pins match go.dev's checksum list, same host); built from source alone, from Go 1.4 (C) up | signed releases |
 | gn | no releases or signed tags; gn.googlesource.com generates archives per download (never byte-identical): the pin matches cig's cached copy, a fresh download fails | a git source type pinned by commit |
 | nss (+ nspr) | Mozilla publishes only a SHA256SUMS file on the same host (the pin matches it) | signed releases |
-| at-spi2-core | GNOME does not sign tarballs (its .sha256sum on the same host matches the pin) | signed git tags with a published key |
+| at-spi2-core, gdk-pixbuf | GNOME does not sign tarballs (its .sha256sum on the same host matches the pin) | signed git tags with a published key |
 | esbuild | tag archives on GitHub, unsigned; golang.org/x/sys at the commit esbuild's go.mod names | none upstream |
 | rust-bindgen, chromium (crates) | crates.io has no signatures; every .crate pin matches the checksum in the Cargo.lock that names it (bindgen 71, crubit + gnrt 336) | crates.io signing (not available) |
 | chromium | Google's official tarball is unsigned (a hashes file on the same host matches the pin); crubit is a GitHub commit archive; the musl patches are Alpine's (aports commit 7628bce8) and copium's (157.1), refreshed for patch without fuzz | signed releases |
@@ -119,6 +119,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | fuzzel | codeberg.org | signed git tag (archive = tag tree) |
 | gawk | ftp.gnu.org | upstream GPG signature |
 | gcc | ftp.gnu.org | upstream GPG signature |
+| gdk-pixbuf | download.gnome.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | git | cdn.kernel.org | upstream GPG signature |
 | glib | download.gnome.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | glslang | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -203,6 +204,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | python-pyyaml | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | python | www.python.org | upstream GPG signature |
 | readline | ftp.gnu.org | upstream GPG signature |
+| rofi | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | rsync | download.samba.org | upstream GPG signature |
 | rust-bindgen | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | rust-bindgen | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -245,4 +247,4 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | zlib | github.com | upstream GPG signature |
 | zstd | github.com | upstream GPG signature |
 
-106 sources verified, 518 flagged.
+106 sources verified, 520 flagged.
