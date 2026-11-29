@@ -327,7 +327,9 @@ executable, since compiling on the device runs the programs it builds there and 
 it). rc.init applies it when `/etc/cig/noexec` exists (the installer's Security section writes it):
 `/home`, `/tmp`, `/run`, `/dev/shm`, `/var` noexec (bind-mounted onto themselves where they are no
 mount point), `vm.memfd_noexec=2`. Tested in the dev VM: a copied binary in `/home`, `/var` or
-`/run/user` is refused, also through `ld-musl`; `sh script` runs; `/var/cig` executes. The module lock
+`/run/user` is refused, also through `ld-musl`; `sh script` runs; `/var/cig` executes. Then a real
+unattended install with it on (prebuilt, generic kernel): the installed system boots with the same
+results, foot runs on dwl, `smoke audit` clean, 67 MB at the console. The module lock
 after boot is an installer option too (off by default). smoke asks doas itself for the commands that
 need root (developer, 2026-11-29). Next: Layer 2.
 
