@@ -91,6 +91,23 @@ fi
 mount -a
 swapon -a 2>/dev/null
 
+# Layer 1 (optional, on when /etc/cig/noexec exists; the installer asks): only installed
+# programs run. Nothing in a place users or services write can be executed or mapped
+# executable: /home, /tmp, /run, /dev/shm and /var are noexec (a directory that is not a
+# mount point of its own is bind-mounted onto itself first), and memfd files cannot be made
+# executable. /var/cig stays executable: compiling on the device runs the programs it builds
+# there, and only root writes it. A script can still be run through its interpreter
+# (sh script): a stated limit. Remove the file and reboot to turn the layer off.
+if [ -f /etc/cig/noexec ] && [ ! -f /etc/cig/live ]; then
+    for d in /home /tmp /run /dev/shm /var; do
+        [ -d "$d" ] || continue
+        mountpoint -q "$d" || mount --bind "$d" "$d"
+        mount -o remount,bind,nosuid,nodev,noexec "$d" || echo "rc.init: Layer 1: $d is not noexec"
+    done
+    [ -d /var/cig ] && mount --bind /var/cig /var/cig && mount -o remount,bind,nosuid,nodev /var/cig
+    echo 2 > /proc/sys/vm/memfd_noexec || echo "rc.init: Layer 1: memfd files can still be executed"
+fi
+
 [ -s /etc/hostname ] && hostname -F /etc/hostname
 ip link set lo up
 [ -f /etc/sysctl.conf ] && sysctl -q -p /etc/sysctl.conf

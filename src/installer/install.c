@@ -741,6 +741,13 @@ void do_install(struct state *s)
 		/* the kernel goes to EFI/BOOT/BOOTX64.EFI: kernels built before cig-kernel-install
 		 * made that its only path still need this switch */
 		put_file(TARGET "/etc/cig/efi-fallback", "", 0644);
+		/* the security choices: read by rc.init at every boot */
+		if (s->noexec)
+			put_file(TARGET "/etc/cig/noexec",
+			         "# Layer 1: only installed programs run (rc.init). Remove this file and reboot to turn it off.\n",
+			         0644);
+		if (s->lock_modules)
+			put_file(TARGET "/etc/lock-modules", "", 0644);
 	}
 
 	/* hardware choices for the builds below */

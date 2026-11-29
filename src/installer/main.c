@@ -300,6 +300,26 @@ static bool generic_kernel_ok(struct state *s)
 	return ok;
 }
 
+/* the optional security layers: Layer 1 now; Layers 2 (only listed software starts) and 3
+ * (kernel-enforced allowlist) come later in 0.5 */
+static void security_screen(struct state *s)
+{
+	static const char *const items[] = {
+		"Layer 1: only installed programs run (/home, /tmp, /run, /dev/shm, /var noexec)",
+		"lock kernel module loading after boot" };
+	bool on[] = { s->noexec, s->lock_modules };
+	ui_checklist("Security",
+	             "Layer 1: no file in a place users or services can write is executed: a program you "
+	             "download or compile in /home cannot be started (sh script still works). Packages "
+	             "compiled with smoke are not affected. Off later: remove /etc/cig/noexec, reboot.\n"
+	             "Module lock: no driver loads after boot, so a device plugged in later whose driver "
+	             "is not loaded yet works only after a reboot. Off later: remove /etc/lock-modules.\n"
+	             "Layers 2 and 3 (only listed software starts, kernel-enforced allowlist) come later.",
+	             items, on, 2);
+	s->noexec = on[0];
+	s->lock_modules = on[1];
+}
+
 static void build_screen(struct state *s)
 {
 	static const char *const pk[] = { "compile everything on this machine from verified source (hours)",
@@ -444,6 +464,7 @@ static void settings(struct state *s)
 	s->root_lock = true;
 	s->compile_pkgs = true;
 	s->sep_home = true;
+	s->noexec = true;
 	s->root_g = 40;
 }
 
@@ -534,6 +555,8 @@ static void preflight(struct state *s)
  *   dns = tls | recursive | dhcp
  *   compile = yes | no    (no: the media's prebuilt packages)
  *   kernel = local | generic
+ *   noexec = yes | no     Layer 1, only installed programs run (default yes)
+ *   lock_modules = yes | no   (default no)
  * Progress goes to stdout as plain text, no screens and no keys: for testing (serial console). */
 static _Noreturn void bad_answer(const char *path, int line, const char *msg)
 {
@@ -649,6 +672,10 @@ static void read_answers(struct state *s, const char *path)
 				bad_answer(path, ln, "dns: tls, recursive or dhcp");
 		} else if (!strcmp(k, "compile")) {
 			s->compile_pkgs = yes_no(v, path, ln);
+		} else if (!strcmp(k, "noexec")) {
+			s->noexec = yes_no(v, path, ln);
+		} else if (!strcmp(k, "lock_modules")) {
+			s->lock_modules = yes_no(v, path, ln);
 		} else if (!strcmp(k, "kernel")) {
 			if (strcmp(v, "local") && strcmp(v, "generic"))
 				bad_answer(path, ln, "kernel: local or generic");
@@ -680,8 +707,10 @@ static int install_answers(struct state *s, const char *path)
 	}
 	char *pk = selected(s);
 	char *lv = libre_value(s);
-	printf("cig %s: installing on /dev/%s (ERASED), host %s, user %s, root %s\ncomponents: %s\nlibre-meter: %s\n",
-	       s->version, s->disk, s->host, s->user, s->root_lock ? "locked" : "with password", pk, lv);
+	printf("cig %s: installing on /dev/%s (ERASED), host %s, user %s, root %s\ncomponents: %s\nlibre-meter: %s\n"
+	       "security: Layer 1 %s, module lock %s\n",
+	       s->version, s->disk, s->host, s->user, s->root_lock ? "locked" : "with password", pk, lv,
+	       s->noexec ? "on" : "off", s->lock_modules ? "on" : "off");
 	free(lv);
 	free(pk);
 	fflush(stdout);
@@ -751,7 +780,8 @@ int main(int argc, char **argv)
 		v[2] = pk;
 		v[3] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
-		v[4] = xstrdup("defaults (optional layers not available yet)");
+		v[4] = xasprintf("Layer 1 (only installed programs run) %s, module lock %s", s.noexec ? "on" : "off",
+		                 s.lock_modules ? "on" : "off");
 		v[5] = xasprintf("packages %s, kernel %s", s.compile_pkgs ? "compiled here" : "prebuilt",
 		                 s.generic_kernel ? "generic" : "compiled for this machine");
 		v[6] = libre_value(&s);
@@ -770,8 +800,7 @@ int main(int argc, char **argv)
 		case 1: identity_screen(&s); break;
 		case 2: components_screen(&s); break;
 		case 3: hardware_screen(&s); break;
-		case 4: ui_msg("Security", "Optional security layers (allowlisting, kernel-enforced execution "
-		                           "control) come with cig 0.5. The defaults are already hardened."); break;
+		case 4: security_screen(&s); break;
 		case 5: build_screen(&s); break;
 		case 6: libre_screen(&s); break;
 		case 7:
