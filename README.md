@@ -114,6 +114,9 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
 - Module signing enforced; the private key is deleted after the build.
 - Kernel lockdown (integrity); optional runtime lock of module loading
   (`/etc/lock-modules`).
+- Layer 1 (`/etc/cig/noexec`, on by default since 0.5): no program runs from a place users or
+  services write (noexec `/home`, `/tmp`, `/run`, `/dev/shm`, `/var`; `vm.memfd_noexec=2`); the
+  dynamic loader cannot be used to get around it (`ld-musl ./program` is refused too).
 - GCC hardening plugins of linux-hardened (latent_entropy, stackleak, randstruct;
   the last two since linux rel 3: kernels built before have only latent_entropy).
 - Protocol families nothing on cig uses are not built (RDS, TIPC, ATM, X.25, Phonet,
@@ -288,7 +291,7 @@ edits a section, Esc goes back, Install is at the bottom.
 | Identity | hostname, user (in `wheel`, `audio`, `video`, `users`; not in `input`, whose members can read every key typed on the machine: the compositors get their input through seatd. A program that opens `/dev/input` itself needs `addgroup <user> input`), root locked or with password |
 | Components | from the recipes' `group=` / `default=`, under category headings, `/` searches; each with its installed size (itself and the dependencies the base does not have; `size=` in each package's `.PKGINFO`, collected by build-media into `/var/cig/pkgs/sizes`) and whether its upstream signs releases; the selection's total in the main menu; base packages always |
 | Hardware, network | detected GPU and network, firmware per driver (toggle; only the files each driver loaded on the medium, not its whole `firmware=` list: amdgpu names every GPU generation's; a driver that loaded none is unchecked, and checking it installs its whole list), optional WiFi network (picked from a scan, or typed for a hidden one; WPA2/WPA3-Personal, the password typed once); DNS: **encrypted** (DNS over TLS to Quad9 and Cloudflare through unbound, default), unbound as its **own resolver** (no third party), or the **network's** DHCP DNS |
-| Security | optional layers (placeholders for now) |
+| Security | **Layer 1, only installed programs run** (on by default): `/home`, `/tmp`, `/run`, `/dev/shm` and `/var` are noexec and memfd files cannot be made executable, so nothing a user or a service downloads or writes can be started (`sh script` still runs a script: interpreters are a stated limit; `/var/cig` stays executable for builds, only root writes it); the **module lock** (off by default): no kernel module loads after boot. Layers 2 and 3 come later in 0.5 |
 | Build | packages compiled here or prebuilt; kernel compiled for this machine (default) or the medium's generic kernel (with a warning) |
 
 Nothing is written before the summary and typing the disk name; the summary

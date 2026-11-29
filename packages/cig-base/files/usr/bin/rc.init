@@ -104,7 +104,9 @@ if [ -f /etc/cig/noexec ] && [ ! -f /etc/cig/live ]; then
         mountpoint -q "$d" || mount --bind "$d" "$d"
         mount -o remount,bind,nosuid,nodev,noexec "$d" || echo "rc.init: Layer 1: $d is not noexec"
     done
-    [ -d /var/cig ] && mount --bind /var/cig /var/cig && mount -o remount,bind,nosuid,nodev /var/cig
+    # a bind mount starts with its source's flags (noexec here), and BusyBox keeps the current ones on
+    # a remount: exec has to be said
+    [ -d /var/cig ] && mount --bind /var/cig /var/cig && mount -o remount,bind,nosuid,nodev,exec /var/cig
     echo 2 > /proc/sys/vm/memfd_noexec || echo "rc.init: Layer 1: memfd files can still be executed"
 fi
 
