@@ -331,7 +331,19 @@ mount point), `vm.memfd_noexec=2`. Tested in the dev VM: a copied binary in `/ho
 unattended install with it on (prebuilt, generic kernel): the installed system boots with the same
 results, foot runs on dwl, `smoke audit` clean, 67 MB at the console. The module lock
 after boot is an installer option too (off by default). smoke asks doas itself for the commands that
-need root (developer, 2026-11-29). Next: Layer 2.
+need root (developer, 2026-11-29).
+
+**Layer 2 done** (developer's decisions: strict, with a question at boot; a failed boot audit only
+warns). rc.init with `/etc/cig/listed-services`: `smoke services --boot` links into `/run/service`
+(runsvdir's folder then) only services whose `/etc/sv` folder is a package's, unchanged; any
+other one is asked about on the console (y this boot, a always: `/etc/cig/services.allow` with a
+digest of the folder, no answer in 30 s: not started); smoke's changes start or stop package
+services by themselves; `smoke audit` in the background at every boot, problems on the console
+and at login. Session autostart is not checked: it is the user's own configuration, and with
+Layer 1 it can only start installed programs. Tested on the installed VM target: package
+services start, a service of our own is asked about (no answer: stopped; `a`: remembered and
+started; changed afterwards: asked again), `smoke hooks` restarts a package service, the boot
+audit reports changed package files. Next: Layer 3.
 
 Also in this phase:
 - read-only root filesystem

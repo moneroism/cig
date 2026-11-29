@@ -144,4 +144,24 @@ done < /etc/passwd
 [ -x /etc/rc.local ] && /etc/rc.local
 
 # services: supervised by runsvdir
-runsvdir -P /etc/service &
+# Layer 2 (optional, on when /etc/cig/listed-services exists; the installer asks): only services
+# from installed packages start. smoke links them into /run/service, which runsvdir supervises
+# instead of /etc/service, and asks on the console about any other one (unanswered after 30 s:
+# not started). Then smoke audit checks the whole system in the background; problems are only
+# reported (on the console and at every login), boot goes on. Remove the file and reboot to turn
+# the layer off.
+svdir=/etc/service
+if [ -f /etc/cig/listed-services ] && [ ! -f /etc/cig/live ]; then
+    svdir=/run/service
+    mkdir -p /run/service /run/cig
+    smoke services --boot || echo "rc.init: Layer 2: smoke services failed"
+    # never a system without a login
+    [ -n "$(ls /run/service)" ] || ln -s /etc/sv/getty-tty1 /run/service/getty-tty1
+    (
+        if ! nice -n 19 smoke audit > /var/log/cig-audit.log 2>&1; then
+            touch /run/cig/audit-problems
+            echo "rc.init: smoke audit found problems (smoke audit; root: /var/log/cig-audit.log)" > /dev/console
+        fi
+    ) &
+fi
+runsvdir -P "$svdir" &

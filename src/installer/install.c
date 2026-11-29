@@ -746,6 +746,11 @@ void do_install(struct state *s)
 			put_file(TARGET "/etc/cig/noexec",
 			         "# Layer 1: only installed programs run (rc.init). Remove this file and reboot to turn it off.\n",
 			         0644);
+		if (s->listed_services)
+			put_file(TARGET "/etc/cig/listed-services",
+			         "# Layer 2: only services from installed packages start, smoke audit at boot (rc.init).\n"
+			         "# Remove this file and reboot to turn it off.\n",
+			         0644);
 		if (s->lock_modules)
 			put_file(TARGET "/etc/lock-modules", "", 0644);
 	}

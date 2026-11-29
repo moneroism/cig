@@ -38,6 +38,8 @@ struct state {
 
 	bool compile_pkgs;        /* compile everything (default) or prebuilt */
 	bool noexec;              /* Layer 1: only installed programs run (default; /etc/cig/noexec) */
+	bool listed_services;     /* Layer 2: only package services start, audit at boot (default;
+	                             /etc/cig/listed-services) */
 	bool lock_modules;        /* no module loading after boot (/etc/lock-modules) */
 	char warnings[1024];      /* optional steps that did not work (shown at the end) */
 	bool generic_kernel;      /* only if the media kernel finds root by name */

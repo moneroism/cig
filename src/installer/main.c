@@ -300,24 +300,30 @@ static bool generic_kernel_ok(struct state *s)
 	return ok;
 }
 
-/* the optional security layers: Layer 1 now; Layers 2 (only listed software starts) and 3
- * (kernel-enforced allowlist) come later in 0.5 */
+/* the optional security layers: Layers 1 and 2 now; Layer 3 (kernel-enforced allowlist) comes
+ * later in 0.5 */
 static void security_screen(struct state *s)
 {
 	static const char *const items[] = {
-		"Layer 1: only installed programs run (/home, /tmp, /run, /dev/shm, /var noexec)",
+		"Layer 1: only installed programs run (noexec where users write)",
+		"Layer 2: only services from packages start, audit at boot",
 		"lock kernel module loading after boot" };
-	bool on[] = { s->noexec, s->lock_modules };
+	bool on[] = { s->noexec, s->listed_services, s->lock_modules };
 	ui_checklist("Security",
 	             "Layer 1: no file in a place users or services can write is executed: a program you "
 	             "download or compile in /home cannot be started (sh script still works). Packages "
 	             "compiled with smoke are not affected. Off later: remove /etc/cig/noexec, reboot.\n"
+	             "Layer 2: a service enabled in /etc/service that no installed package made, or whose "
+	             "files were changed, is asked about at boot (no answer: not started); smoke audit "
+	             "checks the system at every boot and reports problems at login. Off later: remove "
+	             "/etc/cig/listed-services, reboot.\n"
 	             "Module lock: no driver loads after boot, so a device plugged in later whose driver "
 	             "is not loaded yet works only after a reboot. Off later: remove /etc/lock-modules.\n"
-	             "Layers 2 and 3 (only listed software starts, kernel-enforced allowlist) come later.",
-	             items, on, 2);
+	             "Layer 3 (kernel-enforced allowlist) comes later.",
+	             items, on, 3);
 	s->noexec = on[0];
-	s->lock_modules = on[1];
+	s->listed_services = on[1];
+	s->lock_modules = on[2];
 }
 
 static void build_screen(struct state *s)
@@ -465,6 +471,7 @@ static void settings(struct state *s)
 	s->compile_pkgs = true;
 	s->sep_home = true;
 	s->noexec = true;
+	s->listed_services = true;
 	s->root_g = 40;
 }
 
@@ -556,6 +563,7 @@ static void preflight(struct state *s)
  *   compile = yes | no    (no: the media's prebuilt packages)
  *   kernel = local | generic
  *   noexec = yes | no     Layer 1, only installed programs run (default yes)
+ *   listed_services = yes | no   Layer 2, only package services start (default yes)
  *   lock_modules = yes | no   (default no)
  * Progress goes to stdout as plain text, no screens and no keys: for testing (serial console). */
 static _Noreturn void bad_answer(const char *path, int line, const char *msg)
@@ -674,6 +682,8 @@ static void read_answers(struct state *s, const char *path)
 			s->compile_pkgs = yes_no(v, path, ln);
 		} else if (!strcmp(k, "noexec")) {
 			s->noexec = yes_no(v, path, ln);
+		} else if (!strcmp(k, "listed_services")) {
+			s->listed_services = yes_no(v, path, ln);
 		} else if (!strcmp(k, "lock_modules")) {
 			s->lock_modules = yes_no(v, path, ln);
 		} else if (!strcmp(k, "kernel")) {
@@ -708,9 +718,9 @@ static int install_answers(struct state *s, const char *path)
 	char *pk = selected(s);
 	char *lv = libre_value(s);
 	printf("cig %s: installing on /dev/%s (ERASED), host %s, user %s, root %s\ncomponents: %s\nlibre-meter: %s\n"
-	       "security: Layer 1 %s, module lock %s\n",
+	       "security: Layer 1 %s, Layer 2 %s, module lock %s\n",
 	       s->version, s->disk, s->host, s->user, s->root_lock ? "locked" : "with password", pk, lv,
-	       s->noexec ? "on" : "off", s->lock_modules ? "on" : "off");
+	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->lock_modules ? "on" : "off");
 	free(lv);
 	free(pk);
 	fflush(stdout);
@@ -780,7 +790,8 @@ int main(int argc, char **argv)
 		v[2] = pk;
 		v[3] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
-		v[4] = xasprintf("Layer 1 (only installed programs run) %s, module lock %s", s.noexec ? "on" : "off",
+		v[4] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
+		                 "module lock %s", s.noexec ? "on" : "off", s.listed_services ? "on" : "off",
 		                 s.lock_modules ? "on" : "off");
 		v[5] = xasprintf("packages %s, kernel %s", s.compile_pkgs ? "compiled here" : "prebuilt",
 		                 s.generic_kernel ? "generic" : "compiled for this machine");
