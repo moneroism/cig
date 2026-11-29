@@ -343,7 +343,9 @@ and at login. Session autostart is not checked: it is the user's own configurati
 Layer 1 it can only start installed programs. Tested on the installed VM target: package
 services start, a service of our own is asked about (no answer: stopped; `a`: remembered and
 started; changed afterwards: asked again), `smoke hooks` restarts a package service, the boot
-audit reports changed package files. Next: Layer 3.
+audit reports changed package files. Then a fresh unattended install with both layers (Layer 2
+by default): every service from a package, nothing asked, boot audit clean, 69 MB at the console;
+a changed package file is reported at login. Next: Layer 3.
 
 Also in this phase:
 - read-only root filesystem
