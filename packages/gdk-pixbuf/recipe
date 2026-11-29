@@ -1,0 +1,16 @@
+# gdk-pixbuf - image loading for GLib programs (for rofi's icons). Only the PNG loader, built
+# into the library (no loader modules, no loaders.cache); no glycin (Rust, sandboxed loaders),
+# JPEG, TIFF or GIF. File types from the file's own header, not from shared-mime-info
+# (gio_sniffing off: shared-mime-info is not in cig). GNOME releases are unsigned.
+name=gdk-pixbuf
+version=2.44.8
+license="LGPL-2.1-or-later"
+source="https://download.gnome.org/sources/gdk-pixbuf/${version%.*}/gdk-pixbuf-$version.tar.xz"
+sha256="919f529512961a12e81cd4b4b466a48c3933469e7f9a310c6513cd4fb252ba3c"
+depends="glib libpng"
+makedepends="meson pkgconf python"
+style=meson
+meson_args="-Dpng=enabled -Djpeg=disabled -Dtiff=disabled -Dgif=disabled -Dglycin=disabled
+    -Dandroid=disabled -Dothers=disabled -Dbuiltin_loaders=png -Dintrospection=disabled
+    -Ddocumentation=false -Dman=false -Dtests=false -Dinstalled_tests=false -Dgio_sniffing=false
+    -Dthumbnailer=disabled -Dlegacy_xpm=disabled -Drelocatable=false"
