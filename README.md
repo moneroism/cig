@@ -250,6 +250,9 @@ smoke hooks   <pkg>... | --all run a package's setup again
 smoke libre                    how much of this system is free software (libre-meter)
 ```
 
+No `doas smoke ...`: called by a user, smoke asks doas itself for the commands that need root
+(changes and the audit); `list`, `why`, `files`, `libre` and `update --check` run as the user.
+
 Install reasons: **explicit** (asked for), **dependency** (needed by another
 package; removed automatically when nothing needs it), **build** (build tools;
 never removed automatically).

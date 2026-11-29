@@ -854,6 +854,40 @@ static void settings(void)
 	CIGBUILD = (v = getenv("CIGBUILD")) ? v : xasprintf("%s/cigbuild", CIG_REPO);
 }
 
+/* a command that changes the system (and the audit, which must read every file) runs as root:
+ * smoke asks doas itself, so nobody has to type "doas smoke" (doas.conf's persist: the password
+ * once per terminal for five minutes). smoke is never setuid. It runs its own absolute path, and
+ * passes on only the variables it reads that differ from the defaults (through env, so a doas
+ * rule that permits only smoke still works when none is set) */
+static _Noreturn void as_root(int argc, char **argv)
+{
+	static const char *const keep[] = { "CIG_VAR", "CIG_REPO", "CIGBUILD", "CIG_PKG_MIRROR" };
+	static const char doas[] = "/usr/bin/doas";
+	char exe[PATH_MAX];
+	if (access(doas, X_OK))
+		die("run as root (doas is not installed)");
+	if (!realpath("/proc/self/exe", exe))
+		die("cannot find myself: %s", strerror(errno));
+	char **av = xmalloc(sizeof(*av) * ((size_t)argc + 8));
+	int k = 0;
+	av[k++] = (char *)doas;
+	for (size_t i = 0; i < sizeof(keep) / sizeof(*keep); i++) {
+		const char *v = getenv(keep[i]);
+		if (!v || (!strcmp(keep[i], "CIG_VAR") && !strcmp(v, "/var/cig")))
+			continue;
+		if (k == 1)
+			av[k++] = "/usr/bin/env";
+		av[k++] = xasprintf("%s=%s", keep[i], v);
+	}
+	av[k++] = exe;
+	for (int i = 1; i < argc; i++)
+		av[k++] = argv[i];
+	av[k] = NULL;
+	fflush(stdout);
+	execv(doas, av);
+	die("%s: %s", doas, strerror(errno));
+}
+
 int main(int argc, char **argv)
 {
 	const char *cmd = argc > 1 ? argv[1] : "";
@@ -862,9 +896,13 @@ int main(int argc, char **argv)
 
 	settings();
 	bool check_only = !strcmp(cmd, "update") && n > 0 && (!strcmp(args[0], "--check") || !strcmp(args[0], "-n"));
-	if (geteuid() != 0 && !*ROOT && !check_only && strcmp(cmd, "list") && strcmp(cmd, "why") && strcmp(cmd, "files") &&
-	    strcmp(cmd, "audit") && strcmp(cmd, "installed") && strcmp(cmd, "libre") && *cmd)
-		die("run as root");
+	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "mark", "seal",
+	                                          "hooks", "audit" };
+	bool need_root = false;
+	for (size_t i = 0; i < sizeof(privileged) / sizeof(*privileged); i++)
+		need_root |= !strcmp(cmd, privileged[i]);
+	if (need_root && !check_only && geteuid() != 0 && !*ROOT)
+		as_root(argc, argv);
 
 	if (!strcmp(cmd, "add")) {
 		enum compile compile = ASK;

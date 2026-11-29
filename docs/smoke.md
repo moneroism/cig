@@ -204,8 +204,18 @@ broken links, links replaced by real files, changed configuration, orphans, and 
 inventory. It also reads every installed ELF file's needed libraries (`DT_NEEDED`) and
 reports any that no installed package provides, so a missing runtime library shows up
 before a program fails with "Error relocating" (links are resolved inside `SMOKE_ROOT`).
-A package file the auditing user may not read is reported as unreadable, not modified:
-run the audit as root for a complete check.
+smoke runs the audit as root (see below), so it reads every file; with `SMOKE_ROOT` set it
+audits as the calling user, and a package file that user may not read is reported as
+unreadable, not modified.
+
+**Root without typing doas:** every command that changes the system (`add`, `remove`,
+`autoremove`, `update`, `mark`, `seal`, `hooks`) and `audit` run as root: called by a user,
+smoke starts itself again through `doas` (with `persist` in `/etc/doas.conf`, the password is
+asked once per terminal for five minutes). smoke is not setuid. It runs its own absolute path
+and passes on only the variables it reads (`CIG_VAR`, `CIG_REPO`, `CIGBUILD`, `CIG_PKG_MIRROR`)
+when they are set; a doas rule that permits only smoke (`permit persist :wheel cmd
+/usr/bin/smoke`) works as long as none is. `list`, `why`, `files`, `libre` and
+`update --check` run as the user.
 
 The inventory is sealed: `INVENTORY.sha256` holds its checksum, and smoke installs and
 removes nothing while the two disagree (a guard against hand edits and half-written
