@@ -6,10 +6,10 @@
 # Release tags are lightweight and the tarballs unsigned: see the pipewire recipe.
 name=pipewire-bluetooth
 # always pipewire's version: the plugin must match the PipeWire it loads into (checked)
-version=1.6.11
+version=1.6.12
 license="MIT AND LGPL-2.1-or-later"
 source="pipewire-$version.tar.gz::https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/$version/pipewire-$version.tar.gz"
-sha256="f3f70c4af173cc93d05070a9d412efe3ef5889bdf4ac32298e2c0d9ae1350559"
+sha256="73dd5d5c7e67993d33de0930df5189bd5cb8883d8e3c81ab7866b1370f029eb3"
 depends="pipewire bluez dbus sbc glib"
 makedepends="meson pkgconf"
 style=meson
