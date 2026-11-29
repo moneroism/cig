@@ -15,7 +15,8 @@
 # setuid root (Chromium's own suid sandbox helper; it only sets up the sandbox and drops root).
 name=chromium
 version=157.0.8103.50
-rel=2
+# rel 3: the first clean build from this recipe (rel 2 in the package pool was relinked by hand)
+rel=3
 _crubit=40fbac34597084a0863256d633889eac2c23b91b
 license="BSD-3-Clause"
 source="https://commondatastorage.googleapis.com/chromium-browser-official/chromium-$version-lite.tar.xz
