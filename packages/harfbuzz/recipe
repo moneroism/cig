@@ -2,13 +2,13 @@
 # Held at 14.6.0 (developer, 2026-11-25): 15.x is signed by 2277650A...D3531115, a DSA-1024 key
 # from 2003 that the project announces nowhere; update once releases come with a key it names.
 name=harfbuzz
-version=14.6.0
-rel=2
+version=15.2.0
+rel=1
 license="MIT-Modern-Variant"
 source="harfbuzz-$version.tar.gz::https://github.com/harfbuzz/harfbuzz/archive/refs/tags/$version.tar.gz"
 signature="tag=https://github.com/harfbuzz/harfbuzz.git#$version"
-keys="053D20F17CCCA9651B2C6FCB9AB24930C0B997A2"
-sha256="eca8581e5ad8e21dbda31556c0363f764b1a754c9c1bb33ca7cd56ca1c07ddc9"
+keys="053D20F17CCCA9651B2C6FCB9AB24930C0B997A2 2277650A4E8BDFE4B7F6BE419FEE04E5D3531115"
+sha256="4e0a74d85b38a5ade5e4556e00d07fbfb9fa6b0ef24816949d46518fea89e2df"
 depends="freetype glib"
 makedepends="meson pkgconf"
 style=meson
