@@ -8,7 +8,7 @@ CFLAGS  += -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE \
            -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE
 LDFLAGS ?= -Wl,-z,relro,-z,now
 LDFLAGS += -pie
-OBJ     = main.o util.o sha256.o inventory.o install.o remove.o audit.o libre.o
+OBJ     = main.o util.o sha256.o inventory.o install.o remove.o audit.o services.o libre.o
 
 smoke: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDFLAGS)

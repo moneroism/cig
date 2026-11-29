@@ -45,6 +45,9 @@ smoke seal                    accept an inventory changed outside smoke (done; s
 smoke hooks <pkg>... | --all  run a package's setup again               (done)
 smoke libre                   how much of the system is free software   (done; see README,
                               (FSF's definition), with suggestions        "Libre-meter")
+smoke services                which enabled services a package made;    (done; see "Layer 2"
+                              with Layer 2 on, starts those and asks      below)
+                              about the others
 ```
 
 There is no `smoke install`: adding an app *is* installing it.
@@ -209,7 +212,7 @@ audits as the calling user, and a package file that user may not read is reporte
 unreadable, not modified.
 
 **Root without typing doas:** every command that changes the system (`add`, `remove`,
-`autoremove`, `update`, `mark`, `seal`, `hooks`) and `audit` run as root: called by a user,
+`autoremove`, `update`, `mark`, `seal`, `hooks`), `audit` and `services` run as root: called by a user,
 smoke starts itself again through `doas` (with `persist` in `/etc/doas.conf`, the password is
 asked once per terminal for five minutes). smoke is not setuid. It runs its own absolute path
 and passes on only the variables it reads (`CIG_VAR`, `CIG_REPO`, `CIGBUILD`, `CIG_PKG_MIRROR`)
@@ -231,3 +234,32 @@ refused.
 The optional allowlisting layers (see `ROADMAP.md`, Phase 5) build on the
 inventory: only software it lists may run or start. On-device compiling needs
 an exception for the build directory while a build runs.
+
+## Layer 2: only services from packages start
+
+With `/etc/cig/listed-services` (the installer's Security section, on by default), runsvdir
+supervises `/run/service` instead of `/etc/service`, and `smoke services --boot` fills it
+before any service starts. A service enabled in `/etc/service` is linked there only when
+an installed package made it: the entry points at a folder in `/etc/sv`, and every file in
+that folder (`run`, `finish`, `log/run`, ...) is the same as the copy the package installed
+(the pristine copy smoke keeps in the package's `.meta/root`). runsv's `supervise` folders
+and a `down` file are not counted.
+
+Anything else (a service of your own, a package's service whose `run` you edited) is asked
+about on the console: `y` starts it for this boot, `a` always (remembered with a digest of
+the folder in `/etc/cig/services.allow`, root-only; once the folder changes it is asked about
+again), `n` or no answer within 30 seconds leaves it stopped. Boot waits for the answer.
+`smoke services` shows the same check at any time and asks the same question (without the
+time limit) about every service not running yet; that is also how a service you enabled
+after boot starts. A package's own service starts by itself: `smoke add`, `update`, `remove`,
+`autoremove` and `hooks` link what became listed and unlink what was disabled. With no
+service left (smoke failed), rc.init still starts `getty-tty1`, so a login remains.
+
+After that, `smoke audit` checks the whole system in the background at every boot
+(`/var/log/cig-audit.log`). Problems are only reported, never acted on: a line on the
+console, and one at every login while the boot lasts.
+
+Limits: root can still change `/etc/sv`, the packages' pristine copies and the allow file;
+Layer 2 keeps what starts at boot to what packages made, it does not defend against root.
+Programs a session starts (labwc's autostart, `dwl -s`) are your own configuration and are
+not checked: with Layer 1 only installed programs run there anyway.

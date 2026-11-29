@@ -36,7 +36,9 @@ static const char usage_text[] =
 	"                                 (--quick skips the package checksums)\n"
 	"  smoke seal                     accept an inventory that was changed outside smoke\n"
 	"                                 (shows the change, asks)\n"
-	"  smoke libre                    how much of this system is free software (libre-meter)\n";
+	"  smoke libre                    how much of this system is free software (libre-meter)\n"
+	"  smoke services                 which enabled services are from installed packages; with Layer 2\n"
+	"                                 on, starts those and asks about the others\n";
 
 static _Noreturn void usage(void)
 {
@@ -897,7 +899,7 @@ int main(int argc, char **argv)
 	settings();
 	bool check_only = !strcmp(cmd, "update") && n > 0 && (!strcmp(args[0], "--check") || !strcmp(args[0], "-n"));
 	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "mark", "seal",
-	                                          "hooks", "audit" };
+	                                          "hooks", "audit", "services" };
 	bool need_root = false;
 	for (size_t i = 0; i < sizeof(privileged) / sizeof(*privileged); i++)
 		need_root |= !strcmp(cmd, privileged[i]);
@@ -963,7 +965,10 @@ int main(int argc, char **argv)
 			else
 				usage();
 		}
-		return update(n, args, check, compile, yes, local);
+		int st = update(n, args, check, compile, yes, local);
+		if (!check)
+			services_refresh();
+		return st;
 	} else if (!strcmp(cmd, "list")) {
 		if (n >= 1 && n <= 2 && (!strcmp(args[0], "-a") || !strcmp(args[0], "--all")))
 			list_available(n == 2 ? args[1] : "");
@@ -984,13 +989,22 @@ int main(int argc, char **argv)
 	} else if (!strcmp(cmd, "seal") && n == 0) {
 		return seal_cmd();
 	} else if (!strcmp(cmd, "hooks") && n >= 1) {
-		return hooks(n, args);
+		int st = hooks(n, args);
+		services_refresh();
+		return st;
 	} else if (!strcmp(cmd, "libre") && n == 0) {
 		return libre_cmd();
+	} else if (!strcmp(cmd, "services") && n <= 1) {
+		if (n == 1 && strcmp(args[0], "--boot"))
+			usage();
+		return services_cmd(n == 1);
 	} else if (!strcmp(cmd, "installed") && n == 1) {   /* for cigbuild */
 		return inv_get(args[0]) ? 0 : 1;
 	} else {
 		usage();
 	}
+	/* Layer 2 starts what add, install, remove or autoremove enabled */
+	if (!strcmp(cmd, "add") || !strcmp(cmd, "install") || !strcmp(cmd, "remove") || !strcmp(cmd, "autoremove"))
+		services_refresh();
 	return 0;
 }

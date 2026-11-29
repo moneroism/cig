@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "smoke.h"
 
@@ -338,6 +339,7 @@ int audit(bool quick)
 	struct strv ign = { 0 }, usr = { 0 };
 	char *ignf = xasprintf("%s/etc/smoke/audit.ignore", ROOT);
 
+	bool tty = isatty(2);   /* the progress line only on a terminal (rc.init logs the boot audit) */
 	problems = 0;
 	printf("smoke audit%s\n", quick ? " (quick: package checksums skipped)" : "");
 	puts("-- inventory");
@@ -414,7 +416,8 @@ int audit(bool quick)
 		map_put(&copypat, e->name, cp ? cp : "");
 		if (!quick) {
 			char *sf = xasprintf("%s/.meta/SUMS", D), hex[65];
-			fprintf(stderr, "\r   checking package files: %zu/%zu %-30s", i + 1, inv_count(), e->name);
+			if (tty)
+				fprintf(stderr, "\r   checking package files: %zu/%zu %-30s", i + 1, inv_count(), e->name);
 			read_lines(sf, &sums);
 			for (size_t j = 0; j < sums.n; j++) {
 				const char *l = sums.v[j], *rel = strstr(l, "  ");
@@ -463,7 +466,7 @@ int audit(bool quick)
 		sv_free(&files); sv_free(&sums);
 		free(ff); free(lp); free(layout); free(D);
 	}
-	if (!quick)
+	if (!quick && tty)
 		fprintf(stderr, "\r%60s\r", "");
 
 	puts("-- /usr");

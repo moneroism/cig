@@ -100,4 +100,8 @@ void remove_with_depends(char **names, int n);   /* smoke remove: and their own 
 int audit(bool quick);
 int audit_libraries(void);   /* the library part of audit: problems found */
 
+/* services.c: Layer 2 */
+int services_cmd(bool boot);
+void services_refresh(void);   /* after a change: start what became listed, stop what is gone */
+
 #endif
