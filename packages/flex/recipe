@@ -1,11 +1,11 @@
 # flex - lexer generator (build tool). Pre-C23 code: built as C17.
 name=flex
-version=2.7.11
+version=2.7.12
 license="BSD-3-Clause"
 source="https://github.com/westes/flex/releases/download/v$version/flex-$version.tar.gz"
 signature="https://github.com/westes/flex/releases/download/v$version/flex-$version.tar.gz.sig"
 keys="56C67868E93390AA1039AD1CE4B29C8D64885307 56D664C70CC2364CF5164914B7DFE8BB6C241FED"
-sha256="99a3ede5f61b63bef3136c5cae16d0f453e8d887c18ddc9e50bb01a4db561ace"
+sha256="4a9de7f658d6e6c07cc6d309a6bb99395db0d1980a03ff05255126c070142c99"
 style=custom
 do_build() {
     CFLAGS="$CFLAGS -std=gnu17" ./configure --prefix=/usr --disable-static --disable-nls
