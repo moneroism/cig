@@ -345,7 +345,20 @@ services start, a service of our own is asked about (no answer: stopped; `a`: re
 started; changed afterwards: asked again), `smoke hooks` restarts a package service, the boot
 audit reports changed package files. Then a fresh unattended install with both layers (Layer 2
 by default): every service from a package, nothing asked, boot audit clean, 69 MB at the console;
-a changed package file is reported at login. Next: Layer 3.
+a changed package file is reported at login.
+
+**Layer 3 begun** (kernel side; developer, 2026-11-30: the owner's key signs the hashes). The
+kernel has IMA appraisal built in, inert until a policy is loaded; the policy can be written once
+and no boot parameter turns appraisal off. IMA trusts only keys the kernel build vouches for: with
+`CIG_KERNEL_IMA_KEY=<public key>` the build signs a certificate for it with its throwaway
+module-signing key (`/etc/keys/x509_ima.der`, loaded before init; no permanent CA exists). Tested
+in the dev VM with a throwaway key: package files signed (1,168 files, 7 s), policy `appraise`
+for every program start and every executable mapping (`appraise_type=imasig`), loaded by rc.init
+before anything else runs; the system boots with every service, serial login, foot on dwl and
+PipeWire work, 53 MB. Refused: an unsigned copy of a binary (also through `ld-musl`), a signed
+script changed afterwards, a library loaded with `ctypes`, anything compiled after signing.
+Still open: who holds the private key (compiling on the device needs a key on the device), where
+builds run (IMA policies cannot exempt a folder), signing in smoke, the installer option.
 
 Also in this phase:
 - read-only root filesystem
