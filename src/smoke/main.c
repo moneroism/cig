@@ -373,7 +373,7 @@ static char *name_lookup(const char *word, char **from)
 
 static void add_pkg(const char *name, enum compile compile, bool yes)
 {
-	char *recipe = xasprintf("%s/packages/%s/recipe", CIG_REPO, name), *f, *out, *version, *src, *sig;
+	char *recipe = recipe_path(name), *f, *out, *version, *src, *sig;
 	const struct inv_ent *e;
 	char hex[65];
 
@@ -384,7 +384,7 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 		if (t && strstr(t, "://"))
 			die("%s is %s (%s); smoke cannot build from a link yet: it needs a recipe (planned, see "
 			    "docs/smoke.md)", name, t, from);
-		char *tr = t && valid_name(t) ? xasprintf("%s/packages/%s/recipe", CIG_REPO, t) : NULL;
+		char *tr = t && valid_name(t) ? recipe_path(t) : NULL;
 		bool ok = tr && is_file(tr);   /* a recipe itself: names never chain */
 		free(tr);
 		if (!ok && t)
@@ -570,7 +570,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 
 	/* 1. recipes that changed since the build that is installed */
 	for (size_t i = 0; i < names.n; i++) {
-		char *recipe = xasprintf("%s/packages/%s/recipe", CIG_REPO, names.v[i]), *v;
+		char *recipe = recipe_path(names.v[i]), *v;
 		if (is_file(recipe) && (v = recipe_version(names.v[i]))) {
 			if (strcmp(v, inv_get(names.v[i])->version)) {
 				sv_push(&todo, names.v[i]);
@@ -780,7 +780,7 @@ static char *installed_license(const struct inv_ent *e)
 	free(t);
 	if (!*v) {
 		free(v);
-		p = xasprintf("%s/packages/%s/recipe", CIG_REPO, e->name);
+		p = recipe_path(e->name);
 		t = read_file(p);
 		free(p);
 		v = t ? text_value(t, "license") : xstrdup("");

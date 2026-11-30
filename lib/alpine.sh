@@ -1,0 +1,231 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+#
+# alpine.sh - packages from Alpine Linux (cigbuild alpine <name>...). Alpine builds for musl
+# too, so its x86_64 programs run on cig. Not compiled on this device: they are Alpine's
+# builds, and Alpine's signing key vouches for them.
+#
+# What is checked, on this device, before anything is used:
+#   1. APKINDEX.tar.gz: its RSA signature (first gzip member) over the index (second member)
+#      with a key in keys/alpine/ (cig trusts no Alpine key by itself: docs/alpine.md);
+#   2. the .apk: its control part's SHA-1 (C: in the signed index), the signature of the
+#      package itself with the same keys, and its data part's SHA-256 (datahash in the control
+#      part).
+# Then a local recipe, $CIG_VAR/local/packages/alpine-<name>/recipe, pins the whole .apk's
+# SHA-256 and unpacks it again with the same checks; cigbuild builds it like any package and
+# smoke installs, audits and removes it. Libraries the system has come from its own
+# packages, the others from Alpine (imported too).
+
+ALPINE_MIRROR=${CIG_ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}
+ALPINE_BRANCH=${CIG_ALPINE_BRANCH:-v3.24}
+ALPINE_REPOS=${CIG_ALPINE_REPOS:-main community}
+ALPINE_KEYS=${CIG_ALPINE_KEYS:-$CIG_REPO/keys/alpine}
+
+# gz_split <file> <members> <prefix>: an .apk or APKINDEX is several gzip streams one after
+# the other; writes them as <prefix>.0, <prefix>.1, ... A stream ends where the next one
+# starts: the first "1f 8b 08" after which the bytes so far form one whole gzip stream. (The
+# boundaries are within the first MiB: the signature and control parts are small.)
+gz_split() {
+    local f=$1 n=$2 pre=$3 c prev=0 i=0 size
+    size=$(wc -c < "$f")
+    local -a at=()
+    while read -r c; do
+        [ "${#at[@]}" -lt $((n - 1)) ] || break
+        [ "$c" -gt "$prev" ] || continue
+        if (set +o pipefail; tail -c +$((prev + 1)) "$f" | head -c $((c - prev)) | gzip -dc > /dev/null 2>&1); then
+            at+=("$c"); prev=$c
+        fi
+    done < <(od -An -v -tx1 -N 1048576 "$f" | tr -s ' \n' '\n\n' | awk 'NF {
+                 b[n++] = $1 } END { for (j = 1; j + 2 < n; j++)
+                 if (b[j] == "1f" && b[j+1] == "8b" && b[j+2] == "08") print j }')
+    [ "${#at[@]}" -eq $((n - 1)) ] || return 1
+    at+=("$size")
+    prev=0
+    for c in "${at[@]}"; do
+        (set +o pipefail; tail -c +$((prev + 1)) "$f" | head -c $((c - prev)) > "$pre.$i")
+        prev=$c; i=$((i + 1))
+    done
+    gzip -dc "$pre.$((n - 1))" > /dev/null 2>&1   # the last one whole too
+}
+
+# alpine_sig <signature member> <signed member> <what>: the RSA signature (.SIGN.RSA.<key>:
+# SHA-1, .SIGN.RSA256.<key>: SHA-256) over the signed member, with a trusted key
+alpine_sig() {
+    local sm=$1 signed=$2 what=$3 t e key alg
+    t=$(mktemp -d)
+    gzip -dc "$sm" | tar -C "$t" -xf - 2>/dev/null || true   # a tar without its end blocks
+    e=$(ls -A "$t" | grep -m1 '^\.SIGN\.RSA' || true)
+    case "$e" in
+        .SIGN.RSA256.*) alg=sha256; key=${e#.SIGN.RSA256.} ;;
+        .SIGN.RSA.*)    alg=sha1;   key=${e#.SIGN.RSA.} ;;
+        *) rm -rf "$t"; die "$what: no Alpine signature in it" ;;
+    esac
+    case "$key" in */*|.*|"") rm -rf "$t"; die "$what: odd key name $key" ;; esac
+    if [ ! -f "$ALPINE_KEYS/$key" ]; then
+        rm -rf "$t"
+        die "$what is signed with $key, which is not among the Alpine keys cig trusts ($ALPINE_KEYS; docs/alpine.md)"
+    fi
+    if ! openssl dgst -"$alg" -verify "$ALPINE_KEYS/$key" -signature "$t/$e" "$signed" > /dev/null 2>&1; then
+        rm -rf "$t"
+        die "$what: BAD SIGNATURE ($key)"
+    fi
+    rm -rf "$t"
+}
+
+# alpine_index <repo>: ALPINE_IDX = the verified APKINDEX of a repository (fetched once per run)
+declare -A ALPINE_FRESH=()
+alpine_index() {
+    local repo=$1 d="$CIG_VAR/alpine/$ALPINE_BRANCH/$1"
+    ALPINE_IDX="$d/APKINDEX"
+    [ -z "${ALPINE_FRESH[$repo]:-}" ] || return 0
+    mkdir -p "$d"
+    info "Alpine $ALPINE_BRANCH $repo: fetching the index"
+    fetch "$ALPINE_MIRROR/$ALPINE_BRANCH/$repo/x86_64/APKINDEX.tar.gz" "$d/APKINDEX.tar.gz" \
+        || die "download failed: Alpine $ALPINE_BRANCH $repo index"
+    gz_split "$d/APKINDEX.tar.gz" 2 "$d/idx" || die "Alpine $repo index: not two gzip streams"
+    alpine_sig "$d/idx.0" "$d/idx.1" "Alpine $ALPINE_BRANCH $repo index"
+    gzip -dc "$d/idx.1" | tar -xOf - APKINDEX > "$d/APKINDEX.new" || die "Alpine $repo index: cannot unpack"
+    mv "$d/APKINDEX.new" "$d/APKINDEX"
+    rm -f "$d"/idx.* "$d/APKINDEX.tar.gz"
+    ALPINE_FRESH[$repo]=1
+}
+
+# alpine_find <field> <value>: FOUND_REPO and FOUND_REC, the record of the package whose P: is
+# <value> (field P) or which provides <value> (field p); the first repository that has it
+alpine_find() {
+    local field=$1 want=$2 repo
+    for repo in $ALPINE_REPOS; do
+        alpine_index "$repo"
+        FOUND_REC=$(awk -v f="$field" -v w="$want" 'BEGIN { RS = "" } {
+                  n = split($0, l, "\n"); hit = 0
+                  for (i = 1; i <= n; i++) {
+                      if (f == "P" && l[i] == "P:" w) hit = 1
+                      if (f == "p" && substr(l[i], 1, 2) == "p:") {
+                          m = split(substr(l[i], 3), q, " ")
+                          for (j = 1; j <= m; j++) { sub(/[=<>~].*/, "", q[j]); if (q[j] == w) hit = 1 }
+                      }
+                  }
+                  if (hit) { print; exit }
+              }' "$ALPINE_IDX")
+        if [ -n "$FOUND_REC" ]; then FOUND_REPO=$repo; return 0; fi
+    done
+    return 1
+}
+
+field() { sed -n "s/^$1://p" <<< "$2" | head -n1; }
+
+# alpine_unpack <apk> <C: value> <dest>: the package's checks again, then its files into dest
+# (used by the local recipes at build time)
+alpine_unpack() {
+    local apk=$1 sum=$2 dest=$3 t have want
+    t=$(mktemp -d)
+    gz_split "$apk" 3 "$t/m" || { rm -rf "$t"; die "${apk##*/}: not an Alpine package (three gzip streams)"; }
+    have="Q1$(openssl dgst -sha1 -binary "$t/m.1" | openssl base64 -A)"
+    [ "$have" = "$sum" ] || { rm -rf "$t"; die "${apk##*/}: control part does not match the signed index ($have, index $sum)"; }
+    alpine_sig "$t/m.0" "$t/m.1" "${apk##*/}"
+    want=$(gzip -dc "$t/m.1" | tar -xOf - .PKGINFO 2>/dev/null | sed -n 's/^datahash = //p' || true)
+    have=$(sha256sum "$t/m.2" | cut -d' ' -f1)
+    [ -n "$want" ] && [ "$want" = "$have" ] \
+        || { rm -rf "$t"; die "${apk##*/}: data part does not match its signed datahash"; }
+    mkdir -p "$dest"
+    gzip -dc "$t/m.2" | tar -C "$dest" -xf - || { rm -rf "$t"; die "${apk##*/}: cannot unpack"; }
+    gzip -dc "$t/m.1" | tar -tf - 2>/dev/null | grep -E '^\.(pre|post)-(install|upgrade|deinstall)$' \
+        | sed "s/^/   ! ${apk##*/}: Alpine script NOT run: /" >&2 || true
+    rm -rf "$t"
+}
+
+# the cig package that owns a library in /usr/lib, if any
+lib_owner() {
+    local t
+    t=$(readlink "/usr/lib/$1" 2>/dev/null) || return 1
+    case "$t" in /usr/pkg/*) t=${t#/usr/pkg/}; echo "${t%%/*}" ;; *) return 1 ;; esac
+}
+
+ALPINE_DONE=" "
+# alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
+alpine_import() {
+    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t
+    case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
+    ALPINE_DONE="$ALPINE_DONE$want "
+    alpine_find P "$want" || die "$want: no such package in Alpine $ALPINE_BRANCH ($ALPINE_REPOS)"
+    repo=$FOUND_REPO; rec=$FOUND_REC
+    P=$(field P "$rec"); V=$(field V "$rec"); C=$(field C "$rec"); D=$(field D "$rec")
+    L=$(field L "$rec"); T=$(field T "$rec")
+    [ "$(field A "$rec")" = x86_64 ] || [ "$(field A "$rec")" = noarch ] || die "$P: not for x86_64"
+    case "$P$V" in *[!A-Za-z0-9+._-]*) die "$P $V: odd characters" ;; esac
+    n="alpine-$(tr 'A-Z' 'a-z' <<< "$P")"
+
+    # dependencies: cig's own where this system has them, Alpine's otherwise
+    deps=""
+    for d in $D; do
+        case "$d" in '!'*) continue ;; esac
+        dn=${d%%[=<>~]*}
+        case "$dn" in
+            so:libc.musl-*) deps="$deps musl" ;;
+            so:*)
+                if owner=$(lib_owner "${dn#so:}"); then deps="$deps $owner"
+                else
+                    alpine_find p "$dn" || die "$P needs $dn: nothing in Alpine provides it"
+                    prov=$(field P "$FOUND_REC")
+                    alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")"
+                fi ;;
+            cmd:*)
+                command -v "${dn#cmd:}" > /dev/null && continue
+                alpine_find p "$dn" || die "$P needs $dn: nothing in Alpine provides it"
+                prov=$(field P "$FOUND_REC")
+                alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")" ;;
+            pc:*) ;;                       # build-time only
+            /*) [ -e "$dn" ] || warn "$P wants $dn, which this system does not have" ;;
+            *)
+                if [ -f "$CIG_REPO/packages/$dn/recipe" ]; then deps="$deps $dn"
+                else alpine_import "$dn"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$dn")"; fi ;;
+        esac
+    done
+    deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
+
+    # the package itself: checked now, pinned in the recipe, checked again at build time
+    file="$P-$V.apk"
+    url="$ALPINE_MIRROR/$ALPINE_BRANCH/$repo/x86_64/$file"
+    mkdir -p "$CIG_VAR/sources"
+    if [ ! -s "$CIG_VAR/sources/$file" ]; then
+        info "$n: downloading $file (Alpine $ALPINE_BRANCH $repo)"
+        fetch "$url" "$CIG_VAR/sources/$file" || die "download failed: $url"
+    fi
+    t=$(mktemp -d)
+    if ! (alpine_unpack "$CIG_VAR/sources/$file" "$C" "$t/files"); then
+        rm -rf "$t" "$CIG_VAR/sources/$file"
+        die "$file failed its checks: deleted"
+    fi
+    rm -rf "$t"
+    sum=$(sha256sum "$CIG_VAR/sources/$file" | cut -d' ' -f1)
+
+    mkdir -p "$CIG_VAR/local/packages/$n"
+    cat > "$CIG_VAR/local/packages/$n/recipe" <<EOF
+# $n - $T
+# Imported from Alpine Linux by cigbuild alpine ($(date -u +%Y-%m-%d)): $P $V, Alpine $ALPINE_BRANCH
+# $repo, x86_64. Alpine's build, not compiled here. Checked: the index's signature, the
+# package's own signature and both checksums (lib/alpine.sh); run cigbuild alpine $P again
+# for a newer version.
+name=$n
+version=${V//-/_}
+license="$L"
+source="$file::$url"
+sha256="$sum"
+signature="-"
+depends="$deps"
+noextract=1
+style=custom
+alpine_sum="$C"
+do_build() { :; }
+do_install() { alpine_unpack "\$CIG_VAR/sources/$file" "\$alpine_sum" "\$DEST"; }
+EOF
+    info "$n: recipe $CIG_VAR/local/packages/$n/recipe (depends: ${deps:-nothing})"
+}
+
+alpine_main() {
+    local p
+    command -v openssl > /dev/null || die "cigbuild alpine needs openssl (smoke add openssl)"
+    for p in "$@"; do alpine_import "$p"; done
+    for p in "$@"; do pkg_build "alpine-$(tr 'A-Z' 'a-z' <<< "$p")"; done
+    echo "Install with: smoke add -p$(for p in "$@"; do printf ' alpine-%s' "$(tr 'A-Z' 'a-z' <<< "$p")"; done)"
+}

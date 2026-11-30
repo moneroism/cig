@@ -47,7 +47,8 @@ bool safe_relpath(const char *path);      /* relative, no .. component: stays in
 
 bool is_link(const char *p);       /* the path itself is a symlink */
 bool is_real_dir(const char *p);   /* a directory, not a link to one */
-bool is_file(const char *p);       /* regular file, links followed (test -f) */
+bool is_file(const char *p);
+char *recipe_path(const char *name);   /* cig's recipe, or a local one ($CIG_VAR/local/packages) */       /* regular file, links followed (test -f) */
 bool exists(const char *p);        /* links followed (test -e) */
 char *read_link(const char *p);    /* NULL if not a link */
 char *dir_name(const char *p);

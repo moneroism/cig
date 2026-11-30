@@ -21,6 +21,8 @@
 #   cigbuild prebuilt <pkg>     the prebuilt package of the current recipe (while CIG_PKG_MIRROR is
 #                               set): local prebuilt packages, or cig's package pool (lib/pool.sh)
 #   cigbuild pool               fetch and verify the package pool's index (exit 1: none verified)
+#   cigbuild alpine  <pkg>...   a package from Alpine Linux, checked against Alpine's signed index:
+#                               a local recipe alpine-<pkg>, built; then smoke add -p (docs/alpine.md)
 #
 # Installing and removing is smoke's job: smoke install / remove / list / audit
 
@@ -32,8 +34,9 @@ CIG_VAR="${CIG_VAR:-/var/cig}"
 . "$CIG_REPO/lib/styles.sh"
 . "$CIG_REPO/lib/sync.sh"
 . "$CIG_REPO/lib/pool.sh"
+. "$CIG_REPO/lib/alpine.sh"
 
-usage() { sed -n '8,26p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '8,28p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 cmd=${1:-}; shift || true
 [ -n "$cmd" ] || usage
@@ -56,6 +59,7 @@ case "$cmd" in
     list)    pkg_list ;;
     sync)    [ $# -le 1 ] && [ "${1:---check}" = --check ] || usage; cig_sync "${1:-}" ;;
     prebuilt) [ $# -eq 1 ] || usage; load_recipe "$1"; prebuilt_get "$PKGFILE" ;;
+    alpine)  [ $# -gt 0 ] || usage; alpine_main "$@" ;;
     pool)    [ $# -eq 0 ] || usage; pool_index && info "package pool: $(awk '!/^#/ && NF == 4' "$CIG_VAR/pool/INDEX" | wc -l) packages, index verified" ;;
     *)       usage ;;
 esac

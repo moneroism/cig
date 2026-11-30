@@ -100,6 +100,22 @@ bool starts_with(const char *s, const char *prefix)
 
 /* names and paths come from command lines and from inside packages: neither may lead
  * out of /usr/pkg/<name> or the package's own files */
+/* a package's recipe: cig's own (CIG_REPO), or a local one ($CIG_VAR/local/packages: made
+ * by cigbuild alpine); cig's own wins. Neither there: cig's path (callers test is_file) */
+char *recipe_path(const char *name)
+{
+	char *p = xasprintf("%s/packages/%s/recipe", CIG_REPO, name), *l;
+	if (is_file(p))
+		return p;
+	l = xasprintf("%s/local/packages/%s/recipe", CIG_VAR, name);
+	if (is_file(l)) {
+		free(p);
+		return l;
+	}
+	free(l);
+	return p;
+}
+
 bool valid_name(const char *name)
 {
 	return *name && *name != '.' && strlen(name) < 128 &&

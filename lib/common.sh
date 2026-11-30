@@ -32,7 +32,14 @@ BOOTSTRAP_PROVIDES=" "   # everything has a recipe now
 
 # ---------------- recipes ----------------
 
-recipe_path() { echo "$CIG_REPO/packages/$1/recipe"; }
+# cig's recipe, or a local one ($CIG_VAR/local/packages: cigbuild alpine); cig's own wins
+recipe_path() {
+    if [ ! -f "$CIG_REPO/packages/$1/recipe" ] && [ -f "$CIG_VAR/local/packages/$1/recipe" ]; then
+        echo "$CIG_VAR/local/packages/$1/recipe"
+    else
+        echo "$CIG_REPO/packages/$1/recipe"
+    fi
+}
 
 load_recipe() {
     local f; f=$(recipe_path "$1")
@@ -41,7 +48,7 @@ load_recipe() {
     name= version= rel=1 license= source= signature= sha256= depends= makedepends= style=
     configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= track= upstream= stable= keys=
     unset -f pre_build do_build do_install post_install upstream_version 2>/dev/null || true
-    PKGDIR="$CIG_REPO/packages/$1"
+    PKGDIR=$(dirname "$f")
     # shellcheck disable=SC1090
     . "$f"
     [ "$name" = "$1" ] || die "recipe packages/$1 says name=$name"

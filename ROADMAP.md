@@ -366,6 +366,13 @@ signal/abstract-socket scoping and the dns-only TCP port). Dynamic programs are 
 `pledge.so` before `main()`. 42 tests pass with glibc and with musl/BusyBox/bash; the
 differences from OpenBSD are in `docs/pledge.md`. Next: promises for cig's own services.
 
+**Packages from Alpine Linux** (2026-11-30, developer's request): `cigbuild alpine <name>` checks
+an Alpine package against Alpine's signed index (and its own signature and data hash), writes a
+local recipe `alpine-<name>` (`$CIG_VAR/local/packages`, read by cigbuild and smoke after cig's
+own) and builds it; `smoke add -p` installs it. Missing libraries come from Alpine too. Alpine's
+binaries, not compiled on the device: stated in `docs/alpine.md`. No Alpine key is trusted until
+the developer adds one to `keys/alpine/`.
+
 Also in this phase:
 - read-only root filesystem
 - reviewed cig kernel base config (replacing Alpine's), with loadpin and safesetid

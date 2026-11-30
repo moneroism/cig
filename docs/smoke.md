@@ -50,6 +50,10 @@ smoke services                which enabled services a package made;    (done; s
                               about the others
 ```
 
+Recipes: cig's own (`packages/` in cig's tools), then local ones in `$CIG_VAR/local/packages`,
+which `cigbuild alpine <name>` writes for Alpine's packages (`alpine-<name>`, `docs/alpine.md`).
+cig's recipe wins when both have the name.
+
 There is no `smoke install`: adding an app *is* installing it.
 
 ### `smoke add foo`

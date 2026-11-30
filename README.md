@@ -146,7 +146,8 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
 
 ```
 cigbuild            build tool: recipe -> verified source -> package (shell, as recipes are)
-lib/                cigbuild's shared code (recipes, build styles, hardware detection)
+lib/                cigbuild's shared code (recipes, build styles, hardware detection,
+                    Alpine's packages: alpine.sh)
 src/smoke/          smoke, the package manager (C; package cig-tools)
 src/installer/      cig-install, the installer (C, ncurses; package cig-installer, media only);
                     test/run.sh checks the partition logic against reference results
@@ -158,7 +159,7 @@ assets/             logos and banners (ASCII and braille), with their size and c
 scripts/            bootstrap, the install media (build-media.sh), release signing and VM helpers
 VERSION             the cig release (see "Versions")
 docs/               design documents: smoke, sources (how every source is authenticated),
-                    pledge (what Linux allows of pledge and unveil)
+                    pledge (what Linux allows of pledge and unveil), alpine (Alpine's packages)
 kernel/             earlier kernel configs (reference)
 ROADMAP.md          goals and phases
 ```

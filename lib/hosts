@@ -28,6 +28,7 @@ download.savannah.gnu.org   GNU Savannah (freetype)
 sourceware.org              sourceware (elfutils)
 busybox.net                 BusyBox
 musl.libc.org               musl
+dl-cdn.alpinelinux.org      Alpine Linux's packages (cigbuild alpine: checked against Alpine's signed index)
 nlnetlabs.nl                unbound
 cdn.openbsd.org             OpenSSH (OpenBSD)
 curl.se                     curl, ca-certificates
