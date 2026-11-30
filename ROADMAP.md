@@ -360,6 +360,12 @@ script changed afterwards, a library loaded with `ctypes`, anything compiled aft
 Still open: who holds the private key (compiling on the device needs a key on the device), where
 builds run (IMA policies cannot exempt a folder), signing in smoke, the installer option.
 
+**pledge and unveil** (2026-11-30, developer's request): `pledge` in cig-tools runs a program
+under OpenBSD's promises (seccomp, with argument checks) and unveiled paths (Landlock, also
+signal/abstract-socket scoping and the dns-only TCP port). Dynamic programs are narrowed by
+`pledge.so` before `main()`. 42 tests pass with glibc and with musl/BusyBox/bash; the
+differences from OpenBSD are in `docs/pledge.md`. Next: promises for cig's own services.
+
 Also in this phase:
 - read-only root filesystem
 - reviewed cig kernel base config (replacing Alpine's), with loadpin and safesetid

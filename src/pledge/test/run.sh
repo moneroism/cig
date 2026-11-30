@@ -1,0 +1,94 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# pledge's tests (make test): sh test/run.sh <folder with pledge, pledge.so and test/api>.
+# Needs seccomp and Landlock in the running kernel.
+D=$1
+P="$D/pledge"
+A="$D/test/api"
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+fails=0
+count=0
+
+# expect ok|killed|failed <what> -- command...   (killed = SIGSYS from the filter: 128 + 31)
+expect() {
+    want=$1 what=$2
+    shift 3
+    "$@" > "$T/out" 2>&1
+    st=$?
+    case $st in 0) got=ok ;; 159) got=killed ;; *) got=failed ;; esac
+    count=$((count + 1))
+    if [ "$got" = "$want" ]; then
+        echo "ok    $what"
+    else
+        echo "FAIL  $what: $got ($st), wanted $want"
+        sed 's/^/      /' "$T/out" | head -5
+        fails=$((fails + 1))
+    fi
+}
+
+echo hello > "$T/file"
+cp "$A" "$T/mytrue"   # a program of our own: BusyBox may run its applets without exec
+abi=$("$P" -V -v r:/ -- true 2>&1 | sed -n 's/.*Landlock ABI \(-*[0-9]*\).*/\1/p')
+echo "Landlock ABI: ${abi:-?}"
+
+# pledge, through the command (dynamic programs: pledge.so). sh may be bash: it looks up the
+# user (getpw) and opens /dev/tty read-write (wpath; OpenBSD's tty allows that path alone)
+SH="stdio rpath wpath getpw tty"
+expect ok     "stdio rpath: true runs" -- "$P" -p "stdio rpath" -- true
+expect killed "stdio: reading a file needs rpath" -- "$P" -p stdio -- cat "$T/file"
+expect ok     "stdio rpath: cat reads" -- "$P" -p "stdio rpath" -- cat "$T/file"
+expect killed "stdio rpath: creating a file needs cpath" -- "$P" -p "stdio rpath" -- sh -c "echo x > $T/new"
+expect ok     "stdio rpath wpath cpath: creates" -- "$P" -p "stdio rpath wpath cpath" -- sh -c "echo x > $T/new"
+expect ok     "sh runs" -- "$P" -p "$SH" -- sh -c "echo x"
+expect killed "fork needs proc" -- "$P" -p "$SH" -- sh -c "cat $T/file | cat"
+expect killed "proc without exec: no exec" -- "$P" -p "$SH proc" -- sh -c "$A execpromises | cat"
+expect ok     "proc exec: a pipeline runs" -- "$P" -p "$SH proc exec" -- sh -c "$A execpromises | cat"
+expect failed "error: ENOSYS instead of being killed" -- "$P" -p "stdio error" -- cat "$T/file"
+expect ok     "children do not inherit pledge.so" -- sh -c "'$P' -p '$SH proc exec' -- sh -c 'env; echo END' > '$T/env' 2>&1; grep -q END '$T/env' && ! grep -q -E '^(CIG_PLEDGE|LD_PRELOAD)=' '$T/env'"
+if command -v bash > /dev/null; then
+    expect ok     "bash: a pipeline runs" -- "$P" -p "$SH proc exec" -- bash -c "$A execpromises | cat"
+fi
+expect ok     "-d names the refused call" -- sh -c "'$P' -d -p stdio -- cat '$T/file' 2>&1 | grep 'refused system call'"
+expect ok     "-d: also a call the loader phase refuses" -- sh -c "'$P' -d -p stdio -- '$A' socket-plain 2>&1 | grep 'refused system call 41'"
+if [ "${abi:-0}" -ge 4 ]; then
+    expect ok     "dns without inet: TCP to port 9 refused" -- "$P" -p "stdio dns" -- "$A" connect9
+    expect failed "inet: TCP to port 9 tried (refused by nobody)" -- "$P" -p "stdio inet" -- "$A" connect9
+fi
+expect failed "unknown promise refused" -- "$P" -p "stdio audio" -- true
+# pledge(), called by the program
+expect killed "no new executable memory" -- "$A" anonexec
+expect ok     "prot_exec: executable memory" -- "$A" anonexec-ok
+expect ok     "executable mapping of a file" -- "$A" fileexec "$A"
+expect killed "anonymous mapping with an fd: still refused" -- "$A" anonexec-fd "$A"
+expect killed "mprotect to executable refused" -- "$A" mprotect
+expect killed "socket needs inet" -- "$A" socket
+expect ok     "inet: socket" -- "$A" socket-inet
+expect killed "netlink: no promise allows it" -- "$A" socket-netlink
+expect killed "no new user namespace, even with proc" -- "$A" userns
+expect killed "x32 system calls refused" -- "$A" x32
+expect killed "setrlimit needs proc or id" -- "$A" setrlimit
+expect killed "tty: no TIOCSTI" -- "$A" tiocsti < /dev/null
+expect ok     "execpromises refused (EINVAL)" -- "$A" execpromises
+# unveil
+expect ok     "unveil(): the file only" -- "$A" unveil "$T/file"
+expect ok     "unveil: inside readable" -- "$P" -v "r:$T" -- cat "$T/file"
+expect failed "unveil: outside unreachable" -- "$P" -v "r:$T" -- cat /etc/passwd
+expect failed "unveil: r does not write" -- "$P" -v "r:$T" -- sh -c "echo x > $T/w"
+expect ok     "unveil: rwc writes" -- "$P" -v "rwc:$T" -- sh -c "echo x > $T/w"
+if "$T/mytrue" execpromises 2>/dev/null; then
+    expect failed "unveil: no x, no exec" -- "$P" -v "rwc:$T" -- sh -c "$T/mytrue execpromises"
+    expect ok     "unveil: x executes" -- "$P" -v "rxc:$T" -- sh -c "$T/mytrue execpromises"
+else
+    echo "skip  unveil x: $T is mounted noexec"
+fi
+expect failed "pledge.so outside the unveiled paths: refused" -- "$P" -p "stdio rpath" -v "r:$T" -- cat "$T/file"
+expect ok     "pledge.so unveiled: runs" -- "$P" -p "stdio rpath" -v "r:$T" -v "r:$D" -- cat "$T/file"
+expect failed "unveil -n: not even the command" -- "$P" -n -v "r:$T" -- true
+if [ "${abi:-0}" -ge 6 ]; then
+    expect failed "signals stay inside without proc" -- "$P" -p "stdio rpath" -- kill -0 $$
+    expect ok     "proc: signals outside" -- "$P" -p "stdio rpath proc" -- kill -0 $$
+fi
+echo "$((count - fails)) of $count passed"
+[ "$fails" -eq 0 ]

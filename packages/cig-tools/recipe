@@ -1,10 +1,11 @@
 # cig-tools - cig's own tools on every system: cigbuild, smoke and the recipes.
 # (The installer is its own package, cig-installer, for the install media only.)
 # Built from this repository (no download); version = the cig release.
-# smoke is C (src/smoke), compiled in the build folder, never inside the repository.
+# smoke is C (src/smoke), compiled in the build folder, never inside the repository; so is pledge
+# (src/pledge: OpenBSD-style pledge and unveil, docs/pledge.md).
 name=cig-tools
 version=$(cat "$CIG_REPO/VERSION")
-rel=21
+rel=22
 makedepends="make"
 license="GPL-3.0-or-later"
 source=""
@@ -15,9 +16,11 @@ nostrip=1
 do_build() {
     rm -rf "$WORK/src"
     mkdir -p "$WORK/src"   # with src/libre, the libre-meter it shares with the installer
-    cp -R "$CIG_REPO/src/smoke" "$CIG_REPO/src/libre" "$WORK/src/"
+    cp -R "$CIG_REPO/src/smoke" "$CIG_REPO/src/libre" "$CIG_REPO/src/pledge" "$WORK/src/"
     make -C "$WORK/src/smoke" clean    # copied from the checkout: drop any host build first
     make -C "$WORK/src/smoke" smoke
+    make -C "$WORK/src/pledge" clean
+    make -C "$WORK/src/pledge" all
 }
 do_install() {
     local s="$DEST/usr/share/cig"
@@ -33,4 +36,6 @@ do_install() {
     chmod 755 "$s/cigbuild" "$s/smoke"
     ln -s ../share/cig/cigbuild "$DEST/usr/bin/cigbuild"
     ln -s ../share/cig/smoke "$DEST/usr/bin/smoke"
+    install -m 755 "$WORK/src/pledge/pledge" "$DEST/usr/bin/pledge"
+    install -D -m 644 "$WORK/src/pledge/pledge.so" "$DEST/usr/lib/cig/pledge.so"
 }

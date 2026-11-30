@@ -121,6 +121,9 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   packages made, unchanged, start at boot; any other one is asked about on the console (no
   answer: not started). `smoke audit` checks the system at every boot and reports problems at
   login (see `docs/smoke.md`, "Layer 2").
+- `pledge` (in `cig-tools`): OpenBSD-style pledge and unveil for any program, on seccomp and
+  Landlock (`pledge -p "stdio rpath inet dns" -v r:/etc -- curl ...`). What Linux cannot do
+  like OpenBSD is in `docs/pledge.md`.
 - GCC hardening plugins of linux-hardened (latent_entropy, stackleak, randstruct;
   the last two since linux rel 3: kernels built before have only latent_entropy).
 - Protocol families nothing on cig uses are not built (RDS, TIPC, ATM, X.25, Phonet,
@@ -149,11 +152,13 @@ src/installer/      cig-install, the installer (C, ncurses; package cig-installe
                     test/run.sh checks the partition logic against reference results
 src/pixel/          pixel, terminal animations (C; package pixel)
 src/clock/          clock, the time in large digits for the terminal (C; package clock)
+src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools)
 packages/<name>/    one recipe per package (+ files/ for extra files)
 assets/             logos and banners (ASCII and braille), with their size and colour rules
 scripts/            bootstrap, the install media (build-media.sh), release signing and VM helpers
 VERSION             the cig release (see "Versions")
-docs/               design documents: smoke, sources (how every source is authenticated)
+docs/               design documents: smoke, sources (how every source is authenticated),
+                    pledge (what Linux allows of pledge and unveil)
 kernel/             earlier kernel configs (reference)
 ROADMAP.md          goals and phases
 ```

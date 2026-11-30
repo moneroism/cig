@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 moneroism
+ * test/api <case> [file]: pledge() and unveil() called by the program itself. Exits 0 when the
+ * case's allowed part worked; the forbidden part kills it (SIGSYS) or exits 3 when it was not
+ * stopped. */
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <netinet/in.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include "pledge.h"
+
+static int must(int ok, const char *what)
+{
+    if (!ok) { fprintf(stderr, "api: %s: %s (%s)\n", what, strerror(errno), pledge_errmsg()); _exit(2); }
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    const char *c = argc > 1 ? argv[1] : "", *file = argc > 2 ? argv[2] : "/etc/passwd";
+    if (!strcmp(c, "anonexec")) {
+        must(pledge("stdio", NULL) == 0, "pledge");
+        mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        return 3;
+    }
+    if (!strcmp(c, "anonexec-ok")) {
+        must(pledge("stdio prot_exec", NULL) == 0, "pledge");
+        return mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == MAP_FAILED;
+    }
+    if (!strcmp(c, "fileexec")) {
+        int fd = open(file, O_RDONLY);
+        must(fd >= 0, "open");
+        must(pledge("stdio", NULL) == 0, "pledge");
+        return mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0) == MAP_FAILED;
+    }
+    if (!strcmp(c, "anonexec-fd")) {   /* an anonymous mapping with an fd given: still anonymous */
+        int fd = open(file, O_RDONLY);
+        must(fd >= 0, "open");
+        must(pledge("stdio", NULL) == 0, "pledge");
+        mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, fd, 0);
+        return 3;
+    }
+    if (!strcmp(c, "mprotect")) {
+        must(pledge("stdio", NULL) == 0, "pledge");
+        void *m = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        must(m != MAP_FAILED, "mmap");
+        mprotect(m, 4096, PROT_READ | PROT_EXEC);
+        return 3;
+    }
+    if (!strcmp(c, "socket")) {
+        must(pledge("stdio", NULL) == 0, "pledge");
+        socket(AF_INET, SOCK_STREAM, 0);
+        return 3;
+    }
+    if (!strcmp(c, "socket-inet")) {
+        must(pledge("stdio inet", NULL) == 0, "pledge");
+        return socket(AF_INET, SOCK_STREAM, 0) < 0;
+    }
+    if (!strcmp(c, "socket-plain"))    /* no pledge() of its own: under the pledge command */
+        return socket(AF_INET, SOCK_STREAM, 0) < 0;
+    if (!strcmp(c, "connect9")) {      /* exit 0: Landlock refused TCP to port 9 (EACCES) */
+        struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(9),
+                                .sin_addr.s_addr = htonl(0x7f000001)};
+        int fd = socket(AF_INET, SOCK_STREAM, 0);
+        must(fd >= 0, "socket");
+        return !(connect(fd, (struct sockaddr *)&a, sizeof a) < 0 && errno == EACCES);
+    }
+    if (!strcmp(c, "socket-netlink")) {
+        must(pledge("stdio inet unix", NULL) == 0, "pledge");
+        socket(AF_NETLINK, SOCK_RAW, 0);
+        return 3;
+    }
+    if (!strcmp(c, "userns")) {        /* clone with CLONE_NEWUSER, even with proc */
+        must(pledge("stdio proc", NULL) == 0, "pledge");
+        syscall(SYS_clone, 0x10000000 | 17 /* CLONE_NEWUSER | SIGCHLD */, 0, 0, 0, 0);
+        return 3;
+    }
+    if (!strcmp(c, "x32")) {
+        must(pledge("stdio", NULL) == 0, "pledge");
+        syscall(0x40000000 | SYS_getpid);
+        return 3;
+    }
+    if (!strcmp(c, "setrlimit")) {
+        struct rlimit r;
+        must(pledge("stdio", NULL) == 0, "pledge");
+        must(getrlimit(RLIMIT_NOFILE, &r) == 0, "getrlimit");
+        setrlimit(RLIMIT_NOFILE, &r);
+        return 3;
+    }
+    if (!strcmp(c, "tiocsti")) {
+        char ch = 'x';
+        must(pledge("stdio tty", NULL) == 0, "pledge");
+        ioctl(0, 0x5412 /* TIOCSTI */, &ch);
+        return 3;
+    }
+    if (!strcmp(c, "execpromises"))
+        return !(pledge("stdio", "stdio") < 0 && errno == EINVAL);
+    if (!strcmp(c, "unveil")) {        /* file readable, /etc/passwd not */
+        must(unveil(file, "r") == 0, "unveil");
+        must(pledge("stdio rpath", NULL) == 0, "pledge");
+        must(open(file, O_RDONLY) >= 0, "open the unveiled file");
+        return open("/etc/passwd", O_RDONLY) >= 0 ? 3 : errno == EACCES ? 0 : 2;
+    }
+    fprintf(stderr, "api: unknown case %s\n", c);
+    return 2;
+}
