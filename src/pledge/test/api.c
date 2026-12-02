@@ -41,6 +41,19 @@ int main(int argc, char **argv)
         must(pledge("stdio", NULL) == 0, "pledge");
         return mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0) == MAP_FAILED;
     }
+    if (!strcmp(c, "fileexec-ok")) {
+        int fd = open(file, O_RDONLY);
+        must(fd >= 0, "open");
+        must(pledge("stdio prot_exec", NULL) == 0, "pledge");
+        return mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0) == MAP_FAILED;
+    }
+    if (!strcmp(c, "memfdexec")) {     /* a memfd is a file too: new code without prot_exec */
+        must(pledge("stdio", NULL) == 0, "pledge");
+        int fd = (int)syscall(SYS_memfd_create, "x", 0);
+        must(fd >= 0 && write(fd, "\xc3", 1) == 1, "memfd");
+        mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0);
+        return 3;
+    }
     if (!strcmp(c, "anonexec-fd")) {   /* an anonymous mapping with an fd given: still anonymous */
         int fd = open(file, O_RDONLY);
         must(fd >= 0, "open");
@@ -66,6 +79,10 @@ int main(int argc, char **argv)
     }
     if (!strcmp(c, "socket-plain"))    /* no pledge() of its own: under the pledge command */
         return socket(AF_INET, SOCK_STREAM, 0) < 0;
+    if (!strcmp(c, "mptcp")) {         /* under the pledge command: dns allows plain TCP only */
+        socket(AF_INET, SOCK_STREAM, 262 /* IPPROTO_MPTCP */);
+        return 3;
+    }
     if (!strcmp(c, "connect9")) {      /* exit 0: Landlock refused TCP to port 9 (EACCES) */
         struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(9),
                                 .sin_addr.s_addr = htonl(0x7f000001)};

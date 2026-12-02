@@ -137,6 +137,11 @@ struct rule {
 /* opens: open(path, flags) has the flags in argument 1, openat(dir, path, flags) in 2 */
 #define OPENS(p, m, v) EQ(p, open, 1, m, v), EQ(p, openat, 2, m, v)
 #define SOCKET(p, family) EQ(p, socket, 0, ALL, family)
+/* socket(family, type, protocol) for dns: the protocol too */
+#define DNSSOCK(family, proto) \
+    {P_DNS, SYS_socket, "socket", 0, 2, {{0, 0, 0, ALL, family}, {2, 0, 0, ALL, proto}}}
+/* mmap of a file, executable too */
+#define FILEMAP(p) {p, SYS_mmap, "mmap", 0, 2, {{3, 0, 0, MAP_ANONYMOUS, 0}, {4, 1, 0, ALL, 0xffffffffu}}}
 #define SOCKOPS(p) A(p, connect), A(p, bind), A(p, listen), A(p, accept), A(p, accept4), \
     A(p, getsockname), A(p, getpeername), A(p, setsockopt), A(p, getsockopt)
 
@@ -156,10 +161,10 @@ static const struct rule rules[] = {
     A(P_STDIO, copy_file_range), A(P_STDIO, sendfile), A(P_STDIO, splice), A(P_STDIO, tee),
     EQ(P_STDIO, newfstatat, 3, X_EMPTYPATH, X_EMPTYPATH),
     EQ(P_STDIO, statx, 2, X_EMPTYPATH, X_EMPTYPATH),
-    /* memory: never new executable memory; executable mappings of files (shared libraries)
-     * are fine (Landlock and Layer 3 decide which files) */
+    /* memory: nothing executable without prot_exec, as on OpenBSD. Not even from a file: a
+     * memfd is one, and so is a file the program has just written. The loader maps the
+     * libraries before (P_LOADER); dlopen() later needs prot_exec */
     EQ(P_STDIO, mmap, 2, PROT_EXEC, 0),
-    {P_STDIO, SYS_mmap, "mmap", 0, 2, {{3, 0, 0, MAP_ANONYMOUS, 0}, {4, 1, 0, ALL, 0xffffffffu}}},
     EQ(P_STDIO, mprotect, 2, PROT_EXEC, 0), EQ(P_STDIO, pkey_mprotect, 2, PROT_EXEC, 0),
     A(P_STDIO, munmap), A(P_STDIO, mremap), A(P_STDIO, madvise), A(P_STDIO, msync),
     A(P_STDIO, brk), A(P_STDIO, memfd_create), A(P_STDIO, membarrier),
@@ -234,8 +239,10 @@ static const struct rule rules[] = {
     /* sockets */
     SOCKET(P_UNIX, 1 /* AF_UNIX */), SOCKOPS(P_UNIX),
     SOCKET(P_INET, 2 /* AF_INET */), SOCKET(P_INET, 10 /* AF_INET6 */), SOCKOPS(P_INET),
-    /* dns: the resolver's sockets, and reading resolv.conf and hosts (unveil them) */
-    SOCKET(P_DNS, 2), SOCKET(P_DNS, 10), A(P_DNS, connect), A(P_DNS, bind),
+    /* dns: the resolver's sockets (plain TCP and UDP: Landlock's port rule does not cover
+     * MPTCP or SCTP), and reading resolv.conf and hosts (unveil them) */
+    DNSSOCK(2, 0), DNSSOCK(2, 6), DNSSOCK(2, 17), DNSSOCK(10, 0), DNSSOCK(10, 6), DNSSOCK(10, 17),
+    A(P_DNS, connect), A(P_DNS, bind),
     A(P_DNS, getsockname), A(P_DNS, setsockopt), A(P_DNS, getsockopt),
     OPENS(P_DNS, RDONLY_MASK, O_RDONLY),
     /* getpw: reading passwd and group; musl's nscd socket fails quietly */
@@ -246,7 +253,8 @@ static const struct rule rules[] = {
     A(P_PROC, setsid), A(P_PROC, setpgid), A(P_PROC, setpriority), A(P_PROC, getpriority),
     A(P_PROC, sched_setaffinity), A(P_PROC, sched_setscheduler), A(P_PROC, sched_setparam),
     A(P_PROC, prlimit64), A(P_PROC, setrlimit),
-    A(P_EXEC, execve), A(P_EXEC, execveat),
+    /* exec: the children's loader maps their libraries (exec runs any code anyway: a memfd) */
+    A(P_EXEC, execve), A(P_EXEC, execveat), FILEMAP(P_EXEC),
     A(P_ID, setuid), A(P_ID, setgid), A(P_ID, setreuid), A(P_ID, setregid),
     A(P_ID, setresuid), A(P_ID, setresgid), A(P_ID, setgroups), A(P_ID, setfsuid),
     A(P_ID, setfsgid), A(P_ID, prlimit64), A(P_ID, setrlimit),
@@ -266,6 +274,7 @@ static const struct rule rules[] = {
 
     /* internal */
     OPENS(P_LOADER, RDONLY_MASK, O_RDONLY), A(P_LOADER, access), A(P_LOADER, faccessat),
+    FILEMAP(P_LOADER),
     A(P_LOADER, stat), A(P_LOADER, newfstatat), A(P_LOADER, readlink),
     EQ(P_SECCOMP, seccomp, 0, ALL, SECCOMP_SET_MODE_FILTER),
     EQ(P_SECCOMP, prctl, 0, ALL, PR_SET_NO_NEW_PRIVS),

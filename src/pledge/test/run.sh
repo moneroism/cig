@@ -56,11 +56,14 @@ if [ "${abi:-0}" -ge 4 ]; then
     expect ok     "dns without inet: TCP to port 9 refused" -- "$P" -p "stdio dns" -- "$A" connect9
     expect failed "inet: TCP to port 9 tried (refused by nobody)" -- "$P" -p "stdio inet" -- "$A" connect9
 fi
+expect killed "dns: no MPTCP (Landlock's port rule is TCP only)" -- "$P" -p "stdio dns" -- "$A" mptcp
 expect failed "unknown promise refused" -- "$P" -p "stdio audio" -- true
 # pledge(), called by the program
 expect killed "no new executable memory" -- "$A" anonexec
 expect ok     "prot_exec: executable memory" -- "$A" anonexec-ok
-expect ok     "executable mapping of a file" -- "$A" fileexec "$A"
+expect killed "executable mapping of a file needs prot_exec" -- "$A" fileexec "$A"
+expect ok     "prot_exec: executable mapping of a file" -- "$A" fileexec-ok "$A"
+expect killed "a memfd is a file too: needs prot_exec" -- "$A" memfdexec
 expect killed "anonymous mapping with an fd: still refused" -- "$A" anonexec-fd "$A"
 expect killed "mprotect to executable refused" -- "$A" mprotect
 expect killed "socket needs inet" -- "$A" socket
@@ -86,6 +89,8 @@ fi
 expect failed "pledge.so outside the unveiled paths: refused" -- "$P" -p "stdio rpath" -v "r:$T" -- cat "$T/file"
 expect ok     "pledge.so unveiled: runs" -- "$P" -p "stdio rpath" -v "r:$T" -v "r:$D" -- cat "$T/file"
 expect failed "unveil -n: not even the command" -- "$P" -n -v "r:$T" -- true
+expect ok     "unveil + exec: commands in /usr start" -- "$P" -p "$SH proc exec" -v "r:$T" -v "r:$D" -- sh -c "/usr/bin/env true"
+expect failed "unveil without exec: /usr is not executable" -- "$P" -v "r:$T" -- sh -c "/usr/bin/env true"
 if [ "${abi:-0}" -ge 6 ]; then
     expect failed "signals stay inside without proc" -- "$P" -p "stdio rpath" -- kill -0 $$
     expect ok     "proc: signals outside" -- "$P" -p "stdio rpath proc" -- kill -0 $$

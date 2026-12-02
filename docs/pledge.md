@@ -24,7 +24,7 @@ pledge -p "stdio rpath wpath cpath" -v r:/etc -v rwc:/var/lib/foo -- foo
 |---|---|
 | `-p` | promises, separated by spaces (see below). Without `-p`, no system call filter is applied, only unveil. |
 | `-v perms:path` | unveil: `r` read, `w` write, `x` execute, `c` create/remove; `-` for none. As soon as one `-v` is given, nothing outside the unveiled paths can be opened. |
-| `-n` | no automatic unveils. By default, with `-v`, pledge also adds `rx` for the command, its script interpreter and its loader, and `r` for `/usr`. Every package's files live in `/usr`, and `/usr`'s links lead into `/usr/pkg`. |
+| `-n` | no automatic unveils. By default, with `-v`, pledge also adds `rx` for the command, its script interpreter and its loader, and `r` for `/usr` (`rx` with the promise `exec`). Every package's files live in `/usr`, and `/usr`'s links lead into `/usr/pkg`. |
 | `-V` | tell what is applied |
 | `-d` | debugging: a refused call is named with its first arguments, e.g. `pledge: refused system call 41 (0x2, 0x80001, 0, 0)`. Works for dynamically linked programs that keep SIGSYS's default. |
 
@@ -39,7 +39,7 @@ arguments.
 
 | Promise | Allows |
 |---|---|
-| `stdio` | Work on open files and sockets: read/write, memory, signals, time, poll/epoll, pipes, threads (`clone` with `CLONE_THREAD` and no new namespaces), `getrandom`, `futex`, sending and receiving on open sockets. Executable memory only from files: no anonymous `PROT_EXEC` mapping, no `mprotect` to executable. ioctl: `FIONREAD FIONBIO FIOCLEX FIONCLEX TCGETS TIOCGWINSZ TIOCGPGRP`. fcntl: no locks. |
+| `stdio` | Work on open files and sockets: read/write, memory, signals, time, poll/epoll, pipes, threads (`clone` with `CLONE_THREAD` and no new namespaces), `getrandom`, `futex`, sending and receiving on open sockets. No executable memory: `mmap` and `mprotect` with `PROT_EXEC` need `prot_exec`, as on OpenBSD, even for a file (a memfd is a file). ioctl: `FIONREAD FIONBIO FIOCLEX FIONCLEX TCGETS TIOCGWINSZ TIOCGPGRP`. fcntl: no locks. |
 | `rpath` | Read-only `open`/`openat`, `stat`, `access`, `readlink`, `getdents`, `chdir`, `getcwd`, `statfs`, reading xattrs |
 | `wpath` | Opening for writing, without creating; `truncate` |
 | `cpath` | Creating and removing: `open` with `O_CREAT`, `mkdir`, `rmdir`, `unlink`, `rename`, `link`, `symlink` |
@@ -50,13 +50,13 @@ arguments.
 | `flock` | `flock`, fcntl locks |
 | `unix` | `socket(AF_UNIX)` and connect, bind, listen, accept, socket options |
 | `inet` | `socket(AF_INET/AF_INET6)` and the same calls |
-| `dns` | The resolver's sockets, and read-only opens (for `resolv.conf` and `hosts`). Without `inet`, TCP only to port 53. |
+| `dns` | The resolver's sockets (plain TCP and UDP, not MPTCP or SCTP), and read-only opens (for `resolv.conf` and `hosts`). Without `inet`, TCP only to port 53. |
 | `getpw` | Read-only opens (for `passwd`, `group`). musl's nscd socket fails quietly. |
 | `proc` | `fork`, `vfork`, `clone` without new namespaces, `setsid`, `setpgid`, priorities, `setrlimit`; signals to processes outside the sandbox |
-| `exec` | `execve` |
+| `exec` | `execve`, and mapping files executable (the new program's loader maps its libraries) |
 | `id` | `setuid`, `setgid`, `setgroups` and their kin, `setrlimit` |
 | `tty` | Terminal ioctls: `TCSETS*`, `TIOCSWINSZ`, `TIOCSPGRP`, pty ioctls. Never `TIOCSTI`. |
-| `prot_exec` | Executable anonymous memory (JIT compilers) |
+| `prot_exec` | Executable memory: JIT compilers, and libraries loaded after the start with `dlopen()` (Python's C modules, Mesa's drivers) |
 | `settime` | `settimeofday`, `clock_settime`, `adjtimex` |
 | `unveil` | The Landlock calls (the program restricts itself further) |
 | `error` | A refused call fails with ENOSYS instead of killing |
@@ -83,7 +83,7 @@ not listed. Unsupported OpenBSD promises (`audio`, `video`, `bpf`, `pf`, `route`
    started under pledge gains nothing.
 3. **Static programs:** the filter is the promises.
 4. **Dynamically linked programs:** the loader must open and map the libraries before `main()`.
-   - Until then, the filter also allows read-only opens and `access`/`stat`.
+   - Until then, the filter also allows read-only opens, `access`/`stat` and mapping files executable.
    - `pledge.so` (`/usr/lib/cig/pledge.so`, through `LD_PRELOAD`) adds a second filter with the
      promises alone, before `main()` runs.
    - `pledge.so` takes `LD_PRELOAD` and `CIG_PLEDGE` out of the environment, so children do not
@@ -110,8 +110,15 @@ not listed. Unsupported OpenBSD promises (`audio`, `video`, `bpf`, `pf`, `route`
 - **unveil is set once, at the start**, not call by call. Paths must exist. A path unveiled with
   no permissions cannot hide anything below an unveiled parent. Rules follow links: unveiling
   `/usr/bin/foo` unveils the package file it points to.
-- **Not filtered:** file metadata (`stat` works everywhere), and opening a file already open
-  before the sandbox. Landlock does not restrict these.
+- **Not filtered by unveil:** Landlock (kernel 6.18) does not restrict these.
+  - File metadata: `stat` works everywhere. With `fattr` or `chown`, `chmod`, `chown` and
+    `utimes` reach any file the user may change, unveiled or not.
+  - Named unix sockets: with `unix`, `connect()` reaches any socket the user may reach
+    (Wayland, PipeWire, ssh-agent). Abstract ones are kept in.
+  - Files already open before the sandbox.
+- **`/proc/self/mem`:** a program that may open it for writing (`wpath`, with no `-v` or with
+  `/proc` unveiled `w`) could write into its own code. cig's kernel allows that only to a
+  debugger that is attached (`CONFIG_PROC_MEM_FORCE_PTRACE`).
 - **x86_64 only** (the system call table).
 
 ## In a C program
@@ -136,5 +143,5 @@ changed this way is asked about at boot, like any other change.
 ## Tests
 
 `make -C src/pledge test` builds the command, `pledge.so` and a test program in the folder, then
-runs 42 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance and
-debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-11-30).
+runs 47 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance and
+debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-02).

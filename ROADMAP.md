@@ -365,6 +365,11 @@ under OpenBSD's promises (seccomp, with argument checks) and unveiled paths (Lan
 signal/abstract-socket scoping and the dns-only TCP port). Dynamic programs are narrowed by
 `pledge.so` before `main()`. 42 tests pass with glibc and with musl/BusyBox/bash; the
 differences from OpenBSD are in `docs/pledge.md`. Next: promises for cig's own services.
+Attacked on purpose 2026-12-02 (host and dev VM): `stdio` alone could run new code through a
+memfd mapped executable, and MPTCP sockets passed the TCP-port-53 rule of `dns`. Both fixed
+(`PROT_EXEC` needs `prot_exec`, as on OpenBSD; `dns` sockets plain TCP/UDP), 47 tests. Landlock
+limits found (documented): named unix sockets and chmod/chown are not confined by unveil;
+`/proc/self/mem` writes need `CONFIG_PROC_MEM_FORCE_PTRACE` (linux rel 3, not built yet).
 
 **Packages from Alpine Linux** (2026-11-30, developer's request): `cigbuild alpine <name>` checks
 an Alpine package against Alpine's signed index (and its own signature and data hash), writes a

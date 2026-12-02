@@ -18,7 +18,7 @@ enum {
     P_PROC, P_EXEC, P_ID, P_TTY, P_FATTR, P_CHOWN, P_FLOCK, P_PROT_EXEC, P_SETTIME, P_UNVEIL,
     P_ERROR,
     /* internal, never named in promises */
-    P_LOADER,     /* a dynamic program's loader: read-only opens */
+    P_LOADER,     /* a dynamic program's loader: read-only opens, mapping libraries */
     P_SECCOMP,    /* pledge.so adds the exact filter */
     P_EXECPTR,    /* the one execve of the pledge command */
     P_DEBUG,      /* pledge -d: a refused call raises SIGSYS (pledge.so tells which) */

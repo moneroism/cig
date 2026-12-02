@@ -37,7 +37,7 @@ static _Noreturn void usage(void)
             "  -p  OpenBSD promises, e.g. \"stdio rpath inet dns\"\n"
             "  -v  unveil: perms from r w x c (- for none), e.g. -v r:/etc -v rwc:/var/lib/x\n"
             "  -n  no automatic unveils (otherwise: rx for the command and its interpreters,\n"
-            "      r for /usr, where every package's files are)\n"
+            "      r for /usr, where every package's files are; rx with exec)\n"
             "  -V  tell what is applied\n"
             "  -d  a refused call is named with its arguments (dynamically linked programs)\n");
     exit(127);
@@ -128,15 +128,16 @@ int main(int argc, char **argv)
     int dynamic = 0, has_interp = interpreter(exe, interp, &dynamic) > 0;
     if (has_interp && !dynamic && interpreter(interp, loader, &dynamic) <= 0) loader[0] = 0;
 
+    uint64_t set = 0;
+    if (promises && pledge_parse(promises, &set) < 0) die(pledge_errmsg(), NULL);
+
+    /* with exec, the commands in /usr may be started too */
     if (unveils && !noauto) {
         const char *rx[] = {exe, has_interp ? interp : NULL, loader[0] ? loader : NULL};
         for (size_t k = 0; k < 3; k++)
             if (rx[k] && unveil(rx[k], "rx") < 0) die(pledge_errmsg(), NULL);
-        if (unveil("/usr", "r") < 0) die(pledge_errmsg(), NULL);
+        if (unveil("/usr", set & PBIT(P_EXEC) ? "rx" : "r") < 0) die(pledge_errmsg(), NULL);
     }
-
-    uint64_t set = 0;
-    if (promises && pledge_parse(promises, &set) < 0) die(pledge_errmsg(), NULL);
     int abi = pledge_landlock_abi();
     if (unveil_commit(promises && !(set & PBIT(P_PROC)), promises && !(set & PBIT(P_UNIX)),
                       promises && (set & PBIT(P_DNS)) && !(set & PBIT(P_INET))) < 0)
