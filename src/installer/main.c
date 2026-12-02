@@ -4,8 +4,9 @@
  * cig-install - install cig onto a disk. Run as root on a running cig system
  * (the install media, or for testing a VM with a second, empty disk).
  *
- * One main menu shows every section with its current value; Enter edits a
- * section, Install is at the bottom. Nothing is written to any disk before
+ * The sections open one after the other; Esc goes to the main menu, which
+ * shows every section with its current value; Enter edits a section (and
+ * walks on from there), Install is at the bottom. Nothing is written to any disk before
  * the final confirmation (typing the disk name).
  */
 #include <limits.h>
@@ -798,6 +799,21 @@ static int install_answers(struct state *s, const char *path)
 	return 0;
 }
 
+/* the main menu's sections, in their order */
+static void run_section(struct state *s, int i)
+{
+	switch (i) {
+	case 0: disk_screen(s); break;
+	case 1: identity_screen(s); break;
+	case 2: components_screen(s); break;
+	case 3: alpine_screen(s); break;
+	case 4: hardware_screen(s); break;
+	case 5: security_screen(s); break;
+	case 6: build_screen(s); break;
+	case 7: libre_screen(s); break;
+	}
+}
+
 int main(int argc, char **argv)
 {
 	static struct state s;
@@ -839,8 +855,20 @@ int main(int argc, char **argv)
 	                   : ui_yesno("Network", "Set up a WiFi network for the new system? (WPA2/WPA3-Personal)", false))
 		wifi_screen(&s);
 
+	/* the sections one after the other, from the first: finishing one opens the next, up to
+	 * Install (never started by itself); Esc goes to the main menu, which lists them all */
 	int sel = 0;
+	bool walk = true;
 	for (;;) {
+		if (walk && sel < 8) {
+			run_section(&s, sel);
+			if (ui_escaped())
+				walk = false;
+			else
+				sel++;
+			continue;
+		}
+		walk = false;
 		char *v[10];
 		char *pk = selected(&s), *fw = xstrdup("");
 		for (int i = 0; i < s.ndrv; i++)
@@ -874,14 +902,13 @@ int main(int argc, char **argv)
 			free(v[i]);
 		free(fw);
 		switch (c) {
-		case 0: disk_screen(&s); break;
-		case 1: identity_screen(&s); break;
-		case 2: components_screen(&s); break;
-		case 3: alpine_screen(&s); break;
-		case 4: hardware_screen(&s); break;
-		case 5: security_screen(&s); break;
-		case 6: build_screen(&s); break;
-		case 7: libre_screen(&s); break;
+		case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7:
+			run_section(&s, c);   /* then on to the next, unless left with Esc */
+			if (!ui_escaped()) {
+				sel = c + 1;
+				walk = true;
+			}
+			break;
 		case 8:
 			if (!*s.disk || !s.layout_ok) {
 				ui_msg("Install", "Choose the disk and finish its layout first.");

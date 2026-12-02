@@ -295,9 +295,10 @@ recipes. A recipe may limit it with `track=` (a version series, e.g. the kernel'
 
 ## Installing
 
-`cig-install` (run as root on the install medium's live system) shows one main menu
-with every section and its current value, like archinstall: arrow keys move, Enter
-edits a section, Esc goes back, Install is at the bottom.
+`cig-install` (run as root on the install medium's live system) walks through the sections
+in order: finishing one opens the next. Esc goes to the main menu, which shows every section and
+its current value, like archinstall: arrow keys move, Enter edits a section (and walks on from
+there), Install is at the bottom and never starts by itself.
 
 | Section | |
 |---|---|

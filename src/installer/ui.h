@@ -33,6 +33,8 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 bool ui_input(const char *title, const char *prompt, char *buf, size_t n, bool hidden);
 
 bool ui_yesno(const char *title, const char *text, bool def);
+/* whether the last screen was left with Esc (the main menu's walk through the sections stops) */
+bool ui_escaped(void);
 void ui_msg(const char *title, const char *text);
 
 /* a long text that scrolls (arrows, PgUp/PgDn, Home/End); Enter or Esc closes it */

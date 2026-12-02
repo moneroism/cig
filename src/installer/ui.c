@@ -62,12 +62,20 @@ static void trace_screen(int key)
 	fflush(trace_f);
 }
 
+static bool escaped;   /* the last key closed something with Esc (ui_escaped) */
+
 static int key(void)
 {
 	int k = getch();
 	if (k == '\r')
 		k = '\n';
+	escaped = k == KEY_ESC;
 	return k;
+}
+
+bool ui_escaped(void)
+{
+	return escaped;
 }
 
 /* frame and title; returns the first free row */
@@ -157,6 +165,7 @@ int ui_menu(const char *title, const char *text, const char *const *items,
 			trace_screen(k);
 			return cur;
 		case KEY_ESC: case 'q':
+			escaped = true;
 			trace_screen(k);
 			return -1;
 		}
