@@ -23,6 +23,7 @@
 #   cigbuild pool               fetch and verify the package pool's index (exit 1: none verified)
 #   cigbuild alpine  <pkg>...   a package from Alpine Linux, checked against Alpine's signed index:
 #                               a local recipe alpine-<pkg>, built; then smoke add -p (docs/alpine.md)
+#   cigbuild alpine --index     only fetch and check Alpine's indexes (smoke search reads them)
 #
 # Installing and removing is smoke's job: smoke install / remove / list / audit
 
@@ -36,7 +37,7 @@ CIG_VAR="${CIG_VAR:-/var/cig}"
 . "$CIG_REPO/lib/pool.sh"
 . "$CIG_REPO/lib/alpine.sh"
 
-usage() { sed -n '8,28p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '8,29p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 cmd=${1:-}; shift || true
 [ -n "$cmd" ] || usage

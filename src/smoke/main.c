@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* main.c - settings, commands and the questions smoke add asks */
+#include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <limits.h>
@@ -27,7 +28,9 @@ static const char usage_text[] =
 	"                                 (-l/--local: the installed recipes only, no download)\n"
 	"  smoke update --check [<pkg>..] only report\n"
 	"  smoke list [-a [<word>]]       installed packages, reason, who needs them\n"
-	"                                 (-a: all available by category; a word searches them)\n"
+	"                                 (-a: all available by category; a word searches them,\n"
+	"                                 and Alpine's packages after cigbuild alpine --index)\n"
+	"  smoke search <word>            the same as smoke list -a <word>\n"
 	"  smoke why     <pkg>            why a package is installed\n"
 	"  smoke files   <pkg>            files of a package\n"
 	"  smoke mark    <reason> <pkg>   set reason: explicit | dependency | build\n"
@@ -94,6 +97,95 @@ static bool has_word(const char *s, const char *w)
 			return true;
 	}
 	return !n;
+}
+
+/* an Alpine package that is a part of another (documentation, headers, completions, ...):
+ * cig builds against its own headers and installs no documentation */
+static bool alpine_part(const char *name)
+{
+	static const char *const ends[] = { "-doc", "-dev", "-dbg", "-pyc", "-lang", "-openrc", "-completion" };
+	size_t n = strlen(name);
+	for (size_t i = 0; i < sizeof(ends) / sizeof(*ends); i++) {
+		size_t l = strlen(ends[i]);
+		if (n > l && !strcmp(name + n - l, ends[i]))
+			return true;
+	}
+	return false;
+}
+
+/* Alpine Linux's packages that match a word, from the indexes cigbuild alpine fetched and checked
+ * ($CIG_VAR/alpine/<branch>/<repo>/APKINDEX: records of "X:value" lines, a blank line between
+ * them). Names cig has a recipe for are left out: cig's own is used */
+static void list_alpine(const char *word, const struct strv *cig)
+{
+	char *top = xasprintf("%s/alpine", CIG_VAR);
+	struct strv idx = { 0 };
+	DIR *b = opendir(top);
+	struct dirent *be, *re;
+	while (b && (be = readdir(b))) {
+		if (be->d_name[0] == '.')
+			continue;
+		char *bd = xasprintf("%s/%s", top, be->d_name);
+		DIR *r = opendir(bd);
+		while (r && (re = readdir(r))) {
+			char *f = xasprintf("%s/%s/APKINDEX", bd, re->d_name);
+			if (re->d_name[0] != '.' && is_file(f))
+				sv_push(&idx, f);
+			free(f);
+		}
+		if (r)
+			closedir(r);
+		free(bd);
+	}
+	if (b)
+		closedir(b);
+	sv_sort(&idx);
+	if (!idx.n)
+		puts("\nAlpine Linux's packages: not searched (cigbuild alpine --index fetches their list)");
+	for (size_t k = 0; k < idx.n; k++) {
+		char *text = read_file(idx.v[k]);
+		if (!text)
+			continue;
+		bool head = false;
+		const char *rel = idx.v[k] + strlen(top) + 1;   /* <branch>/<repo>/APKINDEX */
+		for (char *rec = text, *next; rec && *rec; rec = next) {
+			next = strstr(rec, "\n\n");
+			if (next)
+				*next = 0, next += 2;
+			const char *P = NULL, *V = "", *T = "";
+			long I = -1;
+			for (char *l = rec, *e; l; l = e) {
+				e = strchr(l, '\n');
+				if (e)
+					*e++ = 0;
+				if (starts_with(l, "P:"))
+					P = l + 2;
+				else if (starts_with(l, "V:"))
+					V = l + 2;
+				else if (starts_with(l, "T:"))
+					T = l + 2;
+				else if (starts_with(l, "I:"))
+					I = atol(l + 2);
+			}
+			if (!P || sv_has(cig, P) || alpine_part(P) || (!has_word(P, word) && !has_word(T, word)))
+				continue;
+			if (!head) {
+				printf("\nAlpine Linux %.*s (prebuilt by Alpine: cigbuild alpine <name>, then smoke add -p alpine-<name>)\n",
+				       (int)(strrchr(rel, '/') - rel), rel);
+				head = true;
+			}
+			char *mine = xasprintf("alpine-%s", P), *size = I < 0 ? xstrdup("") :
+			             I >= 1048576 ? xasprintf("%.1f MiB", (double)I / 1048576) : xasprintf("%ld KiB", (I + 1023) / 1024);
+			for (char *c = mine; *c; c++)
+				*c = (char)tolower((unsigned char)*c);
+			printf(" %c %-22s %9s  %s (%s)\n", inv_get(mine) ? '*' : ' ', P, size, T, V);
+			free(mine);
+			free(size);
+		}
+		free(text);
+	}
+	sv_free(&idx);
+	free(top);
 }
 
 /* every recipe under its category: name, description, installed or not; word filters */
@@ -182,6 +274,8 @@ static void list_available(const char *word)
 			printf(" %c %-22s %s\n", inv_get(names.v[i]) ? '*' : ' ', names.v[i], descs.v[i]);
 		}
 	}
+	if (*word)   /* all of Alpine's would be thousands of lines */
+		list_alpine(word, &names);
 	puts(sizes ? "\n* installed; sizes: installed size of the package itself" : "\n* installed");
 	free(sizes);
 	sv_free(&names);
@@ -976,6 +1070,8 @@ int main(int argc, char **argv)
 			list_pkgs();
 		else
 			usage();
+	} else if (!strcmp(cmd, "search") && n == 1) {
+		list_available(args[0]);
 	} else if (!strcmp(cmd, "why") && n == 1) {
 		why_pkg(args[0], "");
 	} else if (!strcmp(cmd, "files") && n == 1) {

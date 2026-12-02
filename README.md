@@ -253,7 +253,9 @@ smoke update [-c|-p] [-y] [<pkg>...]
                                report newer upstream releases, then check that every
                                program still finds its libraries; --check only reports
 smoke list [-a [<word>]]       packages, reason, who needs them (-a: every available recipe
-                               by category; a word searches name, description and category)
+                               by category; a word searches name, description and category,
+                               and Alpine's packages once `cigbuild alpine --index` ran)
+smoke search <word>            the same as smoke list -a <word>
 smoke why     <pkg>            why a package is installed
 smoke files   <pkg>            files of a package
 smoke mark    <reason> <pkg>   explicit | dependency | build
@@ -302,6 +304,7 @@ edits a section, Esc goes back, Install is at the bottom.
 | Disk | target disk (the running system's disk is not offered); **auto** (erase, default layout: ESP 512M, system, optional swap and `/home`) or **custom** (partition editor: keep, delete, add, format, mount points) |
 | Identity | hostname, user (in `wheel`, `audio`, `video`, `users`; not in `input`, whose members can read every key typed on the machine: the compositors get their input through seatd. A program that opens `/dev/input` itself needs `addgroup <user> input`), root locked or with password |
 | Components | from the recipes' `group=` / `default=`, under category headings, `/` searches; each with its installed size (itself and the dependencies the base does not have; `size=` in each package's `.PKGINFO`, collected by build-media into `/var/cig/pkgs/sizes`) and whether its upstream signs releases; the selection's total in the main menu; base packages always |
+| Alpine packages | programs cig has no recipe for, built by Alpine Linux: a word searches Alpine's signed index, the matches are ticked; imported and installed after cig's own packages (needs Alpine's key on the medium and a network; `docs/alpine.md`) |
 | Hardware, network | detected GPU and network, firmware per driver (toggle; only the files each driver loaded on the medium, not its whole `firmware=` list: amdgpu names every GPU generation's; a driver that loaded none is unchecked, and checking it installs its whole list), optional WiFi network (picked from a scan, or typed for a hidden one; WPA2/WPA3-Personal, the password typed once); DNS: **encrypted** (DNS over TLS to Quad9 and Cloudflare through unbound, default), unbound as its **own resolver** (no third party), or the **network's** DHCP DNS |
 | Security | **Layer 1, only installed programs run** (on by default): `/home`, `/tmp`, `/run`, `/dev/shm` and `/var` are noexec and memfd files cannot be made executable, so nothing a user or a service downloads or writes can be started (`sh script` still runs a script: interpreters are a stated limit; `/var/cig` stays executable for builds, only root writes it); **Layer 2, only services from packages start** (on by default): a service no installed package made, or whose files were changed, is asked about at boot (no answer within 30 s: not started), and `smoke audit` runs at every boot (problems shown at login); the **module lock** (off by default): no kernel module loads after boot. Layer 3 comes later in 0.5 |
 | Build | packages compiled here or prebuilt; kernel compiled for this machine (default) or the medium's generic kernel (with a warning) |

@@ -32,6 +32,7 @@ smoke update [<pkg>...]       fetch cig's newest release (signed),      (done; a
                               new upstream releases (--check: report;    the device: planned)
                               -l: installed recipes only, no download)
 smoke list [-a [<word>]]      packages, reason, who needs them          (done)
+smoke search <word>           cig's recipes and Alpine's packages       (done)
                               (-a: every recipe by category, with its size and
                               whether its upstream signs; <word> searches)
 smoke why <pkg>               why a package is installed                (done)
