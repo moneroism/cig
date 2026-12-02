@@ -279,6 +279,20 @@ static bool depends_on(const char *name, const char *want)
 	return found;
 }
 
+/* a name musl's loader takes as itself (ldso/dynlink.c, "reserved"): lib + c, pthread, rt, m,
+ * dl, util or xnet, then a dot. Programs built elsewhere for musl (Alpine's) need
+ * libc.musl-x86_64.so.1, which is no file on cig */
+static bool musl_itself(const char *name)
+{
+	static const char *const reserved[] = { "c.", "pthread.", "rt.", "m.", "dl.", "util.", "xnet." };
+	if (!starts_with(name, "lib"))
+		return false;
+	for (size_t i = 0; i < sizeof(reserved) / sizeof(*reserved); i++)
+		if (starts_with(name + 3, reserved[i]))
+			return true;
+	return false;
+}
+
 /* every program and library must find the libraries it needs on this system
  * (e.g. a library built against gcc's libstdc++ on a system without gcc, or one still
  * linked to a library version an update replaced); returns the number of problems */
@@ -296,7 +310,7 @@ int audit_libraries(void)
 			elf_needed(full, &need, &runpath);
 			for (size_t k = 0; k < need.n; k++) {
 				char *lib = xasprintf("/usr/lib/%s", need.v[k]);
-				bool found = root_exists(lib);
+				bool found = root_exists(lib) || (musl_itself(need.v[k]) && inv_get("musl"));
 				if (found) {
 					/* from a package it declares (or musl, under everything): otherwise it works
 					 * only while something else installs that library (scripts/check-deps.sh) */
