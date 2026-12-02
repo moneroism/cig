@@ -4,6 +4,8 @@ PATH=/usr/bin:/usr/sbin
 umask 022
 
 mountpoint -q /proc || mount -t proc     -o nosuid,nodev,noexec proc /proc
+# users see only their own processes (root sees all); also when /proc was already mounted
+mount -o remount,nosuid,nodev,noexec,hidepid=invisible /proc
 mountpoint -q /sys  || mount -t sysfs    -o nosuid,nodev,noexec sysfs /sys
 mountpoint -q /dev  || mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev
 mkdir -p /dev/pts /dev/shm
