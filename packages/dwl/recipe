@@ -20,6 +20,8 @@ do_install() {
     install -D -m 755 "$PKGDIR/files/startdwl" "$DEST/usr/bin/startdwl"
 }
 group="desktop"
+# the command the installer may start after login on tty1 (/etc/cig/session)
+session=startdwl
 default=on
 
 post_install() {

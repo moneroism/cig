@@ -30,6 +30,8 @@ struct state {
 	struct comp *comps;
 	int ncomp;
 	char *base;               /* base packages, always installed */
+	char session[64];         /* the desktop started after logging in on tty1: a component's
+	                             name ("" = the first chosen desktop, "none" = the console) */
 	char *alpine;             /* packages from Alpine Linux, " a b" (NULL/"" = none; alpineui.c) */
 
 	struct drv *drvs;
@@ -49,6 +51,8 @@ struct state {
 /* the DNS choice as a short value for the menu */
 const char *dns_value(const struct state *s);
 bool comp_on(const struct state *s, const char *name);
+/* the component whose session starts after login on tty1, NULL for none */
+const struct comp *session_comp(const struct state *s);
 
 void do_install(struct state *s);   /* returns only on success */
 bool needs_network(void);           /* a netinstall medium on the live system */

@@ -30,6 +30,7 @@ char *read_text(const char *p);
 
 struct comp {
 	char name[64], group[32], desc[200];
+	char session[64];   /* a desktop: the command that starts its session (recipe's session=) */
 	bool on;
 };
 /* components offered by the recipes (group= other than base); base packages in *base */

@@ -126,6 +126,26 @@ static void components_screen(struct state *s)
 	ui_catalog("Components", text, groups, names, descs, on, s->ncomp);
 	for (int i = 0; i < s->ncomp; i++)
 		s->comps[i].on = on[i];
+	/* which desktop starts by itself after logging in on tty1 */
+	const char **items = xmalloc((m + 1) * sizeof(char *));
+	int n = 0, sel = 0;
+	const struct comp *cur = session_comp(s);
+	for (int i = 0; i < s->ncomp; i++)
+		if (s->comps[i].on && *s->comps[i].session) {
+			if (cur == &s->comps[i])
+				sel = n;
+			items[n++] = s->comps[i].name;
+		}
+	if (n) {
+		if (!cur)
+			sel = n;
+		items[n] = "none: the console (start a desktop by typing its command)";
+		int c = ui_menu("Components: desktop at login",
+		                "Started by itself after you log in on tty1 (tty2 stays a console).", items, NULL, n + 1, &sel);
+		if (c >= 0)
+			snprintf(s->session, sizeof(s->session), "%s", c == n ? "none" : items[c]);
+	}
+	free(items);
 	free(groups);
 	free(names);
 	free(descs);
@@ -139,6 +159,21 @@ bool comp_on(const struct state *s, const char *name)
 		if (!strcmp(s->comps[i].name, name))
 			return s->comps[i].on;
 	return false;
+}
+
+const struct comp *session_comp(const struct state *s)
+{
+	if (!strcmp(s->session, "none"))
+		return NULL;
+	const struct comp *first = NULL;
+	for (int i = 0; i < s->ncomp; i++)   /* the chosen one, else the first chosen desktop */
+		if (s->comps[i].on && *s->comps[i].session) {
+			if (!strcmp(s->session, s->comps[i].name))
+				return &s->comps[i];
+			if (!first)
+				first = &s->comps[i];
+		}
+	return first;
 }
 
 const char *dns_value(const struct state *s)
@@ -371,8 +406,9 @@ static char *selected(const struct state *s)
 		count += *c == '\n';
 	long kib = pkg_size(cl, &unknown);
 	char *st = size_text(kib, unknown, count);
-	char *t = st ? xasprintf("%d of %d + base, %s:%s", n, s->ncomp, st, out)
-	             : xasprintf("%d of %d + base:%s", n, s->ncomp, out);
+	const struct comp *ses = session_comp(s);
+	char *t = st ? xasprintf("%d of %d + base, %s, at login %s:%s", n, s->ncomp, st, ses ? ses->name : "console", out)
+	             : xasprintf("%d of %d + base, at login %s:%s", n, s->ncomp, ses ? ses->name : "console", out);
 	free(st);
 	free(cl);
 	free(names);
@@ -560,6 +596,7 @@ static void preflight(struct state *s)
  *   hostname = cig
  *   user = name           required; password = ... (required); root_password = ... (none: locked)
  *   components = -openssh +labwc   changes to the default selection
+ *   session = dwl | none  the desktop started after login on tty1 (default: the first chosen)
  *   alpine = jq htop      packages from Alpine Linux (prebuilt by Alpine; needs its key and a network)
  *   firmware = detected | none
  *   wifi_ssid = ...  wifi_psk = ...
@@ -657,6 +694,10 @@ static void read_answers(struct state *s, const char *path)
 					bad_answer(path, ln, "components: +name or -name of a component the installer offers");
 				s->comps[i].on = *w == '+';
 			}
+		} else if (!strcmp(k, "session")) {
+			if (!*v || vn >= sizeof(s->session))
+				bad_answer(path, ln, "session: a desktop component or none");
+			snprintf(s->session, sizeof(s->session), "%s", v);
 		} else if (!strcmp(k, "alpine")) {
 			char *w2 = NULL, *list = xstrdup("");
 			for (char *w = strtok_r(v, " \t", &w2); w; w = strtok_r(NULL, " \t", &w2)) {
@@ -711,6 +752,9 @@ static void read_answers(struct state *s, const char *path)
 		memset(line, 0, len);   /* no password left in memory longer than needed */
 	}
 	free(text);
+	const struct comp *sc = session_comp(s);
+	if (*s->session && strcmp(s->session, "none") && (!sc || strcmp(sc->name, s->session)))
+		bad_answer(path, ln, "session: not a chosen desktop component (or none)");
 	if (!*s->disk || strcmp(s->disk, erase))
 		bad_answer(path, ln, "disk = <name> and erase = <the same name> are both required");
 	if (!*s->user || !*s->userpass)

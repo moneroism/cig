@@ -352,6 +352,7 @@ int load_components(const char *share, struct comp **out, char **base)
 			snprintf(c[n].name, sizeof(c[n].name), "%.63s", e->d_name);   /* recipe names are short */
 			snprintf(c[n].group, sizeof(c[n].group), "%s", g);
 			c[n].on = !strcmp(def, "on");
+			recipe_value(text, "session", c[n].session, sizeof(c[n].session));
 			/* description: the first comment line of the recipe, "# name - what it is" */
 			if (text[0] == '#') {
 				const char *s = text + 1 + strspn(text + 1, " "), *dash = strstr(s, " - ");

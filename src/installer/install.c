@@ -753,6 +753,15 @@ void do_install(struct state *s)
 			         0644);
 		if (s->lock_modules)
 			put_file(TARGET "/etc/lock-modules", "", 0644);
+		/* the desktop that starts after logging in on tty1 (profile.d/cig-session.sh) */
+		const struct comp *ses = session_comp(s);
+		if (ses) {
+			char *st = xasprintf("# The desktop started after logging in on tty1 (tty2 stays a console), by\n"
+			                    "# /etc/profile.d/cig-session.sh: its command. Remove this file to turn it off.\n%s\n",
+			                    ses->session);
+			put_file(TARGET "/etc/cig/session", st, 0644);
+			free(st);
+		}
 	}
 
 	/* hardware choices for the builds below */
