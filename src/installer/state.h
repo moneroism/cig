@@ -30,6 +30,7 @@ struct state {
 	struct comp *comps;
 	int ncomp;
 	char *base;               /* base packages, always installed */
+	char *alpine;             /* packages from Alpine Linux, " a b" (NULL/"" = none; alpineui.c) */
 
 	struct drv *drvs;
 	int ndrv;

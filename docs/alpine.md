@@ -13,6 +13,21 @@ smoke add -p alpine-jq             # installs it (smoke remove alpine-jq removes
 that. Alpine's signing key vouches for them, not a source signature checked on the device.
 smoke shows them as `alpine-<name>`, so they are never mistaken for cig's own packages.
 
+Finding a package: `cigbuild alpine --index` fetches and checks Alpine's indexes (about 22,000
+packages in `community`, 6,000 in `main`). `smoke search <word>` then lists Alpine's matches
+after cig's own. Names cig has a recipe for, and Alpine's parts of packages (`-doc`, `-dev`,
+completions, …), are left out.
+
+## In the installer
+
+The installer's section **Alpine packages** searches Alpine's index (fetched and checked when the
+section opens) and ticks packages in a list, marked "prebuilt by Alpine, not compiled here". They
+are imported with `cigbuild alpine` and installed after cig's own packages, for the new system:
+its libraries decide what else comes from Alpine, and the local recipes stay in its
+`/var/cig/local/packages`. One that fails is skipped and named at the end, like a component.
+Answers file: `alpine = jq htop`. Both need Alpine's key on the medium and a network connection
+during the install.
+
 ## What is checked
 
 Everything is checked on the device before it is used:

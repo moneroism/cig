@@ -16,6 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "alpineui.h"
 #include "libreui.h"
 #include "state.h"
 #include "ui.h"
@@ -459,6 +460,8 @@ static void settings(struct state *s)
 	if (access(s->smoke, X_OK)) {   /* in the repository smoke is built in src/smoke */
 		free(s->smoke);
 		s->smoke = xasprintf("%s/src/smoke/smoke", s->share);
+		/* there it would look for the recipes next to itself */
+		setenv("CIG_REPO", s->share, 1);
 	}
 	char *vp = xasprintf("%s/VERSION", s->share);
 	s->version = read_text(vp);
@@ -557,6 +560,7 @@ static void preflight(struct state *s)
  *   hostname = cig
  *   user = name           required; password = ... (required); root_password = ... (none: locked)
  *   components = -openssh +labwc   changes to the default selection
+ *   alpine = jq htop      packages from Alpine Linux (prebuilt by Alpine; needs its key and a network)
  *   firmware = detected | none
  *   wifi_ssid = ...  wifi_psk = ...
  *   dns = tls | recursive | dhcp
@@ -653,6 +657,17 @@ static void read_answers(struct state *s, const char *path)
 					bad_answer(path, ln, "components: +name or -name of a component the installer offers");
 				s->comps[i].on = *w == '+';
 			}
+		} else if (!strcmp(k, "alpine")) {
+			char *w2 = NULL, *list = xstrdup("");
+			for (char *w = strtok_r(v, " \t", &w2); w; w = strtok_r(NULL, " \t", &w2)) {
+				if (!alpine_name_ok(w))
+					bad_answer(path, ln, "alpine: names of Alpine packages");
+				char *t = xasprintf("%s %s", list, w);
+				free(list);
+				list = t;
+			}
+			free(s->alpine);
+			s->alpine = list;
 		} else if (!strcmp(k, "firmware")) {
 			if (strcmp(v, "detected") && strcmp(v, "none"))
 				bad_answer(path, ln, "firmware: detected or none");
@@ -715,13 +730,19 @@ static int install_answers(struct state *s, const char *path)
 		fprintf(stderr, "cig-install: %s\n", err);
 		return 1;
 	}
+	if (s->alpine && *s->alpine && !alpine_keys(s)) {
+		fputs("cig-install: alpine: no Alpine key is trusted on this medium (keys/alpine, docs/alpine.md)\n", stderr);
+		return 1;
+	}
 	char *pk = selected(s);
-	char *lv = libre_value(s);
-	printf("cig %s: installing on /dev/%s (ERASED), host %s, user %s, root %s\ncomponents: %s\nlibre-meter: %s\n"
+	char *lv = libre_value(s), *al = alpine_value(s);
+	printf("cig %s: installing on /dev/%s (ERASED), host %s, user %s, root %s\ncomponents: %s\nAlpine: %s\n"
+	       "libre-meter: %s\n"
 	       "security: Layer 1 %s, Layer 2 %s, module lock %s\n",
-	       s->version, s->disk, s->host, s->user, s->root_lock ? "locked" : "with password", pk, lv,
+	       s->version, s->disk, s->host, s->user, s->root_lock ? "locked" : "with password", pk, al, lv,
 	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->lock_modules ? "on" : "off");
 	free(lv);
+	free(al);
 	free(pk);
 	fflush(stdout);
 	if (getenv("CIG_INSTALL_DEMO")) {
@@ -776,7 +797,7 @@ int main(int argc, char **argv)
 
 	int sel = 0;
 	for (;;) {
-		char *v[9];
+		char *v[10];
 		char *pk = selected(&s), *fw = xstrdup("");
 		for (int i = 0; i < s.ndrv; i++)
 			if (s.drvs[i].on) {
@@ -788,33 +809,36 @@ int main(int argc, char **argv)
 		v[1] = *s.user ? xasprintf("host %s, user %s, root %s", s.host, s.user, s.root_lock ? "locked" : "with password")
 		               : xstrdup("not set");
 		v[2] = pk;
-		v[3] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
+		v[3] = alpine_value(&s);
+		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
-		v[4] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
+		v[5] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
 		                 "module lock %s", s.noexec ? "on" : "off", s.listed_services ? "on" : "off",
 		                 s.lock_modules ? "on" : "off");
-		v[5] = xasprintf("packages %s, kernel %s", s.compile_pkgs ? "compiled here" : "prebuilt",
+		v[6] = xasprintf("packages %s, kernel %s", s.compile_pkgs ? "compiled here" : "prebuilt",
 		                 s.generic_kernel ? "generic" : "compiled for this machine");
-		v[6] = libre_value(&s);
-		v[7] = xstrdup("");
+		v[7] = libre_value(&s);
 		v[8] = xstrdup("");
-		static const char *const items[] = { "Disk", "Identity", "Components", "Hardware, network", "Security",
-		                                     "Build", "Libre-meter", "Install", "Quit without changes" };
+		v[9] = xstrdup("");
+		static const char *const items[] = { "Disk", "Identity", "Components", "Alpine packages",
+		                                     "Hardware, network", "Security", "Build", "Libre-meter", "Install",
+		                                     "Quit without changes" };
 		char *title = xasprintf("cig %s - choose a section, Install when everything is set", s.version);
-		int c = ui_menu(title, NULL, items, (const char *const *)v, 9, &sel);
+		int c = ui_menu(title, NULL, items, (const char *const *)v, 10, &sel);
 		free(title);
-		for (int i = 0; i < 9; i++)
+		for (int i = 0; i < 10; i++)
 			free(v[i]);
 		free(fw);
 		switch (c) {
 		case 0: disk_screen(&s); break;
 		case 1: identity_screen(&s); break;
 		case 2: components_screen(&s); break;
-		case 3: hardware_screen(&s); break;
-		case 4: security_screen(&s); break;
-		case 5: build_screen(&s); break;
-		case 6: libre_screen(&s); break;
-		case 7:
+		case 3: alpine_screen(&s); break;
+		case 4: hardware_screen(&s); break;
+		case 5: security_screen(&s); break;
+		case 6: build_screen(&s); break;
+		case 7: libre_screen(&s); break;
+		case 8:
 			if (!*s.disk || !s.layout_ok) {
 				ui_msg("Install", "Choose the disk and finish its layout first.");
 				break;
@@ -840,7 +864,7 @@ int main(int argc, char **argv)
 			}
 			ui_end();
 			return 0;
-		case 8: case -1:
+		case 9: case -1:
 			if (ui_yesno("Quit", "Quit without changes?", true)) {
 				ui_end();
 				puts("Nothing was changed.");

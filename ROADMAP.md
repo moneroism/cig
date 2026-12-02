@@ -357,8 +357,17 @@ for every program start and every executable mapping (`appraise_type=imasig`), l
 before anything else runs; the system boots with every service, serial login, foot on dwl and
 PipeWire work, 53 MB. Refused: an unsigned copy of a binary (also through `ld-musl`), a signed
 script changed afterwards, a library loaded with `ctypes`, anything compiled after signing.
-Still open: who holds the private key (compiling on the device needs a key on the device), where
-builds run (IMA policies cannot exempt a folder), signing in smoke, the installer option.
+Decided 2026-12-02: **a device key** (developer). Each device makes its own key at install time,
+protected by a passphrase; its kernel is compiled there with that key (`CIG_KERNEL_IMA_KEY`), so
+Layer 3 needs the kernel compiled for the machine, not the generic one. **Builds** (my choice, as
+asked): `/var/cig/build` becomes a filesystem of its own, root-only, `nosuid,nodev`, which the
+policy exempts by its UUID (`dont_appraise fsuuid=`); smoke signs what it installs into
+`/usr/pkg`. A build user instead would mean running cigbuild unprivileged first, a bigger change.
+Still open: the signing library, signing in smoke, the installer option.
+
+**Packages from Alpine Linux** in the installer too (developer, 2026-12-02: "yes, marked"), and
+search: `smoke search <word>` / `smoke list -a <word>` and the installer list Alpine's packages
+after cig's own (`cigbuild alpine --index`).
 
 **pledge and unveil** (2026-11-30, developer's request): `pledge` in cig-tools runs a program
 under OpenBSD's promises (seccomp, with argument checks) and unveiled paths (Landlock, also

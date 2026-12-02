@@ -78,14 +78,14 @@ alpine_index() {
     local repo=$1 d="$CIG_VAR/alpine/$ALPINE_BRANCH/$1"
     ALPINE_IDX="$d/APKINDEX"
     [ -z "${ALPINE_FRESH[$repo]:-}" ] || return 0
-    mkdir -p "$d"
+    (umask 022; mkdir -p "$d")   # readable by everyone: smoke search runs as the user
     info "Alpine $ALPINE_BRANCH $repo: fetching the index"
     fetch "$ALPINE_MIRROR/$ALPINE_BRANCH/$repo/x86_64/APKINDEX.tar.gz" "$d/APKINDEX.tar.gz" \
         || die "download failed: Alpine $ALPINE_BRANCH $repo index"
     gz_split "$d/APKINDEX.tar.gz" 2 "$d/idx" || die "Alpine $repo index: not two gzip streams"
     alpine_sig "$d/idx.0" "$d/idx.1" "Alpine $ALPINE_BRANCH $repo index"
     gzip -dc "$d/idx.1" | tar -xOf - APKINDEX > "$d/APKINDEX.new" || die "Alpine $repo index: cannot unpack"
-    mv "$d/APKINDEX.new" "$d/APKINDEX"
+    chmod 644 "$d/APKINDEX.new" && mv "$d/APKINDEX.new" "$d/APKINDEX"
     rm -f "$d"/idx.* "$d/APKINDEX.tar.gz"
     ALPINE_FRESH[$repo]=1
 }
@@ -137,7 +137,7 @@ alpine_unpack() {
 # the cig package that owns a library in /usr/lib, if any
 lib_owner() {
     local t
-    t=$(readlink "/usr/lib/$1" 2>/dev/null) || return 1
+    t=$(readlink "${SMOKE_ROOT:-}/usr/lib/$1" 2>/dev/null) || return 1
     case "$t" in /usr/pkg/*) t=${t#/usr/pkg/}; echo "${t%%/*}" ;; *) return 1 ;; esac
 }
 
@@ -155,7 +155,8 @@ alpine_import() {
     case "$P$V" in *[!A-Za-z0-9+._-]*) die "$P $V: odd characters" ;; esac
     n="alpine-$(tr 'A-Z' 'a-z' <<< "$P")"
 
-    # dependencies: cig's own where this system has them, Alpine's otherwise
+    # dependencies: cig's own where this system has them, Alpine's otherwise (the system is
+    # SMOKE_ROOT's when set: the installer imports for the new system)
     deps=""
     for d in $D; do
         case "$d" in '!'*) continue ;; esac
@@ -170,12 +171,12 @@ alpine_import() {
                     alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")"
                 fi ;;
             cmd:*)
-                command -v "${dn#cmd:}" > /dev/null && continue
+                [ -e "${SMOKE_ROOT:-}/usr/bin/${dn#cmd:}" ] && continue
                 alpine_find p "$dn" || die "$P needs $dn: nothing in Alpine provides it"
                 prov=$(field P "$FOUND_REC")
                 alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")" ;;
             pc:*) ;;                       # build-time only
-            /*) [ -e "$dn" ] || warn "$P wants $dn, which this system does not have" ;;
+            /*) [ -e "${SMOKE_ROOT:-}$dn" ] || warn "$P wants $dn, which this system does not have" ;;
             *)
                 if [ -f "$CIG_REPO/packages/$dn/recipe" ]; then deps="$deps $dn"
                 else alpine_import "$dn"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$dn")"; fi ;;
@@ -223,8 +224,15 @@ EOF
 }
 
 alpine_main() {
-    local p
+    local p r
     command -v openssl > /dev/null || die "cigbuild alpine needs openssl (smoke add openssl)"
+    if [ "$1" = --index ]; then   # only the indexes, checked: what smoke search reads
+        for r in $ALPINE_REPOS; do
+            alpine_index "$r"
+            info "Alpine $ALPINE_BRANCH $r: $(grep -c '^P:' "$ALPINE_IDX") packages, index verified"
+        done
+        return 0
+    fi
     for p in "$@"; do alpine_import "$p"; done
     for p in "$@"; do pkg_build "alpine-$(tr 'A-Z' 'a-z' <<< "$p")"; done
     echo "Install with: smoke add -p$(for p in "$@"; do printf ' alpine-%s' "$(tr 'A-Z' 'a-z' <<< "$p")"; done)"

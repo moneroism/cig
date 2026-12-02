@@ -864,9 +864,38 @@ void do_install(struct state *s)
 			         "Try again after the first boot: smoke add <name>\n", skipped);
 		free(skipped);
 	}
-	unsetenv("SMOKE_ROOT");
 	unsetenv("CIG_SOURCE_MIRROR");
 	unsetenv("CIG_PKG_MIRROR");
+
+	/* packages from Alpine Linux (alpineui.c): checked against Alpine's signed index and
+	 * unpacked into cig packages by cigbuild alpine, for the new system (its libraries decide
+	 * what else is imported; the local recipes stay in its /var/cig/local), then installed.
+	 * Optional like the components: one that fails is skipped */
+	if (s->alpine && *s->alpine) {
+		char *list = xstrdup(s->alpine), *sv = NULL, *skipped = xstrdup("");
+		for (char *p = strtok_r(list, " ", &sv); p; p = strtok_r(NULL, " ", &sv)) {
+			step("Packages from Alpine Linux: %s", p);
+			char *n = xasprintf("alpine-%s", p);
+			for (char *c = n; *c; c++)
+				if (*c >= 'A' && *c <= 'Z')
+					*c = (char)(*c - 'A' + 'a');
+			char *imp[] = { s->cigbuild, "alpine", p, NULL }, *add[] = { s->smoke, "add", "-p", "-y", n, NULL };
+			if (run(imp) != 0 || run(add) != 0) {
+				logf_("    ! %s (Alpine) failed and was skipped\n", p);
+				char *t = xasprintf("%s %s", skipped, p);
+				free(skipped);
+				skipped = t;
+			}
+			free(n);
+		}
+		if (*skipped)
+			snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
+			         "Not installed from Alpine (see /var/log/cig-install.log):%s\n"
+			         "Try again after the first boot: cigbuild alpine <name>\n", skipped);
+		free(skipped);
+		free(list);
+	}
+	unsetenv("SMOKE_ROOT");
 
 	/* later additions come from cig's package pool or are compiled (smoke add -p / -c): the
 	 * medium's prebuilt packages are no longer kept on the new system (they were ~300 MiB). Its
