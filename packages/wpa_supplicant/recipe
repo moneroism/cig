@@ -1,12 +1,12 @@
 # wpa_supplicant - WiFi (WPA2/WPA3-Personal only: no WPS, no D-Bus, no EAP)
 name=wpa_supplicant
-version=2.12
-rel=2
+version=2.12.1
+rel=1
 license="BSD-3-Clause"
 source="https://w1.fi/releases/wpa_supplicant-$version.tar.gz"
 signature="https://w1.fi/releases/wpa_supplicant-$version.tar.gz.asc"
 keys="EC4AA0A991A5F2464582D52D2B6EF432EFC895FA"
-sha256="08e23937e16d0155e55cab2b51f51fbe10d80a1aa91c4e15442645059b737ef6"
+sha256="0685fa6cdc89e22e0c90d94f6ae90b12c8f52dbfc41178d61336950e3c8d23da"
 depends="libnl openssl wireless-regdb"
 style=custom
 do_build() {

@@ -1,11 +1,11 @@
 # ca-certificates - Mozilla's trusted root certificates (via curl.se)
 # version = date this bundle snapshot was taken
 name=ca-certificates
-version=2026.11.05
+version=2026.12.03
 license="MPL-2.0"
 _file="cacert-${version//./-}.pem"   # the dated bundle: a pin never meets another snapshot under the same name
 source="https://curl.se/ca/$_file"
-sha256="427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285"
+sha256="e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
 style=custom
 do_build() { :; }
 do_install() {
