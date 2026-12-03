@@ -32,7 +32,8 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
-> **Status:** 0.4.1 (beta), the first signed release; work on 0.5.0 (security layers) has begun.
+> **Status:** 0.5.0 (beta) is being built: security layers 1-3, pledge/unveil, packages from
+> Alpine Linux. The last release is 0.4.1, the first signed one.
 > The netinstall medium (hybrid ISO: CD/DVD or USB stick) runs a live system, and its installer
 > installs a system that boots on its own with its own linux-hardened kernel, signed modules and
 > lockdown, and a Wayland desktop with the components chosen (sway, labwc, PipeWire, Bluetooth,
