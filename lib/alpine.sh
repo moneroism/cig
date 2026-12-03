@@ -7,7 +7,7 @@
 #
 # What is checked, on this device, before anything is used:
 #   1. APKINDEX.tar.gz: its RSA signature (first gzip member) over the index (second member)
-#      with a key in keys/alpine/ (cig trusts no Alpine key by itself: docs/alpine.md);
+#      with a key in keys/alpine/ (only those the developer checked: docs/alpine.md);
 #   2. the .apk: its control part's SHA-1 (C: in the signed index), the signature of the
 #      package itself with the same keys, and its data part's SHA-256 (datahash in the control
 #      part).

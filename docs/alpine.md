@@ -66,9 +66,12 @@ Local recipes never replace cig's own: a recipe in `packages/` wins. smoke and c
 
 ## Trusting Alpine's keys (developer / owner)
 
-`keys/alpine/` starts empty: `cigbuild alpine` refuses every package until a key is there. The
-index names its key, e.g. `alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub` (Alpine 3.24,
-2026-11). To add it:
+cig trusts the keys in `keys/alpine/`, and only those. Trusted since 2026-12-03 (the developer
+checked it): `alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub`, the key of Alpine 3.24's
+index (file sha256 `207e4696d3c05f7cb05966aee557307151f1f00217af4143c1bcaf33b8df733f`, key in
+DER form sha256 `8a70fc55f1a6fb2a392ad5a3e71aff82a637b2b33659c046f6b6a909bb5d1ab7`). Without a
+key there, `cigbuild alpine` refuses every package. When a newer Alpine signs with another key,
+the index names it. To add one:
 
 1. Download it from Alpine's own site, `https://alpinelinux.org/keys/<name>`.
 2. Compare it with the copy in Alpine's `alpine-keys` package in aports
@@ -76,11 +79,6 @@ index names its key, e.g. `alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub` 
    system's `/etc/apk/keys/` if you have one.
 3. Copy it to `keys/alpine/<name>` and commit it.
 
-The key the tests used, as fetched on 2026-11-30:
-- `sha256sum` of the file: `207e4696d3c05f7cb05966aee557307151f1f00217af4143c1bcaf33b8df733f`
-- `sha256` of the key in DER form: `8a70fc55f1a6fb2a392ad5a3e71aff82a637b2b33659c046f6b6a909bb5d1ab7`
-
-These are **for comparison only**. They are not a statement that the key is Alpine's.
 
 ## Settings
 
