@@ -408,7 +408,9 @@ tty2 stays a console, 67 MB with dwl, `smoke audit` clean, noexec, `hidepid=invi
 `memfd_noexec=2`, pledge and unveil work. (The 0.5.0 packages not yet in the pool were given to the
 installer locally.) Found: every system without Layer 3 showed `integrity: Unable to open file:
 /etc/keys/x509_ima.der` above the login; linux rel 4 leaves the certificate loading out of
-kernels built without a device key (checked with kconfig, not built yet).
+kernels built without a device key. The medium rebuilt with it and the changed packages
+published to the pool, the test again with every package from the pool: no `integrity` line on
+the live or the installed system, linux 6.18.65.hardened1-4, 63 MB with dwl, audit clean.
 
 Also in this phase:
 - read-only root filesystem
