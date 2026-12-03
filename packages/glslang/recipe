@@ -1,10 +1,10 @@
 # glslang - GLSL/HLSL shader compiler (a build tool: Mesa compiles RADV's shaders with it)
 name=glslang
-version=16.6.0
-rel=2
+version=16.7.0
+rel=1
 license="BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2"
 source="glslang-$version.tar.gz::https://github.com/KhronosGroup/glslang/archive/refs/tags/$version.tar.gz"
-sha256="9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2"
+sha256="68b6beb0d4575fdac61b0530a46a427993543124f751fd08954048b4bf6ec04e"
 depends="gcc"
 makedepends="cmake make python"
 style=custom

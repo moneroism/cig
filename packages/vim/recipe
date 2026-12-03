@@ -1,11 +1,11 @@
 # vim - the Vi IMproved text editor (terminal only)
 name=vim
-version=9.2.1434
+version=9.2.1465
 license="Vim"
 source="vim-$version.tar.gz::https://github.com/vim/vim/archive/refs/tags/v$version.tar.gz"
 signature="tag=https://github.com/vim/vim.git#v$version"
 keys="4F19708816918E19AAE19DEEF3F92DA383FDDE09"
-sha256="e7e9537ab33d2091c62a39eb990b4d6242d9064e0f63e7910777cd2ef0de97e3"
+sha256="1f86c87a2e015dbdc614b5a9e63a4f80e0d702839e23babb1d85b3217e842cb6"
 depends="ncurses wayland"
 style=gnu
 group="editors"
