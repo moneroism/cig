@@ -363,7 +363,18 @@ Layer 3 needs the kernel compiled for the machine, not the generic one. **Builds
 asked): `/var/cig/build` becomes a filesystem of its own, root-only, `nosuid,nodev`, which the
 policy exempts by its UUID (`dont_appraise fsuuid=`); smoke signs what it installs into
 `/usr/pkg`. A build user instead would mean running cigbuild unprivileged first, a bigger change.
-Still open: the signing library, signing in smoke, the installer option.
+**Layer 3 done** (2026-12-03; developer: off by default, OpenSSL, the passphrase mode a choice,
+builds on their own filesystem, then signed into /usr/pkg). Installer Security: Layer 3 with its
+passphrase mode (every smoke change / once per boot, in root's kernel keyring / none); the install
+makes the key (RSA-3072, AES-256 with the passphrase, `/etc/cig/ima/device.key`), compiles the
+kernel with it, creates `/var/cig/build.img` (sparse ext4, mounted by rc.init after Layer 1's bind
+mounts), writes the policy (`dont_appraise fsuuid=` of it, `appraise` for program starts and
+executable mappings, `imasig`), signs everything (`smoke sign --all`) and turns signing on
+(`/etc/cig/ima/active`). smoke (src/smoke/ima.c, libcrypto) signs package files before they are
+linked and every real copy before it is in place. Tested on an installed VM target: policy loaded
+at boot, unsigned copy refused, the same on the build filesystem runs, wrong passphrase refused,
+`smoke sign` by the owner, an Alpine package imported and installed after boot (signed, runs),
+once-per-boot mode, audit clean, 62 MB.
 
 **Packages from Alpine Linux** in the installer too (developer, 2026-12-02: "yes, marked"), and
 search: `smoke search <word>` / `smoke list -a <word>` and the installer list Alpine's packages

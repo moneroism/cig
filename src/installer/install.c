@@ -8,7 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 #include "state.h"
@@ -753,6 +755,34 @@ void do_install(struct state *s)
 			         0644);
 		if (s->lock_modules)
 			put_file(TARGET "/etc/lock-modules", "", 0644);
+		/* Layer 3: compiling gets its own filesystem (an image file, sparse, as large as the root
+		 * filesystem may hold), which the policy exempts by its UUID: IMA cannot exempt a folder,
+		 * and builds run programs nothing signed (rc.init mounts it, cig-base) */
+		if (s->layer3) {
+			struct statvfs vf;
+			const char *img = TARGET "/var/cig/build.img";
+			mkdirs(TARGET "/var/cig/build");   /* its mount point */
+			int fd = open(img, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+			if (fd < 0 || statvfs(TARGET, &vf) != 0 || ftruncate(fd, (off_t)vf.f_blocks * (off_t)vf.f_frsize) != 0)
+				fail("Layer 3: cannot create /var/cig/build.img");
+			close(fd);
+			RUN("mkfs.ext4", "-q", "-F", "-L", "cig-build", (char *)img);
+			char *ub = fs_uuid(img);
+			if (!ub)
+				fail("Layer 3: no UUID for /var/cig/build.img");
+			mkdirs(TARGET "/etc/cig/ima");
+			chmod(TARGET "/etc/cig/ima", 0700);
+			char *pol = xasprintf("dont_appraise fsuuid=%s\n"
+			                      "appraise func=BPRM_CHECK appraise_type=imasig\n"
+			                      "appraise func=MMAP_CHECK mask=MAY_EXEC appraise_type=imasig\n", ub);
+			put_file(TARGET "/etc/cig/ima/policy", pol, 0600);
+			put_file(TARGET "/etc/cig/ima/mode", s->l3_mode == 0 ? "always\n" : s->l3_mode == 1 ? "boot\n" : "none\n",
+			         0600);
+			logf_("Layer 3: build filesystem %s, passphrase %s\n", ub,
+			      s->l3_mode == 0 ? "at every change" : s->l3_mode == 1 ? "once per boot" : "none");
+			free(pol);
+			free(ub);
+		}
 		/* the desktop that starts after logging in on tty1 (profile.d/cig-session.sh) */
 		const struct comp *ses = session_comp(s);
 		if (ses) {
@@ -809,6 +839,21 @@ void do_install(struct state *s)
 		RUN("cp", media_linux, TARGET "/var/cig/pkgs/");
 		free(media_linux);
 	}
+	/* Layer 3: this machine's own signing key; the kernel compiled below trusts it alone */
+	if (s->layer3) {
+		step("Layer 3: making this machine's signing key");
+		const char *key = TARGET "/etc/cig/ima/device.key";
+		char *in = xasprintf("%s\n", s->l3pass);
+		/* without a passphrase the lists end at the NULL, before the cipher and -pass */
+		char *gen[] = { "openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
+		                "-out", (char *)key, s->l3_mode == 2 ? NULL : "-aes-256-cbc", "-pass", "stdin", NULL };
+		char *pub[] = { "openssl", "pkey", "-in", (char *)key, "-pubout", "-out", WORKDIR "/ima.pub",
+		                s->l3_mode == 2 ? NULL : "-passin", "stdin", NULL };
+		if (run_input(gen, in) != 0 || chmod(key, 0600) != 0 || run_input(pub, in) != 0)
+			fail("Layer 3: the signing key could not be made");
+		free(in);
+		setenv("CIG_KERNEL_IMA_KEY", WORKDIR "/ima.pub", 1);
+	}
 	/* kernel and firmware are always made for this machine's selection */
 	if (!s->generic_kernel) {
 		char *f = cigbuild_pkgfile("linux", TARGET "/var/cig"), *root = xasprintf("PARTUUID=%s", PU_ROOT);
@@ -821,6 +866,7 @@ void do_install(struct state *s)
 		unsetenv("CIG_KERNEL_PROFILE");
 		unsetenv("CIG_KERNEL_LSMOD");
 		unsetenv("CIG_ROOT");
+		unsetenv("CIG_KERNEL_IMA_KEY");
 		free(f);
 		free(root);
 	}
@@ -925,6 +971,20 @@ void do_install(struct state *s)
 		if (run(argv) != 0)
 			logf_("    ! some package setup failed\n");
 	}
+
+	/* Layer 3: every installed program signed, then smoke signs what it installs from now on */
+	if (s->layer3) {
+		step("Layer 3: signing every installed program");
+		char *in = xasprintf("%s\n", s->l3pass);
+		char *argv[] = { "env", "SMOKE_ROOT=" TARGET, s->smoke, "sign", "--all", NULL };
+		if (run_input(argv, in) != 0)
+			fail("Layer 3: signing failed");
+		free(in);
+		put_file(TARGET "/etc/cig/ima/active",
+		         "# Layer 3: smoke signs what it installs (src/smoke/ima.c). The kernel's policy:\n"
+		         "# /etc/cig/ima/policy (rc.init).\n", 0644);
+	}
+	memset(s->l3pass, 0, sizeof(s->l3pass));
 
 	step("UEFI boot entry");
 	for (int i = 0; i < s->lay.n; i++)

@@ -13,6 +13,21 @@ mount -t devpts -o nosuid,noexec,gid=5,mode=0620 devpts /dev/pts
 mount -t tmpfs  -o nosuid,nodev,noexec,mode=1777 tmpfs /dev/shm
 mount -t tmpfs  -o nosuid,nodev,mode=0755 tmpfs /run
 
+# Layer 3 (optional, on when /etc/cig/ima/policy exists; the installer asks): the kernel runs
+# and maps executable only files signed by this device's key (smoke signs what it installs).
+# Loaded before anything else runs, and only when this kernel holds that key (built in at the
+# install): another kernel (the install medium's) would otherwise refuse every program. The
+# policy cannot be changed or unloaded until the next boot.
+if [ -f /etc/cig/ima/policy ] && [ ! -f /etc/cig/live ]; then
+    if dmesg | grep -q "Loaded X.509 cert 'cig IMA key"; then
+        mount -t securityfs -o nosuid,nodev,noexec securityfs /sys/kernel/security 2>/dev/null
+        cat /etc/cig/ima/policy > /sys/kernel/security/ima/policy ||
+            echo "rc.init: Layer 3: the IMA policy was NOT loaded: unsigned programs run" > /dev/console
+    else
+        echo "rc.init: Layer 3: this kernel does not hold the device's key: unsigned programs run" > /dev/console
+    fi
+fi
+
 # /dev/fd and the std streams: bash process substitution <(...) needs /dev/fd
 ln -sfn /proc/self/fd /dev/fd
 ln -sfn /proc/self/fd/0 /dev/stdin
@@ -110,6 +125,15 @@ if [ -f /etc/cig/noexec ] && [ ! -f /etc/cig/live ]; then
     # a remount: exec has to be said
     [ -d /var/cig ] && mount --bind /var/cig /var/cig && mount -o remount,bind,nosuid,nodev,exec /var/cig
     echo 2 > /proc/sys/vm/memfd_noexec || echo "rc.init: Layer 1: memfd files can still be executed"
+fi
+
+# Layer 3: compiling runs programs just built, which nothing signed. IMA can exempt a filesystem,
+# not a folder: builds get their own, an image file only root writes (the policy exempts it by
+# its UUID). After Layer 1's bind mounts, which would hide it
+if [ -f /var/cig/build.img ] && [ ! -f /etc/cig/live ]; then
+    modprobe -q loop 2>/dev/null
+    mount -o loop,discard,nosuid,nodev /var/cig/build.img /var/cig/build ||
+        echo "rc.init: Layer 3: /var/cig/build.img not mounted: compiling here fails"
 fi
 
 [ -s /etc/hostname ] && hostname -F /etc/hostname

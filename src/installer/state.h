@@ -44,6 +44,10 @@ struct state {
 	bool listed_services;     /* Layer 2: only package services start, audit at boot (default;
 	                             /etc/cig/listed-services) */
 	bool lock_modules;        /* no module loading after boot (/etc/lock-modules) */
+	bool layer3;              /* Layer 3: the kernel runs only files signed by this machine's own
+	                             key (IMA; off by default; needs the kernel compiled here) */
+	int l3_mode;              /* its passphrase: 0 at every smoke change, 1 once per boot, 2 none */
+	char l3pass[256];
 	char warnings[1024];      /* optional steps that did not work (shown at the end) */
 	bool generic_kernel;      /* only if the media kernel finds root by name */
 };

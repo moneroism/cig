@@ -75,6 +75,13 @@ void sha256_hex(const void *data, size_t len, char hex[65]);
 struct inv_ent {
 	char *name, *version, *reason, *depends, *sha, *folder;
 };
+/* ima.c: Layer 3, signing for the kernel's IMA appraisal */
+bool ima_active(void);                 /* $ROOT/etc/cig/ima/active */
+bool ima_wants(const char *path);      /* a regular file the kernel appraises: executable or ELF */
+void ima_sign(const char *path);       /* dies when it cannot */
+size_t ima_sign_tree(const char *dir); /* every such file below dir (not its .meta) */
+int ima_cmd_sign(int n, char **args);  /* smoke sign --all | <file>... */
+
 void inv_init(void);
 bool inv_sealed(void);
 bool inv_changes(struct strv *gone, struct strv *added);

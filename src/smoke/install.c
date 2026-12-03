@@ -189,6 +189,8 @@ static void swap_in(const char *dst, bool link, const char *what)
 			die("cannot create link %s: %s", nw, strerror(errno));
 	} else {
 		copy_file(what, nw);
+		if (ima_active() && ima_wants(nw))   /* Layer 3: signed before it is in place */
+			ima_sign(nw);
 	}
 	if (is_real_dir(dst)) {
 		char *old = xasprintf("%s.smoke-old", dst);
@@ -424,6 +426,8 @@ void install_pkg(const char *name, const char *reason_in)
 			free(d); free(s);
 		}
 		write_sums(Dpart);
+		if (ima_active())   /* Layer 3: every program and library signed before any link to it */
+			ima_sign_tree(Dpart);
 		rm_rf(D);
 		if (rename(Dpart, D) != 0)
 			die("cannot create %s: %s", D, strerror(errno));

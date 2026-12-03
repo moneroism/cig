@@ -344,8 +344,9 @@ static void security_screen(struct state *s)
 	static const char *const items[] = {
 		"Layer 1: only installed programs run (noexec where users write)",
 		"Layer 2: only services from packages start, audit at boot",
+		"Layer 3: the kernel runs only files signed by this machine's key",
 		"lock kernel module loading after boot" };
-	bool on[] = { s->noexec, s->listed_services, s->lock_modules };
+	bool on[] = { s->noexec, s->listed_services, s->layer3, s->lock_modules };
 	ui_checklist("Security",
 	             "Layer 1: no file in a place users or services can write is executed: a program you "
 	             "download or compile in /home cannot be started (sh script still works). Packages "
@@ -354,13 +355,38 @@ static void security_screen(struct state *s)
 	             "files were changed, is asked about at boot (no answer: not started); smoke audit "
 	             "checks the system at every boot and reports problems at login. Off later: remove "
 	             "/etc/cig/listed-services, reboot.\n"
+	             "Layer 3: a key made for this machine signs every installed program; its kernel "
+	             "(compiled here, with the key) runs nothing else. smoke signs what it installs and asks "
+	             "for the key's passphrase. Compiling uses a filesystem of its own. Off later: remove "
+	             "/etc/cig/ima/policy, reboot.\n"
 	             "Module lock: no driver loads after boot, so a device plugged in later whose driver "
-	             "is not loaded yet works only after a reboot. Off later: remove /etc/lock-modules.\n"
-	             "Layer 3 (kernel-enforced allowlist) comes later.",
-	             items, on, 3);
+	             "is not loaded yet works only after a reboot. Off later: remove /etc/lock-modules.",
+	             items, on, 4);
 	s->noexec = on[0];
 	s->listed_services = on[1];
-	s->lock_modules = on[2];
+	s->lock_modules = on[3];
+	if (!on[2]) {
+		s->layer3 = false;
+		return;
+	}
+	if (s->generic_kernel) {
+		ui_msg("Security: Layer 3", "Layer 3 needs the kernel compiled on this machine (with its key): "
+		                            "the generic kernel is no longer chosen (Build).");
+		s->generic_kernel = false;
+	}
+	static const char *const modes[] = {
+		"at every smoke change that installs (the key is never usable without you)",
+		"once per boot (kept in the kernel's keyring until shutdown: root malware could sign meanwhile)",
+		"never: no passphrase (root malware could sign its own files)" };
+	int sel = s->l3_mode;
+	int c = ui_menu("Security: Layer 3 passphrase", "When smoke asks for the signing key's passphrase:",
+	                modes, NULL, 3, &sel);
+	if (c < 0)
+		return;   /* Esc: unchanged */
+	if (c < 2 && !password("Security: Layer 3 passphrase", "the signing key", s->l3pass, sizeof(s->l3pass)))
+		return;
+	s->l3_mode = c;
+	s->layer3 = true;
 }
 
 static void build_screen(struct state *s)
@@ -377,6 +403,8 @@ static void build_screen(struct state *s)
 	c = ui_menu("Build: kernel", "Compiling takes 20-60 minutes.", kn, NULL, 2, &sel);
 	if (c == 0) {
 		s->generic_kernel = false;
+	} else if (c == 1 && s->layer3) {
+		ui_msg("Build: kernel", "Layer 3 is on (Security): its kernel is compiled on this machine, with its key.");
 	} else if (c == 1) {
 		s->generic_kernel =
 			ui_yesno("Build: kernel",
@@ -607,6 +635,9 @@ static void preflight(struct state *s)
  *   noexec = yes | no     Layer 1, only installed programs run (default yes)
  *   listed_services = yes | no   Layer 2, only package services start (default yes)
  *   lock_modules = yes | no   (default no)
+ *   layer3 = yes | no     Layer 3, only files signed by this machine's key run (default no; needs
+ *                         kernel = local); layer3_key = always | boot | none (when the passphrase
+ *                         is asked, default always); layer3_passphrase = ... (not with none)
  * Progress goes to stdout as plain text, no screens and no keys: for testing (serial console). */
 static _Noreturn void bad_answer(const char *path, int line, const char *msg)
 {
@@ -743,6 +774,16 @@ static void read_answers(struct state *s, const char *path)
 			s->listed_services = yes_no(v, path, ln);
 		} else if (!strcmp(k, "lock_modules")) {
 			s->lock_modules = yes_no(v, path, ln);
+		} else if (!strcmp(k, "layer3")) {
+			s->layer3 = yes_no(v, path, ln);
+		} else if (!strcmp(k, "layer3_key")) {
+			s->l3_mode = !strcmp(v, "always") ? 0 : !strcmp(v, "boot") ? 1 : !strcmp(v, "none") ? 2 : -1;
+			if (s->l3_mode < 0)
+				bad_answer(path, ln, "layer3_key: always, boot or none");
+		} else if (!strcmp(k, "layer3_passphrase")) {
+			if (!*v || vn >= sizeof(s->l3pass))
+				bad_answer(path, ln, "an empty or too long passphrase");
+			snprintf(s->l3pass, sizeof(s->l3pass), "%s", v);
 		} else if (!strcmp(k, "kernel")) {
 			if (strcmp(v, "local") && strcmp(v, "generic"))
 				bad_answer(path, ln, "kernel: local or generic");
@@ -762,6 +803,10 @@ static void read_answers(struct state *s, const char *path)
 		bad_answer(path, ln, "user and password are required");
 	if (!!*s->ssid != !!*s->psk)
 		bad_answer(path, ln, "wifi_ssid and wifi_psk go together");
+	if (s->layer3 && s->generic_kernel)
+		bad_answer(path, ln, "layer3 needs kernel = local (compiled with the machine's key)");
+	if (s->layer3 && s->l3_mode != 2 && !*s->l3pass)
+		bad_answer(path, ln, "layer3: layer3_passphrase, or layer3_key = none");
 }
 
 static int install_answers(struct state *s, const char *path)
@@ -783,9 +828,10 @@ static int install_answers(struct state *s, const char *path)
 	char *lv = libre_value(s), *al = alpine_value(s);
 	printf("cig %s: installing on /dev/%s (ERASED), host %s, user %s, root %s\ncomponents: %s\nAlpine: %s\n"
 	       "libre-meter: %s\n"
-	       "security: Layer 1 %s, Layer 2 %s, module lock %s\n",
+	       "security: Layer 1 %s, Layer 2 %s, Layer 3 %s, module lock %s\n",
 	       s->version, s->disk, s->host, s->user, s->root_lock ? "locked" : "with password", pk, al, lv,
-	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->lock_modules ? "on" : "off");
+	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->layer3 ? "on" : "off",
+	       s->lock_modules ? "on" : "off");
 	free(lv);
 	free(al);
 	free(pk);
@@ -885,8 +931,8 @@ int main(int argc, char **argv)
 		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
 		v[5] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
-		                 "module lock %s", s.noexec ? "on" : "off", s.listed_services ? "on" : "off",
-		                 s.lock_modules ? "on" : "off");
+		                 "Layer 3 (only signed files run) %s, module lock %s", s.noexec ? "on" : "off",
+		                 s.listed_services ? "on" : "off", s.layer3 ? "on" : "off", s.lock_modules ? "on" : "off");
 		v[6] = xasprintf("packages %s, kernel %s", s.compile_pkgs ? "compiled here" : "prebuilt",
 		                 s.generic_kernel ? "generic" : "compiled for this machine");
 		v[7] = libre_value(&s);

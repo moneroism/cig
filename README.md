@@ -121,6 +121,11 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   packages made, unchanged, start at boot; any other one is asked about on the console (no
   answer: not started). `smoke audit` checks the system at every boot and reports problems at
   login (see `docs/smoke.md`, "Layer 2").
+- Layer 3 (`/etc/cig/ima/policy`, off by default): the kernel's IMA appraisal runs and maps
+  executable only files signed by the machine's own key, which only exists on that machine and
+  is protected by a passphrase. smoke signs what it installs (`smoke sign <file>` for a file of
+  your own); compiling happens on a filesystem of its own the policy exempts. rc.init loads the
+  policy only when the running kernel holds the key, so another kernel never locks the system out.
 - `pledge` (in `cig-tools`): OpenBSD-style pledge and unveil for any program, on seccomp and
   Landlock (`pledge -p "stdio rpath inet dns" -v r:/etc -- curl ...`). What Linux cannot do
   like OpenBSD is in `docs/pledge.md`.
@@ -263,6 +268,7 @@ smoke audit [--quick]          check the system against the inventory
 smoke seal                     accept an inventory changed outside smoke (shows the change, asks)
 smoke hooks   <pkg>... | --all run a package's setup again
 smoke libre                    how much of this system is free software (libre-meter)
+smoke sign --all | <file>...   Layer 3: sign for the kernel (smoke signs what it installs)
 smoke services                 which enabled services a package made (Layer 2: starts those,
                                asks about the others)
 ```
@@ -307,7 +313,7 @@ there), Install is at the bottom and never starts by itself.
 | Components | from the recipes' `group=` / `default=`, under category headings, `/` searches; each with its installed size (itself and the dependencies the base does not have; `size=` in each package's `.PKGINFO`, collected by build-media into `/var/cig/pkgs/sizes`) and whether its upstream signs releases; the selection's total in the main menu; base packages always. Then the desktop that starts by itself after logging in on tty1 (the first chosen by default, or the console; `/etc/cig/session`, `profile.d/cig-session.sh`; tty2 stays a console) |
 | Alpine packages | programs cig has no recipe for, built by Alpine Linux: a word searches Alpine's signed index, the matches are ticked; imported and installed after cig's own packages (needs Alpine's key on the medium and a network; `docs/alpine.md`) |
 | Hardware, network | detected GPU and network, firmware per driver (toggle; only the files each driver loaded on the medium, not its whole `firmware=` list: amdgpu names every GPU generation's; a driver that loaded none is unchecked, and checking it installs its whole list), optional WiFi network (picked from a scan, or typed for a hidden one; WPA2/WPA3-Personal, the password typed once); DNS: **encrypted** (DNS over TLS to Quad9 and Cloudflare through unbound, default), unbound as its **own resolver** (no third party), or the **network's** DHCP DNS |
-| Security | **Layer 1, only installed programs run** (on by default): `/home`, `/tmp`, `/run`, `/dev/shm` and `/var` are noexec and memfd files cannot be made executable, so nothing a user or a service downloads or writes can be started (`sh script` still runs a script: interpreters are a stated limit; `/var/cig` stays executable for builds, only root writes it); **Layer 2, only services from packages start** (on by default): a service no installed package made, or whose files were changed, is asked about at boot (no answer within 30 s: not started), and `smoke audit` runs at every boot (problems shown at login); the **module lock** (off by default): no kernel module loads after boot. Layer 3 comes later in 0.5 |
+| Security | **Layer 1, only installed programs run** (on by default): `/home`, `/tmp`, `/run`, `/dev/shm` and `/var` are noexec and memfd files cannot be made executable, so nothing a user or a service downloads or writes can be started (`sh script` still runs a script: interpreters are a stated limit; `/var/cig` stays executable for builds, only root writes it); **Layer 2, only services from packages start** (on by default): a service no installed package made, or whose files were changed, is asked about at boot (no answer within 30 s: not started), and `smoke audit` runs at every boot (problems shown at login); **Layer 3, only signed files run** (off by default): a key made for this machine (RSA, with a passphrase asked at every smoke change, once per boot, or none) signs every installed program and library; the kernel, compiled here with that key, runs and maps executable nothing else (IMA appraisal); compiling uses its own filesystem (`/var/cig/build.img`, exempt by its UUID); the **module lock** (off by default): no kernel module loads after boot |
 | Build | packages compiled here or prebuilt; kernel compiled for this machine (default) or the medium's generic kernel (with a warning) |
 
 Nothing is written before the summary and typing the disk name; the summary

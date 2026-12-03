@@ -40,6 +40,7 @@ static const char usage_text[] =
 	"  smoke seal                     accept an inventory that was changed outside smoke\n"
 	"                                 (shows the change, asks)\n"
 	"  smoke libre                    how much of this system is free software (libre-meter)\n"
+	"  smoke sign --all | <file>...   Layer 3: sign for the kernel (smoke signs what it installs)\n"
 	"  smoke services                 which enabled services are from installed packages; with Layer 2\n"
 	"                                 on, starts those and asks about the others\n";
 
@@ -993,7 +994,7 @@ int main(int argc, char **argv)
 	settings();
 	bool check_only = !strcmp(cmd, "update") && n > 0 && (!strcmp(args[0], "--check") || !strcmp(args[0], "-n"));
 	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "mark", "seal",
-	                                          "hooks", "audit", "services" };
+	                                          "hooks", "audit", "services", "sign" };
 	bool need_root = false;
 	for (size_t i = 0; i < sizeof(privileged) / sizeof(*privileged); i++)
 		need_root |= !strcmp(cmd, privileged[i]);
@@ -1070,6 +1071,8 @@ int main(int argc, char **argv)
 			list_pkgs();
 		else
 			usage();
+	} else if (!strcmp(cmd, "sign")) {
+		return ima_cmd_sign(n, args);
 	} else if (!strcmp(cmd, "search") && n == 1) {
 		list_available(args[0]);
 	} else if (!strcmp(cmd, "why") && n == 1) {

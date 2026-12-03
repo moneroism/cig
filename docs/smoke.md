@@ -46,6 +46,7 @@ smoke seal                    accept an inventory changed outside smoke (done; s
 smoke hooks <pkg>... | --all  run a package's setup again               (done)
 smoke libre                   how much of the system is free software   (done; see README,
                               (FSF's definition), with suggestions        "Libre-meter")
+smoke sign --all | <file>...  Layer 3: sign files for the kernel        (done)
 smoke services                which enabled services a package made;    (done; see "Layer 2"
                               with Layer 2 on, starts those and asks      below)
                               about the others
