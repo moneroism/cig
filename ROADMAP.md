@@ -374,7 +374,10 @@ executable mappings, `imasig`), signs everything (`smoke sign --all`) and turns 
 linked and every real copy before it is in place. Tested on an installed VM target: policy loaded
 at boot, unsigned copy refused, the same on the build filesystem runs, wrong passphrase refused,
 `smoke sign` by the owner, an Alpine package imported and installed after boot (signed, runs),
-once-per-boot mode, audit clean, 62 MB.
+once-per-boot mode, audit clean, 62 MB. A second install (no passphrase, Layer 1 off, build
+tools): `tree` compiled on the machine (on the build filesystem), signed by smoke, runs; a kernel
+update there (`cigbuild rebuild linux`, no key given) vouches for the same key (same key id),
+and after the reboot the policy is loaded and the old signatures still hold.
 
 **Packages from Alpine Linux** in the installer too (developer, 2026-12-02: "yes, marked"), and
 search: `smoke search <word>` / `smoke list -a <word>` and the installer list Alpine's packages
