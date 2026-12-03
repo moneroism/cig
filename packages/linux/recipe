@@ -10,7 +10,9 @@
 #                                    ISO 9660 and CD drivers (files/media.config)
 #   CIG_KERNEL_IMA_KEY=<file>        Layer 3: a public key (PEM) whose file signatures IMA
 #                                    accepts. The build vouches for it with its throwaway
-#                                    signing key: /etc/keys/x509_ima.der, loaded at boot
+#                                    signing key: /etc/keys/x509_ima.der, loaded at boot.
+#                                    Unset on a system with Layer 3 on: the installed certificate's
+#                                    key again (kernel updates keep the files' signatures valid)
 #
 # The module signing key is generated during the build and deleted after.
 name=linux
@@ -96,6 +98,13 @@ do_install() {
     install -m 644 .config "$DEST/usr/lib/modules/$kver/config"
     rm -f "$DEST/usr/lib/modules/$kver/build" "$DEST/usr/lib/modules/$kver/source"
     install -D -m 755 "$PKGDIR/files/cig-kernel-install" "$DEST/usr/sbin/cig-kernel-install"
+    # Layer 3 already on this system (a kernel update): the same device key, from its certificate;
+    # without it the new kernel would not hold the key, and rc.init would leave the policy out
+    if [ -z "${CIG_KERNEL_IMA_KEY:-}" ] && [ "${CIG_KERNEL_PROFILE:-local}" = local ] &&
+       [ -z "${CIG_KERNEL_INITRAMFS:-}" ] && [ -f /etc/cig/ima/policy ] && [ -f /etc/keys/x509_ima.der ]; then
+        openssl x509 -inform DER -in /etc/keys/x509_ima.der -pubkey -noout > "$WORK/ima.pub" &&
+            CIG_KERNEL_IMA_KEY=$WORK/ima.pub
+    fi
     if [ -n "${CIG_KERNEL_IMA_KEY:-}" ]; then
         # Layer 3: a certificate for the given key, signed with this build's signing key (which
         # the kernel trusts); IMA accepts only keys vouched for like this, and this one only for
