@@ -401,6 +401,15 @@ own) and builds it; `smoke add -p` installs it. Missing libraries come from Alpi
 binaries, not compiled on the device: stated in `docs/alpine.md`. No Alpine key is trusted until
 the developer adds one to `keys/alpine/`.
 
+**0.5.0 netinstall medium** (2026-12-03): built in the chroot (`cig-0.5.0.iso`, 3.6 GB) and
+tested in QEMU: the live system at 58 MB; an unattended install (prebuilt from the pool, generic
+kernel, Alpine's ncdu) in 1.5 minutes; the installed system boots, dwl starts after login on tty1,
+tty2 stays a console, 67 MB with dwl, `smoke audit` clean, noexec, `hidepid=invisible`,
+`memfd_noexec=2`, pledge and unveil work. (The 0.5.0 packages not yet in the pool were given to the
+installer locally.) Found: every system without Layer 3 showed `integrity: Unable to open file:
+/etc/keys/x509_ima.der` above the login; linux rel 4 leaves the certificate loading out of
+kernels built without a device key (checked with kconfig, not built yet).
+
 Also in this phase:
 - read-only root filesystem
 - reviewed cig kernel base config (replacing Alpine's), with loadpin and safesetid
