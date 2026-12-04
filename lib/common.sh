@@ -295,7 +295,9 @@ fetch_sources() {
 
 unpack_sources() {
     local e f n
-    rm -rf "$WORK"; mkdir -p "$WORK/src" "$DEST"
+    # the build user's stage gets an empty $WORK of its own from root (it may not remove it)
+    [ -n "${CIG_STAGE:-}" ] || rm -rf "$WORK"
+    mkdir -p "$WORK/src" "$DEST"
     for e in $source; do
         f="$CIG_VAR/sources/$(src_name "$e")"
         # noextract=1: the recipe unpacks what it needs itself (e.g. linux-firmware)
@@ -357,12 +359,9 @@ normalize_dest() {
     fi
 }
 
-make_package() {
-    local tmp="$WORK/meta"
-    # everything a package installs belongs to root, whoever built it
-    chown -R root:root "$DEST"
-    chmod -R go-w "$DEST"     # nobody but root may change installed files
-    rm -rf "$tmp"; mkdir -p "$tmp"
+# make_meta: the package's own files in $DEST: .PKGINFO, .RECIPE, .FILES, .INSTALL (written by
+# whoever built it: the build user)
+make_meta() {
     {
         echo "name=$name"; echo "version=$version"; echo "rel=$rel"
         echo "license=\"$license\""
@@ -382,10 +381,21 @@ make_package() {
     if declare -F post_install >/dev/null; then
         declare -f post_install > "$DEST/.INSTALL"
     fi
+}
+
+# pack_package (root): everything a package installs belongs to root and only root may change
+# it, whoever built it; no setuid or setgid bit (a package's setup sets one where it is meant:
+# doas). Then the archive. find never follows links: a link the build made into the system
+# stays a link
+pack_package() {
+    [ -d "$DEST" ] && [ ! -L "$DEST" ] || die "$name: $DEST is not a folder"
+    find "$DEST" -exec chown -h 0:0 {} +
+    find "$DEST" ! -type l -exec chmod go-w,ug-s {} +
     tar -C "$DEST" -czf "$PKGFILE.part" .
     mv "$PKGFILE.part" "$PKGFILE"
     sha256sum "$PKGFILE" | sed "s#$CIG_VAR/pkgs/##" > "$PKGFILE.sha256"
 }
+make_package() { make_meta; pack_package; }
 
 # ---------------- installed packages (smoke) ----------------
 
@@ -421,21 +431,29 @@ pkg_build() {
     done
     load_recipe "$p"
     fetch_sources
-    info "$name $version-$rel: building (log: $CIG_VAR/logs/$name.log)"
-    local rc
+    local rc bu log="$CIG_VAR/logs/$name.log"
+    mkdir -p "$CIG_VAR/logs"
+    bu=$(build_user)
+    info "$name $version-$rel: building${bu:+ as $bu} (log: $log)"
     set +e
-    (
-        set -euo pipefail
-        unpack_sources
-        cd "$SRCDIR"
-        if declare -F pre_build >/dev/null; then pre_build; fi
-        if declare -F do_build  >/dev/null; then do_build;  else style_build;  fi
-        cd "$SRCDIR"
-        if declare -F do_install >/dev/null; then do_install; else style_install; fi
-        normalize_dest
-        make_package
-    ) > "$CIG_VAR/logs/$name.log" 2>&1
-    rc=$?
+    if [ -n "$bu" ]; then
+        stage_prepare "$bu"
+        # the build user unpacks, compiles, installs into $DEST and writes the metadata; root packs
+        "$SMOKE" _as-builder "$bu" -- env HOME="$WORK/home" TMPDIR=/tmp CIG_STAGE=1 $STAGE_ENV \
+            bash "$CIG_REPO/cigbuild" _stage "$p" > "$log" 2>&1
+        rc=$?
+        if [ $rc -eq 0 ]; then
+            ( set -euo pipefail; pack_package ) >> "$log" 2>&1
+            rc=$?
+        fi
+    else
+        (
+            set -euo pipefail
+            build_stage
+            pack_package
+        ) > "$log" 2>&1
+        rc=$?
+    fi
     set -e
     if [ $rc -ne 0 ]; then
         tail -n 40 "$CIG_VAR/logs/$name.log"
@@ -444,6 +462,64 @@ pkg_build() {
     rm -rf "$WORK"
     info "$name $version-$rel: packaged"
     BUILDING=${BUILDING/ $p / }
+}
+
+# build_stage: unpack, compile, install into $DEST, tidy it, write the metadata. Run by the build
+# user (cigbuild _stage) or, without one, by root
+build_stage() {
+    unpack_sources
+    cd "$SRCDIR"
+    if declare -F pre_build >/dev/null; then pre_build; fi
+    if declare -F do_build  >/dev/null; then do_build;  else style_build;  fi
+    cd "$SRCDIR"
+    if declare -F do_install >/dev/null; then do_install; else style_install; fi
+    normalize_dest
+    make_meta
+}
+pkg_stage() {   # cigbuild _stage <pkg>: the build user's part of pkg_build
+    load_recipe "$1"
+    set -euo pipefail
+    mkdir -p "$HOME"   # $WORK/home: caches (cargo, npm) stay in the build
+    build_stage
+}
+
+# build_user: who compiles: the build user _cigbuild (cig-base makes it; CIG_BUILD_USER names
+# another, root = the old way), so a build script cannot change the system. Nothing (root
+# builds) when cigbuild does not run as root, or there is no such user yet, or smoke cannot
+# drop to it (older than 2026-12-04)
+BUILD_USER_CHECKED=
+build_user() {
+    local u=${CIG_BUILD_USER:-_cigbuild}
+    [ "$u" != root ] && [ "$(id -u)" = 0 ] || return 0
+    if [ -z "$BUILD_USER_CHECKED" ]; then
+        if id "$u" > /dev/null 2>&1 && "$SMOKE" _as-builder "$u" -- true > /dev/null 2>&1; then
+            BUILD_USER_CHECKED=yes
+        else
+            BUILD_USER_CHECKED=no
+            warn "no build user $u here (cig-base makes it; or smoke is older): building as root"
+        fi
+    fi
+    [ "$BUILD_USER_CHECKED" = no ] || echo "$u"
+}
+
+# stage_prepare <user>: an empty $WORK of the build user's own; what it must read made readable:
+# the recipe's sources, and files root's installer hands over (CIG_KERNEL_IMA_KEY, a public key,
+# and CIG_KERNEL_LSMOD), copied into $WORK. Sets STAGE_ENV (VAR=value words for env)
+stage_prepare() {
+    local u=$1 e f v
+    rm -rf "$WORK"; mkdir -p "$WORK"; chown "$u:$u" "$WORK"; chmod 700 "$WORK"
+    chmod a+rx "$CIG_VAR" "$CIG_VAR/sources" "$CIG_VAR/build" 2>/dev/null || true
+    for e in $source; do
+        f="$CIG_VAR/sources/$(src_name "$e")"
+        [ ! -f "$f" ] || chmod a+r "$f"
+    done
+    STAGE_ENV=
+    for v in CIG_KERNEL_IMA_KEY CIG_KERNEL_LSMOD; do
+        f=${!v:-}
+        [ -n "$f" ] && [ -f "$f" ] || continue
+        install -m 644 "$f" "$WORK/input-$v"
+        STAGE_ENV="$STAGE_ENV $v=$WORK/input-$v"
+    done
 }
 
 pkg_rebuild() {   # build again from source, smoke switches to the new build

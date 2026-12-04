@@ -193,6 +193,8 @@ cigbuild info    <pkg>      show a recipe
 cigbuild pkgfile <pkg>      path of the package file for the current recipe
 ```
 
+Builds run as the unprivileged user `_cigbuild`, not root: a build script cannot change the
+system (root fetches, checks and packs; `CIG_BUILD_USER=root` builds as root).
 Packages are tarballs with a file list and checksum in `/var/cig/pkgs/`. They ship no
 documentation, except manual pages: cig's own (cig-tools) always, every package's when
 `/etc/cig/man-pages` exists when it is built (`man cig`; `smoke add mandoc` reads them).

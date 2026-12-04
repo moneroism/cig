@@ -46,4 +46,7 @@ post_install() {
     # the default pledge profile: the links in /etc/pledge/bin (rc.init makes them again at
     # every boot, for programs installed since)
     if command -v pledge >/dev/null && pledge -l | grep -q '^vt:'; then pledge -U >/dev/null || true; fi
+    # cigbuild compiles as this user, never as root (lib/common.sh, pkg_build)
+    grep -q '^_cigbuild:' /etc/group || addgroup -S _cigbuild
+    grep -q '^_cigbuild:' /etc/passwd || adduser -S -D -H -h /var/empty -s /bin/false -G _cigbuild _cigbuild
 }

@@ -71,6 +71,13 @@ files and (unless the recipe keeps them) static libraries, and strips programs.
 Manual pages stay when the system keeps them
 .Pq see Sx FILES .
 All package contents are owned by root.
+.Pp
+The build itself (unpacking, compiling, installing into the package folder) runs as the
+unprivileged user
+.Sy _cigbuild ,
+in a folder of its own; root fetches and checks the sources, installs what the build
+needs, and packs the result.
+Whatever the build leaves running is killed, and setuid and setgid bits are removed.
 .Ss Building
 .Bl -tag -width Ds
 .It Cm build Ar package ...
@@ -167,6 +174,14 @@ fingerprint, or
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width Ds
+.It Ev CIG_BUILD_USER
+Who compiles.
+Default:
+.Sy _cigbuild ,
+an unprivileged user made by cig-base, with
+.Va no_new_privs ;
+.Sy root
+builds as root.
 .It Ev CIG_VAR
 Sources, builds, packages and logs.
 Default:

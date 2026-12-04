@@ -62,6 +62,7 @@ case "$cmd" in
     sync)    [ $# -le 1 ] && [ "${1:---check}" = --check ] || usage; cig_sync "${1:-}" ;;
     prebuilt) [ $# -eq 1 ] || usage; load_recipe "$1"; prebuilt_get "$PKGFILE" ;;
     alpine)  [ $# -gt 0 ] || usage; alpine_main "$@" ;;
+    _stage)  [ $# -eq 1 ] || usage; pkg_stage "$1" ;;   # internal: the build user's part of a build
     pool)    [ $# -eq 0 ] || usage; pool_index && info "package pool: $(awk '!/^#/ && NF == 4' "$CIG_VAR/pool/INDEX" | wc -l) packages, index verified" ;;
     *)       usage ;;
 esac

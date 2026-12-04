@@ -136,8 +136,15 @@ cig's own system packages are recipes in the cig repository.
 
 ## Builds
 
-- **As an unprivileged build user by default** (planned); building as root is
-  a user choice. Only installing needs root.
+- **As an unprivileged build user** (done 2026-12-04): root fetches and checks the sources and
+  installs what a build needs; the build itself (unpack, compile, install into the package
+  folder, tidy it) runs as `_cigbuild` (cig-base makes it): its own uid and group, no other
+  groups, `no_new_privs`, its own empty `$WORK`. A build script cannot write the system, read
+  root's files or keep running: everything left as `_cigbuild` afterwards is killed. Then root
+  makes every file root's, removes write access for others and every setuid/setgid bit (a
+  package's setup sets one where meant, like doas), and packs it. `CIG_BUILD_USER=root` builds as
+  root; without the user (an older cig-base) or with an older smoke, cigbuild builds as root
+  and says so. Only installing needs root.
 - Build tools (gcc, make, meson, Python, …) are **not installed by default**;
   the first compile asks for them.
 - On upgrade, a recipe that changed is **shown as a diff** before building (done 2026-12-04:

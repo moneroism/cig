@@ -9,7 +9,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <grp.h>
+#include <pwd.h>
+#include <signal.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "smoke.h"
@@ -1109,6 +1114,52 @@ static void pledge_refresh(void)
 		chmod("/usr/share/man/mandoc.db", 0644);   /* root's umask: users read it too */
 }
 
+/* smoke _as-builder <user> -- <command>...: (internal, for cigbuild) the command as the build
+ * user: its own uid and group only, no_new_privs, HOME and the like set, umask 022. Afterwards
+ * every process the build left behind as that user is killed, so nothing changes the build's
+ * files while root packs them. Exit status: the command's; 125 when it could not start */
+static int as_builder(const char *user, char **cmd)
+{
+	struct passwd *pw = getpwnam(user);
+	if (geteuid() != 0)
+		die("_as-builder: needs root");
+	if (!pw || pw->pw_uid == 0)
+		die("_as-builder: %s is not a user other than root", user);
+	uid_t uid = pw->pw_uid;
+	gid_t gid = pw->pw_gid;
+	fflush(NULL);
+	pid_t pid = fork();
+	if (pid < 0)
+		die("fork: %s", strerror(errno));
+	if (pid == 0) {
+		if (setgroups(1, &gid) != 0 || setgid(gid) != 0 || setuid(uid) != 0 || getuid() != uid ||
+		    geteuid() != uid || setuid(0) == 0 || prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
+			fprintf(stderr, "smoke: cannot become %s: %s\n", user, strerror(errno));
+			_exit(125);
+		}
+		umask(022);
+		setenv("USER", user, 1);
+		setenv("LOGNAME", user, 1);
+		execvp(cmd[0], cmd);
+		fprintf(stderr, "smoke: %s: %s\n", cmd[0], strerror(errno));
+		_exit(125);
+	}
+	int st = 0;
+	while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
+		;
+	/* whatever the build started and left running: kill(-1) as that user reaches only its own */
+	pid_t k = fork();
+	if (k == 0) {
+		if (setgroups(1, &gid) == 0 && setgid(gid) == 0 && setuid(uid) == 0)
+			kill(-1, SIGKILL);
+		_exit(0);
+	}
+	if (k > 0)
+		while (waitpid(k, NULL, 0) < 0 && errno == EINTR)
+			;
+	return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + (WIFSIGNALED(st) ? WTERMSIG(st) : 0);
+}
+
 static _Noreturn void as_root(int argc, char **argv)
 {
 	static const char *const keep[] = { "CIG_VAR", "CIG_REPO", "CIGBUILD", "CIG_PKG_MIRROR" };
@@ -1251,6 +1302,8 @@ int main(int argc, char **argv)
 		if (n == 1 && strcmp(args[0], "--boot"))
 			usage();
 		return services_cmd(n == 1);
+	} else if (!strcmp(cmd, "_as-builder") && n >= 3 && !strcmp(args[1], "--")) {   /* for cigbuild */
+		return as_builder(args[0], args + 2);
 	} else if (!strcmp(cmd, "installed") && n == 1) {   /* for cigbuild */
 		return inv_get(args[0]) ? 0 : 1;
 	} else {
