@@ -108,8 +108,8 @@ starts by name or from a launcher that has no profile of its own:
 **The links.** `pledge -U` (root) makes `/etc/pledge/bin` again: a link for every program in
 `/usr/bin` the default may take (not setuid or with file capabilities, not a BusyBox applet,
 not skipped) and for every profile of its own; links nothing applies to any more go. cig-base
-runs it when installed and `rc.init` at every boot (programs installed since), `pledge -i` after
-every change. A program started through a link gets its real path as `argv[0]`: gcc, Python
+runs it when installed, smoke after every add, remove and update (new programs are pledged at
+once), `rc.init` at every boot (anything installed otherwise), `pledge -i` after every change. A program started through a link gets its real path as `argv[0]`: gcc, Python
 and others find their files from it. A link reached by its full path (gcc's collect2 runs
 `/etc/pledge/bin/ld` after a PATH search) starts `/usr/bin/<name>` the same way.
 
