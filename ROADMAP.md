@@ -113,7 +113,7 @@ Decisions (after Phase 2):
   live system's RAM; sources and packages stay on the installed system.
 - **Build tools are off by default** on installed systems; the first compile asks for them.
 - **smoke = Obtainium for Linux** (design: [`docs/smoke.md`](docs/smoke.md)): no central
-  repository; `smoke add <name|url>` adds *and* installs (there is no `smoke install`),
+  repository; `smoke add <name|url>` adds *and* installs (`smoke install` is the same command),
   asks "compile on device?" (`-c` = yes) and "install package?"; a signed name file maps
   words to official links and key fingerprints; unsigned upstreams install with a warning.
 - **cig updates** come from the cig repository (GitHub, later Codeberg), compiled and
@@ -431,7 +431,9 @@ an Alpine package against Alpine's signed index (and its own signature and data 
 local recipe `alpine-<name>` (`$CIG_VAR/local/packages`, read by cigbuild and smoke after cig's
 own) and builds it; `smoke add -p` installs it. Missing libraries come from Alpine too. Alpine's
 binaries, not compiled on the device: stated in `docs/alpine.md`. No Alpine key is trusted until
-the developer adds one to `keys/alpine/`.
+the developer adds one to `keys/alpine/`. Since 2026-12-04 `smoke add <name>` (or `smoke install`)
+does it all for a name cig has no recipe for, after a notice that the package is from Alpine's
+pool and not independently verified.
 
 **0.5.0 netinstall medium** (2026-12-03): built in the chroot (`cig-0.5.0.iso`, 3.6 GB) and
 tested in QEMU: the live system at 58 MB; an unattended install (prebuilt from the pool, generic

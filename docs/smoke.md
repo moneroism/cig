@@ -53,10 +53,12 @@ smoke services                which enabled services a package made;    (done; s
 ```
 
 Recipes: cig's own (`packages/` in cig's tools), then local ones in `$CIG_VAR/local/packages`,
-which `cigbuild alpine <name>` writes for Alpine's packages (`alpine-<name>`, `docs/alpine.md`).
+which `smoke add <name>` (through `cigbuild alpine <name>`) writes for Alpine's packages (`alpine-<name>`, `docs/alpine.md`).
 cig's recipe wins when both have the name.
 
-There is no `smoke install`: adding an app *is* installing it.
+Adding an app *is* installing it: `smoke install <pkg>` is only another name for `smoke add`.
+A name with no cig recipe and no entry in the name file is looked up in Alpine Linux's pool
+(`docs/alpine.md`): smoke shows a notice that it is not independently verified, then asks.
 
 ### `smoke add foo`
 

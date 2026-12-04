@@ -254,7 +254,9 @@ Installs, removes and audits packages.
 ```
 smoke add [-c|-p] [-y] <pkg>.. add and install: asks "compile on this device?" (-c yes, also
                                every missing dependency; -p use prebuilt packages) and
-                               "install?" (-y no questions)
+                               "install?" (-y no questions); a name cig has no recipe for
+                               comes from Alpine Linux's pool, after a notice (docs/alpine.md)
+smoke install ...              the same as smoke add
 smoke remove  <pkg>...         remove, then its own dependencies nothing needs any more
 smoke autoremove               remove every orphaned dependency
 smoke update [-c|-p] [-y] [<pkg>...]

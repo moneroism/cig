@@ -22,7 +22,8 @@
 #                               set): local prebuilt packages, or cig's package pool (lib/pool.sh)
 #   cigbuild pool               fetch and verify the package pool's index (exit 1: none verified)
 #   cigbuild alpine  <pkg>...   a package from Alpine Linux, checked against Alpine's signed index:
-#                               a local recipe alpine-<pkg>, built; then smoke add -p (docs/alpine.md)
+#                               a local recipe alpine-<pkg>, built (smoke add <pkg> runs this itself
+#                               when cig has no recipe; docs/alpine.md)
 #   cigbuild alpine --index     only fetch and check Alpine's indexes (smoke search reads them)
 #
 # Installing and removing is smoke's job: smoke install / remove / list / audit

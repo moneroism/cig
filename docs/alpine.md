@@ -1,13 +1,26 @@
 # Packages from Alpine Linux
 
 cig compiles its packages on the device from recipes. For a program that has no cig recipe yet,
-`cigbuild alpine` takes Alpine Linux's build of it. Alpine also builds for musl, so its x86_64
+`smoke add` takes Alpine Linux's build of it. Alpine also builds for musl, so its x86_64
 programs run on cig: musl's loader treats Alpine's `libc.musl-x86_64.so.1` as itself.
 
 ```
-cigbuild alpine jq                 # checks it, writes a local recipe, builds the cig package
-smoke add -p alpine-jq             # installs it (smoke remove alpine-jq removes it)
+smoke add jq                       # (or smoke install jq) no cig recipe: Alpine's jq, as alpine-jq
+smoke remove alpine-jq             # removes it
 ```
+
+smoke shows a notice before it asks, so an Alpine package is never installed by mistake:
+
+```
+[===================================================================================]
+[NOTICE: this package is from alpine's pool, it has not been independently verified.]
+[===================================================================================]
+```
+
+Behind it, `cigbuild alpine jq` checks the package, writes a local recipe and builds the cig
+package; smoke then installs it. `cigbuild alpine` can still be run alone (it builds, nothing is
+installed). `smoke add alpine-jq` installs one already imported, `-c` refuses (there is nothing
+to compile), `-y` skips the question but not the notice.
 
 **These are Alpine's binaries, not compiled on the device.** This is the one place cig accepts
 that. Alpine's signing key vouches for them, not a source signature checked on the device.
@@ -89,7 +102,7 @@ the index names it. To add one:
 | `CIG_ALPINE_MIRROR` | `https://dl-cdn.alpinelinux.org/alpine` (a host in `lib/hosts`) |
 | `CIG_ALPINE_KEYS` | `keys/alpine` in cig's tools |
 
-A newer Alpine version of a package: run `cigbuild alpine <name>` again, then `smoke update`.
+A newer Alpine version of a package: run `smoke add <name>` (or `cigbuild alpine <name>`) again.
 
 ## Limits
 

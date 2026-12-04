@@ -19,7 +19,9 @@ const char *ROOT, *PKGROOT, *INV, *CIG_VAR, *CIG_REPO, *CIGBUILD;
 static bool repo_from_env;   /* CIG_REPO given (a checkout): its recipes are the ones to use */
 
 static const char usage_text[] =
-	"  smoke add [-c|-p] [-y] <pkg>.. add and install (-c compile here, -p prebuilt, -y no questions)\n"
+	"  smoke add [-c|-p] [-y] <pkg>.. add and install (-c compile here, -p prebuilt, -y no questions);\n"
+	"                                 without a cig recipe: Alpine Linux's build (not verified by cig)\n"
+	"  smoke install ...              the same as smoke add\n"
 	"  smoke remove  <pkg>...         remove, then its own dependencies nothing needs\n"
 	"  smoke autoremove               remove every orphaned dependency\n"
 	"  smoke update [-c|-p] [-y] [-l] [<pkg>...]\n"
@@ -114,13 +116,11 @@ static bool alpine_part(const char *name)
 	return false;
 }
 
-/* Alpine Linux's packages that match a word, from the indexes cigbuild alpine fetched and checked
- * ($CIG_VAR/alpine/<branch>/<repo>/APKINDEX: records of "X:value" lines, a blank line between
- * them). Names cig has a recipe for are left out: cig's own is used */
-static void list_alpine(const char *word, const struct strv *cig)
+/* the indexes cigbuild alpine fetched and checked: $CIG_VAR/alpine/<branch>/<repo>/APKINDEX,
+ * sorted (records of "X:value" lines, a blank line between them) */
+static void alpine_indexes(struct strv *idx)
 {
 	char *top = xasprintf("%s/alpine", CIG_VAR);
-	struct strv idx = { 0 };
 	DIR *b = opendir(top);
 	struct dirent *be, *re;
 	while (b && (be = readdir(b))) {
@@ -131,7 +131,7 @@ static void list_alpine(const char *word, const struct strv *cig)
 		while (r && (re = readdir(r))) {
 			char *f = xasprintf("%s/%s/APKINDEX", bd, re->d_name);
 			if (re->d_name[0] != '.' && is_file(f))
-				sv_push(&idx, f);
+				sv_push(idx, f);
 			free(f);
 		}
 		if (r)
@@ -140,7 +140,36 @@ static void list_alpine(const char *word, const struct strv *cig)
 	}
 	if (b)
 		closedir(b);
-	sv_sort(&idx);
+	free(top);
+	sv_sort(idx);
+}
+
+/* one index record (changed in place): its name, version, description and size (-1: unknown) */
+static void alpine_fields(char *rec, const char **P, const char **V, const char **T, long *I)
+{
+	*P = NULL, *V = "", *T = "", *I = -1;
+	for (char *l = rec, *e; l; l = e) {
+		e = strchr(l, '\n');
+		if (e)
+			*e++ = 0;
+		if (starts_with(l, "P:"))
+			*P = l + 2;
+		else if (starts_with(l, "V:"))
+			*V = l + 2;
+		else if (starts_with(l, "T:"))
+			*T = l + 2;
+		else if (starts_with(l, "I:"))
+			*I = atol(l + 2);
+	}
+}
+
+/* Alpine Linux's packages that match a word. Names cig has a recipe for are left out: cig's own
+ * is used */
+static void list_alpine(const char *word, const struct strv *cig)
+{
+	char *top = xasprintf("%s/alpine", CIG_VAR);
+	struct strv idx = { 0 };
+	alpine_indexes(&idx);
 	if (!idx.n)
 		puts("\nAlpine Linux's packages: not searched (cigbuild alpine --index fetches their list)");
 	for (size_t k = 0; k < idx.n; k++) {
@@ -153,25 +182,13 @@ static void list_alpine(const char *word, const struct strv *cig)
 			next = strstr(rec, "\n\n");
 			if (next)
 				*next = 0, next += 2;
-			const char *P = NULL, *V = "", *T = "";
-			long I = -1;
-			for (char *l = rec, *e; l; l = e) {
-				e = strchr(l, '\n');
-				if (e)
-					*e++ = 0;
-				if (starts_with(l, "P:"))
-					P = l + 2;
-				else if (starts_with(l, "V:"))
-					V = l + 2;
-				else if (starts_with(l, "T:"))
-					T = l + 2;
-				else if (starts_with(l, "I:"))
-					I = atol(l + 2);
-			}
+			const char *P, *V, *T;
+			long I;
+			alpine_fields(rec, &P, &V, &T, &I);
 			if (!P || sv_has(cig, P) || alpine_part(P) || (!has_word(P, word) && !has_word(T, word)))
 				continue;
 			if (!head) {
-				printf("\nAlpine Linux %.*s (prebuilt by Alpine: cigbuild alpine <name>, then smoke add -p alpine-<name>)\n",
+				printf("\nAlpine Linux %.*s (prebuilt by Alpine, not verified by cig: smoke add <name>)\n",
 				       (int)(strrchr(rel, '/') - rel), rel);
 				head = true;
 			}
@@ -466,6 +483,91 @@ static char *name_lookup(const char *word, char **from)
 	return t;
 }
 
+/* Alpine's record of a package (name compared without case): name, version, description, all
+ * allocated; false: no index has it */
+static bool alpine_record(const char *name, char **P, char **V, char **T)
+{
+	struct strv idx = { 0 };
+	bool found = false;
+	alpine_indexes(&idx);
+	for (size_t k = idx.n; k-- > 0 && !found;) {   /* the newest branch first */
+		char *text = read_file(idx.v[k]);
+		for (char *rec = text, *next; rec && *rec && !found; rec = next) {
+			next = strstr(rec, "\n\n");
+			if (next)
+				*next = 0, next += 2;
+			const char *p, *v, *t;
+			long size;
+			alpine_fields(rec, &p, &v, &t, &size);
+			if (p && !strcasecmp(p, name)) {
+				*P = xstrdup(p), *V = xstrdup(v), *T = xstrdup(t);
+				found = true;
+			}
+		}
+		free(text);
+	}
+	sv_free(&idx);
+	return found;
+}
+
+/* the record of name, or of name without "alpine-" (smoke add alpine-jq) */
+static bool alpine_lookup(const char *name, char **P, char **V, char **T)
+{
+	return alpine_record(name, P, V, T) ||
+	       (starts_with(name, "alpine-") && alpine_record(name + strlen("alpine-"), P, V, T));
+}
+
+/* a package cig has no recipe for, from Alpine Linux's pool: cigbuild alpine checks Alpine's
+ * signatures and writes a local recipe alpine-<name> (docs/alpine.md), smoke installs it.
+ * imported: the local recipe is there already (the installer imports first), only install it */
+static void add_alpine(const char *name, enum compile compile, bool yes, bool imported)
+{
+	static const char notice[] = "NOTICE: this package is from alpine's pool, it has not been independently verified.";
+	char *P = NULL, *V = NULL, *T = NULL;
+	bool found = imported || alpine_lookup(name, &P, &V, &T);
+	if (!found) {   /* no index yet, or an older one: fetch and check it once */
+		char *argv[] = { (char *)CIGBUILD, "alpine", "--index", NULL };
+		info("%s: no cig recipe; looking in Alpine Linux's package list", name);
+		found = run(argv, -1) == 0 && alpine_lookup(name, &P, &V, &T);
+	}
+	if (!found)
+		die("unknown package: %s (no recipe, not in %s/etc/smoke/names or %s/names, not in Alpine Linux)",
+		    name, ROOT, CIG_REPO);
+	if (compile == YES)
+		die("%s is only in Alpine Linux's pool, as Alpine's build: -c cannot compile it here (add it without -c)",
+		    name);
+	char *mine = imported ? xstrdup(name) : xasprintf("alpine-%s", P);
+	for (char *c = mine; *c; c++)
+		*c = (char)tolower((unsigned char)*c);
+
+	char bar[sizeof(notice)];
+	memset(bar, '=', sizeof(notice) - 1);
+	bar[sizeof(notice) - 1] = '\0';
+	printf("\n[%s]\n[%s]\n[%s]\n\n", bar, notice, bar);
+	if (!imported)
+		printf("  %s %s (Alpine Linux): %s\n", P, V, T);
+	printf("  checked: Alpine's signed index and the package's own signature; no upstream source\n");
+	printf("  build: Alpine's binaries, installed as %s (missing libraries from Alpine too)\n", mine);
+
+	char *q = xasprintf("Install %s?", mine);
+	bool go = yes || ask_yn(q, false);
+	free(q);
+	if (!go) {
+		puts("  skipped");
+	} else if (!imported) {
+		char *argv[] = { (char *)CIGBUILD, "alpine", P, NULL };
+		if (setenv("CIG_ALPINE_QUIET", "1", 1) != 0)
+			die("setenv: %s", strerror(errno));
+		if (run(argv, -1) != 0)
+			die("cigbuild alpine %s failed", P);
+		unsetenv("CIG_ALPINE_QUIET");
+		install_pkg(mine, "explicit");
+	} else {
+		install_pkg(mine, "explicit");
+	}
+	free(mine); free(P); free(V); free(T);
+}
+
 static void add_pkg(const char *name, enum compile compile, bool yes)
 {
 	char *recipe = recipe_path(name), *f, *out, *version, *src, *sig;
@@ -484,9 +586,13 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 		free(tr);
 		if (!ok && t)
 			die("%s names %s as %s, which is not a package (no recipe)", from, name, t);
-		if (!ok)
-			die("unknown package: %s (no recipe, and not in %s/etc/smoke/names or %s/names)", name, ROOT,
-			    CIG_REPO);
+		if (!ok) {   /* not cig's: Alpine Linux's pool, if it has it */
+			free(t);
+			free(from);
+			free(recipe);
+			add_alpine(name, compile, yes, false);
+			return;
+		}
 		info("%s is the package %s (%s)", name, t, from);
 		free(from);
 		free(recipe);
@@ -494,6 +600,7 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 		free(t);
 		return;
 	}
+	bool alpine = starts_with(name, "alpine-") && !starts_with(recipe, CIG_REPO);   /* imported earlier */
 	free(recipe);
 
 	if ((e = inv_get(name)) && compile != YES) {
@@ -506,6 +613,10 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 			return;
 		}
 		free(f);
+	}
+	if (alpine) {
+		add_alpine(name, compile, yes, true);
+		return;
 	}
 
 	/* 1. compile on this device? */
@@ -956,6 +1067,16 @@ static void settings(void)
  * once per terminal for five minutes). smoke is never setuid. It runs its own absolute path, and
  * passes on only the variables it reads that differ from the defaults (through env, so a doas
  * rule that permits only smoke still works when none is set) */
+/* programs added or removed: pledge's links (/etc/pledge/bin, first in PATH) follow them, so every
+ * user program starts under its profile or the default one (docs/pledge.md). The installer's
+ * new system (ROOT) gets them from cig-base's setup and at every boot */
+static void pledge_refresh(void)
+{
+	char *argv[] = { "/usr/bin/pledge", "-U", NULL };
+	if (!*ROOT && !access(argv[0], X_OK) && is_file("/etc/pledge/default"))
+		run(argv, -1);
+}
+
 static _Noreturn void as_root(int argc, char **argv)
 {
 	static const char *const keep[] = { "CIG_VAR", "CIG_REPO", "CIGBUILD", "CIG_PKG_MIRROR" };
@@ -992,6 +1113,8 @@ int main(int argc, char **argv)
 	char **args = argv + 2;
 
 	settings();
+	if (!strcmp(cmd, "install") && !(n >= 2 && !strcmp(args[0], "--as")))
+		cmd = "add";   /* smoke install <pkg>: the same as add */
 	bool check_only = !strcmp(cmd, "update") && n > 0 && (!strcmp(args[0], "--check") || !strcmp(args[0], "-n"));
 	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "mark", "seal",
 	                                          "hooks", "audit", "services", "sign" };
@@ -1019,16 +1142,13 @@ int main(int argc, char **argv)
 		for (int i = 0; i < n; i++)
 			add_pkg(args[i], compile, yes);
 	} else if (!strcmp(cmd, "install")) {   /* internal: used by cigbuild (--as <reason>) */
-		const char *reason = "explicit";
-		if (n >= 2 && !strcmp(args[0], "--as")) {
-			reason = args[1];
-			/* an INVENTORY field: anything else (a space) would make the file unreadable */
-			if (strcmp(reason, "explicit") && strcmp(reason, "dependency") && strcmp(reason, "build") &&
-			    strcmp(reason, "keep"))
-				die("reason must be explicit, dependency, build or keep");
-			n -= 2;
-			args += 2;
-		}
+		const char *reason = args[1];
+		/* an INVENTORY field: anything else (a space) would make the file unreadable */
+		if (strcmp(reason, "explicit") && strcmp(reason, "dependency") && strcmp(reason, "build") &&
+		    strcmp(reason, "keep"))
+			die("reason must be explicit, dependency, build or keep");
+		n -= 2;
+		args += 2;
 		if (n < 1)
 			usage();
 		for (int i = 0; i < n; i++)
@@ -1061,8 +1181,10 @@ int main(int argc, char **argv)
 				usage();
 		}
 		int st = update(n, args, check, compile, yes, local);
-		if (!check)
+		if (!check) {
 			services_refresh();
+			pledge_refresh();
+		}
 		return st;
 	} else if (!strcmp(cmd, "list")) {
 		if (n >= 1 && n <= 2 && (!strcmp(args[0], "-a") || !strcmp(args[0], "--all")))
@@ -1103,7 +1225,9 @@ int main(int argc, char **argv)
 		usage();
 	}
 	/* Layer 2 starts what add, install, remove or autoremove enabled */
-	if (!strcmp(cmd, "add") || !strcmp(cmd, "install") || !strcmp(cmd, "remove") || !strcmp(cmd, "autoremove"))
+	if (!strcmp(cmd, "add") || !strcmp(cmd, "install") || !strcmp(cmd, "remove") || !strcmp(cmd, "autoremove")) {
 		services_refresh();
+		pledge_refresh();
+	}
 	return 0;
 }

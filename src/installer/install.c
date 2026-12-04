@@ -946,7 +946,7 @@ void do_install(struct state *s)
 		if (*skipped)
 			snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
 			         "Not installed from Alpine (see /var/log/cig-install.log):%s\n"
-			         "Try again after the first boot: cigbuild alpine <name>\n", skipped);
+			         "Try again after the first boot: smoke add <name>\n", skipped);
 		free(skipped);
 		free(list);
 	}

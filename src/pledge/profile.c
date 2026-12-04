@@ -223,6 +223,6 @@ int profile_links(const char *pledge_bin, int verbose)
         if (!keep && unlinkat(dirfd(b), e->d_name, 0) == 0) gone++;
     }
     if (b) closedir(b);
-    if (verbose) printf("pledge: %d link(s) made, %d removed (%s)\n", made, gone, bindir);
+    if (verbose && (made || gone)) printf("pledge: %d link(s) made, %d removed (%s)\n", made, gone, bindir);
     return 0;
 }

@@ -235,5 +235,6 @@ alpine_main() {
     fi
     for p in "$@"; do alpine_import "$p"; done
     for p in "$@"; do pkg_build "alpine-$(tr 'A-Z' 'a-z' <<< "$p")"; done
-    echo "Install with: smoke add -p$(for p in "$@"; do printf ' alpine-%s' "$(tr 'A-Z' 'a-z' <<< "$p")"; done)"
+    [ -n "${CIG_ALPINE_QUIET:-}" ] ||   # smoke add installs it itself
+        echo "Install with: smoke add$(for p in "$@"; do printf ' alpine-%s' "$(tr 'A-Z' 'a-z' <<< "$p")"; done)"
 }
