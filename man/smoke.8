@@ -1,0 +1,309 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" Copyright (C) 2026 moneroism
+.Dd December 4, 2026
+.Dt SMOKE 8
+.Os cig
+.Sh NAME
+.Nm smoke
+.Nd add, remove, update and check cig's packages
+.Sh SYNOPSIS
+.Nm
+.Cm add
+.Op Fl c | p
+.Op Fl y
+.Ar package ...
+.Nm
+.Cm install
+.Op Fl c | p
+.Op Fl y
+.Ar package ...
+.Nm
+.Cm remove
+.Ar package ...
+.Nm
+.Cm autoremove
+.Nm
+.Cm update
+.Op Fl c | p
+.Op Fl y
+.Op Fl l
+.Op Ar package ...
+.Nm
+.Cm update
+.Fl -check
+.Op Ar package ...
+.Nm
+.Cm list
+.Op Fl a Op Ar word
+.Nm
+.Cm search
+.Ar word
+.Nm
+.Cm why
+.Ar package
+.Nm
+.Cm files
+.Ar package
+.Nm
+.Cm mark
+.Ar reason package
+.Nm
+.Cm hooks
+.Ar package ... | Fl -all
+.Nm
+.Cm audit
+.Op Fl -quick
+.Nm
+.Cm seal
+.Nm
+.Cm libre
+.Nm
+.Cm sign
+.Fl -all | Ar file ...
+.Nm
+.Cm services
+.Op Fl -boot
+.Sh DESCRIPTION
+.Nm
+is cig's package manager.
+It installs the packages
+.Xr cigbuild 8
+builds from recipes
+.Pq Xr cig-recipe 5 ,
+each into a folder of its own under
+.Pa /usr/pkg ,
+and records them in an inventory.
+There is no central repository: a package is compiled on the device from its
+upstream's source, checked against a pinned SHA256 and, when the upstream signs
+it, against the upstream's signature.
+.Pp
+.Pa /usr
+is a farm of links into
+.Pa /usr/pkg/ Ns Ar name Ns / Ns Ar version Ns - Ns Ar rel Ns - Ns Ar id .
+Switching to a new build swaps the links at once.
+Files under
+.Pa /etc
+are copied as real files: a configuration file the user changed is kept on an update,
+and the new version is saved next to it as
+.Pa *.new .
+.Pp
+Every command that changes the system, and
+.Cm audit
+and
+.Cm services ,
+run as root: started by a user,
+.Nm
+starts itself again through
+.Xr doas 1 .
+It passes on only the variables it reads
+.Pq Ev CIG_VAR , CIG_REPO , CIGBUILD , CIG_PKG_MIRROR .
+.Ss Commands
+.Bl -tag -width Ds
+.It Cm add Oo Fl c | p Oc Oo Fl y Oc Ar package ...
+Add and install packages, with their missing dependencies.
+For each,
+.Nm
+asks whether to compile it on this device, shows its version, source and signature
+status, then asks whether to install it.
+.Bl -tag -width Ds
+.It Fl c , -compile
+Compile, with every missing dependency.
+When build tools are missing,
+.Nm
+offers to install them first.
+.It Fl p , -prebuilt
+Use cig's prebuilt package: from the install medium, from
+.Pa /var/cig/prebuilt ,
+or from cig's package pool, checked against the pool's signed index.
+.It Fl y , -yes
+Ask nothing.
+.El
+.Pp
+A word that is not a package name is looked up in the name files
+.Pq see Sx FILES .
+A name that cig has no recipe for is looked up in Alpine Linux's package index.
+.Nm
+then prints a notice that the package is from Alpine's pool and has not been
+independently verified, and asks.
+.Xr cigbuild 8 Cm alpine
+checks Alpine's signatures and writes a local recipe; the package is installed as
+.Sy alpine- Ns Ar name .
+.Fl c
+refuses such a package: Alpine's binaries cannot be compiled.
+.It Cm install Ar ...
+The same as
+.Cm add .
+.It Cm remove Ar package ...
+Remove packages, then their dependencies that nothing else needs.
+.It Cm autoremove
+Remove every dependency nothing needs any more.
+.It Cm update Oo Fl c | p Oc Oo Fl y Oc Oo Fl l Oc Op Ar package ...
+Fetch cig's newest release with
+.Xr cigbuild 8 Cm sync
+(used only when its signature verifies with a key in
+.Pa /usr/share/cig/release-key ,
+and never when it is older than the installed one), then rebuild every package whose
+recipe changed, dependencies first.
+It lists newer upstream releases and ends with
+.Cm audit Ns 's
+library check.
+.Fl l , -local
+uses the installed recipes, with no download.
+.It Cm update Fl -check Op Ar package ...
+Only report what an update would do.
+.Fl n
+is the same.
+.It Cm list
+The installed packages, why each is installed and what needs it.
+.It Cm list Fl a Op Ar word
+Every package there is a recipe for, by category.
+A word searches names, descriptions and categories, and Alpine's packages once
+.Ql cigbuild alpine --index
+has fetched their list.
+.It Cm search Ar word
+The same as
+.Cm list Fl a Ar word .
+.It Cm why Ar package
+Why a package is installed: its reason and what depends on it.
+.It Cm files Ar package
+The files of a package.
+.It Cm mark Ar reason package
+Set the reason a package is installed:
+.Sy explicit
+(asked for),
+.Sy dependency
+(removed when nothing needs it) or
+.Sy build
+(build tools; never removed automatically).
+.It Cm hooks Ar package ... | Fl -all
+Run a package's setup again
+.Pq Sy busybox No first .
+.It Cm audit Op Fl -quick
+Check the system against the inventory: package folders it does not list, changed
+package files, files in
+.Pa /usr
+that are not links into
+.Pa /usr/pkg ,
+broken or replaced links, changed configuration, orphans, a hand-edited inventory,
+and libraries a program needs that no package provides.
+.Fl -quick
+skips the package checksums.
+.It Cm seal
+Accept an inventory that was changed outside
+.Nm .
+It shows the change and asks.
+While the inventory and its checksum disagree,
+.Nm
+installs and removes nothing.
+.It Cm libre
+How much of the installed system is free software (the libre-meter).
+.It Cm sign Fl -all | Ar file ...
+Sign files for the kernel's IMA appraisal (Layer 3) with the machine's own key.
+.Nm
+signs what it installs; this signs files of your own.
+.It Cm services Op Fl -boot
+Which enabled services were made by installed packages, unchanged.
+With
+.Pa /etc/cig/listed-services
+(Layer 2) it starts those and asks about any other one.
+.Fl -boot
+is what
+.Pa rc.init
+runs before any service starts.
+.El
+.Pp
+After
+.Cm add ,
+.Cm remove ,
+.Cm autoremove
+and
+.Cm update ,
+.Nm
+starts the services the change enabled and runs
+.Ql pledge -U ,
+so new programs start under their
+.Xr pledge 5
+profile at once, and
+.Xr makewhatis 8
+for
+.Xr man 1 Ns 's
+index when mandoc is installed.
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev SMOKE_ROOT
+Work on the system under this folder instead of
+.Pa / .
+The installer uses it.
+.It Ev CIG_VAR
+Sources, builds, packages and logs.
+Default:
+.Pa /var/cig .
+.It Ev CIG_REPO
+cig's tools and recipes.
+Default:
+.Pa /usr/share/cig .
+A checkout given here is used as it is:
+.Cm update
+does not download a release.
+.It Ev CIGBUILD
+The
+.Xr cigbuild 8
+to run.
+.It Ev CIG_PKG_MIRROR
+A folder of prebuilt packages (the install medium's).
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /usr/pkg/ Ns Ar name Ns / Ns Ar version Ns - Ns Ar rel Ns - Ns Ar id
+A package's files; its
+.Pa .meta
+folder holds the file list, checksums, setup hook and pristine
+.Pa /etc
+files.
+.It Pa /usr/pkg/INVENTORY
+What is installed and why.
+.It Pa /usr/pkg/INVENTORY.sha256
+Its checksum (the seal).
+.It Pa /etc/smoke/names
+The user's own words:
+.Dq Ar word target Op Ar key
+lines, looked up first.
+.It Pa /usr/share/cig/names
+cig's words.
+.It Pa /var/cig/local/packages
+Local recipes
+.Pq Sy alpine- Ns Ar name .
+cig's own recipe wins over a local one with the same name.
+.It Pa /var/cig/pkgs , /var/cig/sources , /var/cig/logs
+Built packages, checked sources, build logs.
+.It Pa /etc/cig/listed-services
+Layer 2 on: only services from packages start by themselves.
+.It Pa /etc/cig/services.allow
+Services allowed always.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Cm audit
+exits 1 when it found a problem.
+.Sh EXAMPLES
+Add foot, compiled here, without questions:
+.Dl $ smoke add -c -y foot
+.Pp
+Find a JSON tool, in cig's recipes and Alpine's pool:
+.Dl $ smoke search json
+.Pp
+See what an update would do:
+.Dl $ smoke update --check
+.Sh SEE ALSO
+.Xr cig-recipe 5 ,
+.Xr pledge 5 ,
+.Xr cig 7 ,
+.Xr cigbuild 8
+.Pp
+The design in full:
+.Lk https://github.com/moneroism/cig/blob/main/docs/smoke.md
+and
+.Pa docs/alpine.md
+next to it.
+.Sh AUTHORS
+.An moneroism

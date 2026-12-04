@@ -1,0 +1,310 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" Copyright (C) 2026 moneroism
+.Dd December 4, 2026
+.Dt PLEDGE 1
+.Os cig
+.Sh NAME
+.Nm pledge
+.Nd run a program under OpenBSD-style promises and unveiled paths
+.Sh SYNOPSIS
+.Nm
+.Op Fl dnV
+.Op Fl p Ar promises
+.Op Fl v Ar perms : Ns Ar path ...
+.Fl -
+.Ar command
+.Op Ar argument ...
+.Nm
+.Fl a
+.Fl -
+.Ar command
+.Op Ar argument ...
+.Nm
+.Fl L
+.Op Fl p Ar ceiling
+.Op Fl v Ar perms : Ns Ar path ...
+.Op Fl o Ar profile
+.Op Fl u Ar user
+.Fl -
+.Ar command ...
+.Nm
+.Fl l | i | U
+.Sh DESCRIPTION
+.Nm
+runs a command under OpenBSD's
+.Xr pledge 2
+promises and
+.Xr unveil 2
+permissions, as far as Linux allows.
+The promises become a seccomp filter, the unveiled paths a Landlock ruleset.
+Both stay for the command and everything it starts, and only narrow further:
+.Va no_new_privs
+is set, so nothing under
+.Nm
+becomes root
+.Pq Xr doas 1 , Xr su 1 and setuid programs start without their privileges .
+.Pp
+A call the promises do not allow kills the command with
+.Dv SIGSYS
+(exit status 159 in the shell; the kernel logs the call's number).
+An ioctl no promise lists fails with
+.Er ENOTTY
+and
+.Fn io_uring_setup
+with
+.Er ENOSYS
+instead, so programs that probe for a feature keep running.
+.Pp
+Started under another name (a link in
+.Pa /etc/pledge/bin ) ,
+.Nm
+runs
+.Pa /usr/bin/ Ns Ar name
+under its profile, or the default one
+.Pq Xr pledge 5 .
+.Pp
+The options are:
+.Bl -tag -width Ds
+.It Fl p Ar promises
+Promises, separated by spaces
+.Pq see Sx PROMISES .
+Without
+.Fl p ,
+no system call filter is applied, only unveil.
+.It Fl v Ar perms : Ns Ar path
+Unveil
+.Ar path
+with
+.Ar perms
+from
+.Sy r
+(read),
+.Sy w
+(write),
+.Sy x
+(execute) and
+.Sy c
+(create and remove), or
+.Sy -
+for none.
+Once one
+.Fl v
+is given, nothing outside the unveiled paths can be opened.
+.It Fl n
+No automatic unveils.
+Otherwise, with
+.Fl v ,
+.Nm
+adds
+.Sy rx
+for the command, its script interpreter and its loader, and
+.Sy r
+for
+.Pa /usr
+.Pq Sy rx No with the promise Sy exec .
+.It Fl V
+Tell what is applied.
+.It Fl d
+A refused call is named with its first arguments instead of killing silently
+(dynamically linked programs that keep
+.Dv SIGSYS Ns 's
+default).
+.It Fl a
+The command's profile, or the default one; nothing if neither applies.
+Launchers start programs this way.
+.It Fl L
+Learn what the command needs.
+It runs inside a ceiling: the promises of
+.Fl p
+(default: every promise) and the paths of
+.Fl v ,
+from its first call on.
+A call outside the ceiling fails with
+.Er EPERM .
+When the command ends,
+.Nm
+prints the promises that would have allowed every call it made, and the refused calls.
+Run by root, it also learns the paths.
+.It Fl o Ar profile
+With
+.Fl L :
+write the result as a profile.
+.It Fl u Ar user
+With
+.Fl L ,
+run by root: the command runs as
+.Ar user
+while root learns its paths.
+.It Fl l
+The promises and the system calls each allows.
+.It Fl i
+The profiles and the pledged processes, in a TUI.
+Changing needs root.
+.It Fl U
+Make the links in
+.Pa /etc/pledge/bin
+again (root).
+.El
+.Sh PROMISES
+.Bl -tag -width "prot_exec"
+.It Sy stdio
+Work on open files and sockets: read and write, memory, signals, time, poll, inotify,
+pipes, threads, sending and receiving.
+No executable memory.
+.It Sy rpath
+Read-only opens,
+.Fn stat ,
+.Fn readlink ,
+reading folders,
+.Fn chdir .
+.It Sy wpath
+Opening for writing, without creating;
+.Fn truncate .
+.It Sy cpath , tmppath
+Creating and removing files, folders and links.
+.It Sy dpath
+.Fn mknod .
+.It Sy fattr
+.Fn chmod ,
+.Fn utimes .
+.It Sy chown
+.Fn chown .
+.It Sy flock
+File locks.
+.It Sy unix
+Unix sockets.
+.It Sy inet
+IPv4 and IPv6 sockets.
+.It Sy dns
+The resolver's sockets; without
+.Sy inet ,
+TCP only to port 53.
+.It Sy getpw
+Read-only opens, for
+.Pa /etc/passwd
+and
+.Pa /etc/group .
+.It Sy proc
+.Fn fork ,
+.Fn clone
+without new namespaces, process groups, priorities, signals to other processes.
+.It Sy exec
+.Fn execve .
+.It Sy id
+Changing user and group ids.
+.It Sy tty
+Terminal ioctls, never
+.Dv TIOCSTI .
+.It Sy prot_exec
+Executable memory: JIT compilers, libraries loaded with
+.Fn dlopen .
+.It Sy settime
+Setting the clock.
+.It Sy route , wroute
+Reading and changing the network's interfaces and routes.
+.It Sy bpf
+Packet sockets (a DHCP client).
+.It Sy drm
+The graphics card's ioctls.
+.It Sy vt
+Virtual terminal ioctls (a seat manager).
+.It Sy error
+A refused call fails with
+.Er ENOSYS
+instead of killing.
+.El
+.Pp
+.Sy sendfd , recvfd , ps , vminfo , mcast
+and
+.Sy unveil
+are accepted and add nothing.
+New namespaces,
+.Fn ptrace ,
+.Fn bpf ,
+module loading,
+.Dv TIOCSTI ,
+io_uring and other socket families are refused whatever is promised.
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev LD_PRELOAD , CIG_PLEDGE
+Set by
+.Nm
+for a dynamically linked command:
+.Pa /usr/lib/cig/pledge.so
+installs the promises' filter before
+.Fn main
+runs, then removes both from the environment.
+.It Ev DOAS_USER
+.Fl i
+learns as this user when started with
+.Xr doas 1 .
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /etc/pledge/ Ns Ar name
+A program's profile; see
+.Xr pledge 5 .
+.It Pa /etc/pledge/default
+The default profile.
+.It Pa /etc/pledge/bin
+Links to
+.Nm ,
+first in
+.Ev PATH .
+.It Pa /usr/lib/cig/pledge.so
+The filter for dynamically linked programs.
+.It Pa /usr/lib/cig/pledge-ui
+The TUI of
+.Fl i .
+.El
+.Sh EXIT STATUS
+The command's exit status.
+.Nm
+exits 127 when it cannot start the command (a wrong option, an unknown promise, a profile
+it refuses).
+.Sh EXAMPLES
+Fetch a page with network and DNS, reading only
+.Pa /etc :
+.Dl $ pledge -p \(dqstdio rpath inet dns\(dq -v r:/etc -- curl -s https://example.org
+.Pp
+Learn what curl needs, as alice, and write a profile:
+.Dl # pledge -L -u alice -o /etc/pledge/curl -- curl -sO https://example.org/file
+.Pp
+A service's run script:
+.Bd -literal -offset indent
+exec pledge -p "stdio rpath wpath cpath inet dns" \e
+    -v r:/etc -v rwc:/var/lib/foo -- foo --foreground
+.Ed
+.Sh SEE ALSO
+.Xr pledge 5 ,
+.Xr cig 7
+.Pp
+What Linux cannot do like OpenBSD:
+.Lk https://github.com/moneroism/cig/blob/main/docs/pledge.md
+.Sh AUTHORS
+.An moneroism
+.Sh CAVEATS
+.Bl -bullet
+.It
+seccomp sees numbers, not paths: which files
+.Sy rpath ,
+.Sy wpath
+and
+.Sy cpath
+reach is decided only by
+.Fl v .
+.It
+Landlock does not restrict
+.Fn stat ,
+.Fn chmod
+and
+.Fn chown
+of a file the user may change, connecting to named unix sockets, inotify watches, or
+files opened before the sandbox.
+.It
+A filter stays after
+.Fn execve :
+there are no execpromises.
+.It
+x86_64 only.
+.El

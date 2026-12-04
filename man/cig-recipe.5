@@ -1,0 +1,199 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" Copyright (C) 2026 moneroism
+.Dd December 4, 2026
+.Dt CIG-RECIPE 5
+.Os cig
+.Sh NAME
+.Nm cig-recipe
+.Nd how cigbuild builds a package
+.Sh SYNOPSIS
+.Pa /usr/share/cig/packages/ Ns Ar name Ns Pa /recipe
+.br
+.Pa /var/cig/local/packages/ Ns Ar name Ns Pa /recipe
+.Sh DESCRIPTION
+A recipe is a bash file that
+.Xr cigbuild 8
+sources.
+It sets variables and may define functions.
+Extra files a recipe needs live in
+.Pa files/
+next to it
+.Pq Ev $PKGDIR Ns Pa /files .
+.Pp
+A local recipe is used only for a name cig has no recipe for.
+.Ql cigbuild alpine
+writes local recipes for Alpine Linux's packages.
+.Ss Required
+.Bl -tag -width Ds
+.It Sy name
+The package name; it must match the folder.
+.It Sy version
+The upstream version.
+.It Sy license
+An SPDX expression, e.g.
+.Ql GPL-3.0-or-later AND MIT .
+The libre-meter reads it.
+.It Sy source
+The source URLs, separated by spaces.
+.Ar file Ns Li :: Ns Ar url
+saves the download as
+.Ar file .
+.It Sy sha256
+One pinned SHA256 per source, written by
+.Ql cigbuild pin .
+.It Sy style
+How to build:
+.Bl -tag -width "custom" -compact
+.It Sy gnu
+.Ql ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --disable-static ,
+.Ql make ,
+.Ql make install
+.It Sy meson
+.Ql meson setup build --prefix=/usr --libdir=lib --buildtype=release ,
+.Ql ninja ,
+.Ql meson install
+.It Sy make
+.Ql make PREFIX=/usr
+and
+.Ql make install
+.It Sy custom
+The recipe's
+.Fn do_build
+and
+.Fn do_install .
+.El
+.El
+.Ss Sources and their checks
+.Bl -tag -width Ds
+.It Sy signature
+One entry per source:
+.Bl -tag -width Ds -compact
+.It Ar url
+a detached upstream GPG signature of the file;
+.It Sy sums= Ns Ar url
+a GPG-signed checksum file that lists it;
+.It Sy tag= Ns Ar git-url Ns # Ns Ar tag
+a signed git tag whose tree the archive must hold exactly;
+.It Sy -
+no signature (the source is flagged as unsigned).
+.El
+Written by
+.Ql cigbuild sig .
+.It Sy keys
+The fingerprints allowed to sign, recorded on first use by
+.Ql cigbuild pin ,
+.Ql sig
+or
+.Ql keys ;
+one more is accepted only with
+.Ql cigbuild trust .
+.El
+.Pp
+.Sy sha256 ,
+.Sy signature
+and
+.Sy keys
+are never edited by hand.
+.Ss Optional
+.Bl -tag -width Ds
+.It Sy rel
+The package's own revision (default 1).
+Raise it whenever a recipe change alters the build result:
+.Ql smoke update
+rebuilds packages whose version or rel changed.
+.It Sy depends
+Packages needed at run time.
+.It Sy makedepends
+Packages needed only to build.
+.It Sy configure_args , meson_args , make_args
+Added to the style's commands.
+Meson options a version does not define are dropped and logged.
+.It Sy wrksrc
+The folder the source unpacks to, when it is not
+.Ar name Ns - Ns Ar version .
+.It Sy noextract
+The recipe unpacks its sources itself.
+.It Sy keep_static
+Keep
+.Pa *.a
+files.
+.It Sy nostrip
+Do not strip programs.
+.It Sy keep_man
+Keep the package's manual pages even when the system does not keep them for every
+package.
+.It Sy config_files
+Files under
+.Pa /etc
+that are the user's to change:
+.Xr smoke 8
+keeps a changed one on an update and saves the new version as
+.Pa *.new .
+.It Sy link_dirs
+Folders linked as a whole (kernel modules).
+.It Sy copy_files
+Files installed as real copies instead of links (python finds its prefix from its own
+path).
+.It Sy group , default , session
+The installer's component screen: the category,
+.Sy on
+when chosen by default, and the session command of a desktop.
+.It Sy upstream , track , stable
+For
+.Ql cigbuild latest :
+the git repository or download page to look at, a version series to stay in, and an
+extended regular expression stable versions match.
+.El
+.Ss Functions
+.Bl -tag -width Ds
+.It Fn pre_build
+Runs in the source folder before the build.
+.It Fn do_build , Fn do_install
+Replace the style's steps.
+They install into
+.Ev $DEST .
+.It Fn post_install
+The package's setup.
+It is stored in the package and run by
+.Xr smoke 8
+after every install, and by
+.Ql smoke hooks .
+For another system (the installer's) it runs chrooted into it.
+.It Fn upstream_version
+Prints candidate versions for
+.Ql cigbuild latest .
+.El
+.Pp
+A function defined again later in the recipe replaces the earlier one.
+.Sh ENVIRONMENT
+While building:
+.Ev CIG_REPO ,
+.Ev CIG_VAR ,
+.Ev PKGDIR
+(the recipe's folder),
+.Ev WORK
+(the build folder),
+.Ev DEST
+(the package root) and
+.Ev MAKEFLAGS
+.Pq Fl j Ns Ar cpus .
+.Sh EXAMPLES
+.Bd -literal
+name=dwl
+version=0.8
+license="GPL-3.0-or-later AND MIT AND CC0-1.0"
+source="https://codeberg.org/dwl/dwl/releases/download/v$version/dwl-v$version.tar.gz"
+signature="-"
+sha256=""                   # cigbuild pin dwl fills it in
+depends="wlroots libinput libxkbcommon wayland"
+makedepends="wayland-protocols pkgconf"
+style=make
+group="desktop"
+default=on
+.Ed
+.Sh SEE ALSO
+.Xr cig 7 ,
+.Xr cigbuild 8 ,
+.Xr smoke 8
+.Sh AUTHORS
+.An moneroism

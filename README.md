@@ -164,6 +164,8 @@ src/pixel/          pixel, terminal animations (C; package pixel)
 src/clock/          clock, the time in large digits for the terminal (C; package clock)
 src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools)
 packages/<name>/    one recipe per package (+ files/ for extra files)
+man/                cig's manual pages (mdoc): cig(7), smoke(8), cigbuild(8), cig-recipe(5),
+                    pledge(1), pledge(5); shipped by cig-tools
 assets/             logos and banners (ASCII and braille), with their size and colour rules
 scripts/            bootstrap, the install media (build-media.sh), release signing and VM helpers
 VERSION             the cig release (see "Versions")
@@ -191,7 +193,9 @@ cigbuild info    <pkg>      show a recipe
 cigbuild pkgfile <pkg>      path of the package file for the current recipe
 ```
 
-Packages are tarballs with a file list and checksum in `/var/cig/pkgs/`.
+Packages are tarballs with a file list and checksum in `/var/cig/pkgs/`. They ship no
+documentation, except manual pages: cig's own (cig-tools) always, every package's when
+`/etc/cig/man-pages` exists when it is built (`man cig`; `smoke add mandoc` reads them).
 All package contents are owned by root. After `/bin`, `/sbin` and `/lib` are
 merged into `/usr`, relative links that would point outside the package are
 rewritten automatically.

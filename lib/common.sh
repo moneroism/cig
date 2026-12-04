@@ -46,7 +46,7 @@ load_recipe() {
     [ -f "$f" ] || die "no recipe: packages/$1/recipe"
     # reset everything a recipe may set
     name= version= rel=1 license= source= signature= sha256= depends= makedepends= style=
-    configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= track= upstream= stable= keys=
+    configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= track= upstream= stable= keys= keep_man=
     unset -f pre_build do_build do_install post_install upstream_version 2>/dev/null || true
     PKGDIR=$(dirname "$f")
     # shellcheck disable=SC1090
@@ -243,6 +243,13 @@ unpack_sources() {
 
 # ---------------- post-processing of $DEST ----------------
 
+# man_pages_wanted: keep this package's manual pages (normalize_dest)
+man_pages_wanted() {
+    [ -z "${keep_man:-}" ] || return 0
+    case "${CIG_MAN:-}" in 1) return 0 ;; 0) return 1 ;; esac
+    [ -e "${SMOKE_ROOT:-}/etc/cig/man-pages" ]
+}
+
 normalize_dest() {
     local d t f
     # merged /usr: /bin, /sbin, /lib, /lib64 go under /usr
@@ -254,8 +261,11 @@ normalize_dest() {
     done
     [ -d "$DEST/usr/lib64" ] && { cp -a "$DEST/usr/lib64/." "$DEST/usr/lib/"; rm -rf "$DEST/usr/lib64"; }
     fix_links
-    # no documentation is shipped
-    rm -rf "$DEST"/usr/share/{doc,info,man,gtk-doc}
+    # no documentation is shipped, except manual pages: a recipe's own (keep_man=1: cig's tools,
+    # mandoc) and every package's when the system keeps them (/etc/cig/man-pages, or CIG_MAN=1;
+    # CIG_MAN=0 drops them; man/cig.7)
+    rm -rf "$DEST"/usr/share/{doc,info,gtk-doc}
+    man_pages_wanted || rm -rf "$DEST/usr/share/man"
     find "$DEST" -name '*.la' -delete
     [ -n "$keep_static" ] || find "$DEST" -name '*.a' -delete
     if [ -z "$nostrip" ]; then

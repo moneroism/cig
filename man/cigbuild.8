@@ -1,0 +1,254 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" Copyright (C) 2026 moneroism
+.Dd December 4, 2026
+.Dt CIGBUILD 8
+.Os cig
+.Sh NAME
+.Nm cigbuild
+.Nd build cig packages from recipes, with every source checked
+.Sh SYNOPSIS
+.Nm
+.Cm build | rebuild | install | fetch
+.Ar package ...
+.Nm
+.Cm info | pkgfile | prebuilt
+.Ar package
+.Nm
+.Cm latest
+.Ar package ...
+.Nm
+.Cm sync
+.Op Fl -check
+.Nm
+.Cm pool
+.Nm
+.Cm alpine
+.Ar package ... | Fl -index
+.Nm
+.Cm pin | keys
+.Ar package ...
+.Nm
+.Cm sig
+.Ar package url | Ns Sy - Ar ...
+.Nm
+.Cm trust
+.Ar package fingerprint
+.Sh DESCRIPTION
+.Nm
+turns a recipe
+.Pq Xr cig-recipe 5
+into a package: it downloads the sources, checks them, builds, and packs the result into
+.Pa $CIG_VAR/pkgs/ Ns Ar name Ns - Ns Ar version Ns - Ns Ar rel Ns Pa .tar.gz
+with a file list and a checksum.
+Installing and removing is
+.Xr smoke 8 Ns 's
+job;
+.Nm
+asks
+.Xr smoke 8
+for the dependencies a build needs and installs them on the building system.
+It runs on cig itself (an installed system, a chroot, the installer) and needs only
+bash, curl and BusyBox.
+.Pp
+Every source has a pinned SHA256.
+A source whose upstream signs it is also checked with
+.Xr gpgv 1
+against the keys the recipe records, on every device.
+A source that fails a check is deleted and the build stops.
+.Pp
+After the build,
+.Nm
+merges
+.Pa /bin ,
+.Pa /sbin
+and
+.Pa /lib
+into
+.Pa /usr ,
+rewrites relative links that would point outside the package, removes documentation,
+.Pa *.la
+files and (unless the recipe keeps them) static libraries, and strips programs.
+Manual pages stay when the system keeps them
+.Pq see Sx FILES .
+All package contents are owned by root.
+.Ss Building
+.Bl -tag -width Ds
+.It Cm build Ar package ...
+Fetch, check, build and package, dependencies first.
+A package file that already exists for the recipe's version and rel is used as it is.
+.It Cm rebuild Ar package ...
+Build again from source;
+.Xr smoke 8
+switches to the new build and keeps the reason the package is installed.
+.It Cm install Ar package ...
+The same as
+.Ql smoke add -c -y .
+.It Cm fetch Ar package ...
+Download and check the sources only.
+.It Cm info Ar package
+What a recipe contains: version, sources, signatures, dependencies.
+.It Cm pkgfile Ar package
+The path of the package file for the current recipe.
+.It Cm latest Ar package ...
+The newest upstream release: from git tags or a download page
+.Pq the recipe's Sy upstream ,
+limited by
+.Sy track
+and
+.Sy stable .
+Prints the name, the recipe's version, the newest one and
+.Sy current , update
+or
+.Sy unknown .
+.El
+.Ss cig's releases and prebuilt packages
+.Bl -tag -width Ds
+.It Cm sync Op Fl -check
+Fetch cig's newest release
+.Pq Pa cig-release.tar.gz
+and its signature, and check it with the keys in
+.Pa release-key .
+.Ql smoke update
+runs this.
+.It Cm pool
+Fetch and check the signed index of cig's package pool.
+Exit status 1: no verified index.
+.It Cm prebuilt Ar package
+The prebuilt package of the current recipe, while
+.Ev CIG_PKG_MIRROR
+is set: a local one, or one from the pool, checked against its index.
+.El
+.Ss Alpine Linux's packages
+.Bl -tag -width Ds
+.It Cm alpine Ar package ...
+Take Alpine Linux's build of a package cig has no recipe for.
+Alpine's signed index, the package's own signature and both of its checksums are
+checked with the Alpine keys in
+.Pa keys/alpine ;
+then a local recipe
+.Pa $CIG_VAR/local/packages/alpine- Ns Ar name Ns Pa /recipe
+pins the package, and it is built like any other.
+Libraries the system lacks come from Alpine too.
+Alpine's install scripts are not run.
+.Ql smoke add Ar name
+does all of this for a name with no cig recipe.
+.It Cm alpine Fl -index
+Only fetch and check Alpine's indexes, for
+.Ql smoke search .
+.El
+.Ss Pinning (the developer's side)
+These need
+.Xr gpg 1
+and run where the recipes are written.
+A recipe's
+.Sy sha256 ,
+.Sy signature
+and
+.Sy keys
+lines are written by these commands only, never by hand.
+.Bl -tag -width Ds
+.It Cm pin Ar package ...
+Check each new source against its upstream signature, then write its SHA256 into the
+recipe.
+Keys seen on first use are recorded in
+.Sy keys .
+A source signed by a key the recipe does not list stops with
+.Dq SIGNING KEY CHANGED .
+.It Cm sig Ar package url | Ns Sy - Ar ...
+Check pinned sources against upstream signatures, then record the signature URLs.
+.It Cm keys Ar package ...
+Check pinned sources again and record their signing keys.
+.It Cm trust Ar package fingerprint
+Accept one more signing key, only after checking it on the project's own site.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev CIG_VAR
+Sources, builds, packages and logs.
+Default:
+.Pa /var/cig .
+.It Ev CIG_SOURCE_MIRROR
+A folder of sources to copy instead of downloading (the install medium's); they are
+checked the same way.
+.It Ev CIG_PKG_MIRROR
+A folder of prebuilt packages; set only while prebuilt packages were chosen.
+.It Ev CIG_POOL_URL
+cig's package pool; empty turns it off.
+.It Ev CIG_SYNC_URL
+Where
+.Cm sync
+looks for cig's newest release.
+.It Ev CIG_GPUS
+GPU vendors to build for
+.Pq Sy amd intel nvidia vmware virtio ;
+default:
+.Sy GPUS
+in
+.Pa /etc/cig/hardware.conf ,
+or detected from
+.Pa /sys .
+.It Ev CIG_PROFILE
+.Sy generic
+builds for all common hardware.
+.It Ev CIG_KERNEL_PROFILE
+.Sy local
+(the drivers this machine has loaded) or
+.Sy generic
+(all).
+.It Ev CIG_KERNEL_EXTRA_MODULES , CIG_KERNEL_CMDLINE_EXTRA , CIG_ROOT
+Kernel modules always included, text added to the built-in command line, the root
+device
+.Pq default Sy PARTLABEL=cig-root .
+.It Ev CIG_FIRMWARE
+.Sy all
+installs all firmware instead of the files the machine's drivers load.
+.It Ev CIG_MAN
+.Sy 1
+keeps every package's manual pages,
+.Sy 0
+drops them, whatever
+.Pa /etc/cig/man-pages
+says.
+.It Ev CIG_ALPINE_BRANCH , CIG_ALPINE_REPOS , CIG_ALPINE_MIRROR , CIG_ALPINE_KEYS
+Alpine's release
+.Pq Sy v3.24 ,
+repositories
+.Pq Sy main community ,
+mirror and trusted keys.
+.It Ev SMOKE_ROOT
+Build for the system under this folder: its libraries decide Alpine's dependencies, its
+.Pa /etc/cig
+the settings.
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /usr/share/cig/packages/ Ns Ar name Ns Pa /recipe
+cig's recipes.
+.It Pa $CIG_VAR/local/packages
+Local recipes; cig's own wins over one with the same name.
+.It Pa $CIG_VAR/sources , $CIG_VAR/pkgs , $CIG_VAR/logs/ Ns Ar name Ns Pa .log
+Checked sources, packages, build logs.
+.It Pa /usr/share/cig/keys
+Public keys of the upstreams (what
+.Xr gpgv 1
+checks against).
+.It Pa /etc/cig/man-pages
+Keep manual pages in every package built from now on (see
+.Xr cig 7 ) .
+.It Pa /etc/cig/firmware.list
+The firmware files to install (the installer writes it).
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Build foot again from source and switch to it:
+.Dl # cigbuild rebuild foot
+.Pp
+Which recipes are behind their upstream:
+.Dl $ cigbuild latest foot dwl wlroots
+.Sh SEE ALSO
+.Xr cig-recipe 5 ,
+.Xr cig 7 ,
+.Xr smoke 8
+.Sh AUTHORS
+.An moneroism

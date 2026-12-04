@@ -1,14 +1,18 @@
 # mandoc - manual pages (man)
 name=mandoc
 version=1.14.6
+rel=2
 license="ISC AND BSD-2-Clause"
 source="https://mandoc.bsd.lv/snapshots/mandoc-$version.tar.gz"
 sha256="8bf0d570f01e70a6e124884088870cbed7537f36328d512909eb10cd53179d9c"
 depends="zlib"
 style=custom
+keep_man=1   # man(1), mandoc(1), man.conf(5): the reader's own pages
 group="tools"
 do_build() {
-    printf 'PREFIX=/usr\nMANDIR=/usr/share/man\nCC=cc\n' > configure.local
+    # READ_ALLOWED_PATH: the pages in /usr/share/man are links into /usr/pkg, which makewhatis
+    # would otherwise skip as outside the tree (as for Nix's and Guix's stores)
+    printf 'PREFIX=/usr\nMANDIR=/usr/share/man\nCC=cc\nREAD_ALLOWED_PATH=/usr/pkg\n' > configure.local
     ./configure
     make
 }

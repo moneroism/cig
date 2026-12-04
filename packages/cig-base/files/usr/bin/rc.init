@@ -175,6 +175,12 @@ if [ -d /etc/pledge ] && pledge -l 2>/dev/null | grep -q '^vt:'; then
     pledge -U > /dev/null 2>&1 || echo "rc.init: pledge -U failed"
 fi
 
+# mandoc's index of the manual pages, when there is none (a new system; smoke makes it again
+# after every change)
+if [ -x /usr/sbin/makewhatis ] && [ ! -e /usr/share/man/mandoc.db ]; then
+    (umask 022; makewhatis /usr/share/man 2>/dev/null) || true
+fi
+
 # services: supervised by runsvdir
 # Layer 2 (optional, on when /etc/cig/listed-services exists; the installer asks): only services
 # from installed packages start. smoke links them into /run/service, which runsvdir supervises

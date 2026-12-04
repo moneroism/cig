@@ -493,7 +493,8 @@ int audit(bool quick)
 	for (size_t i = 0; i < usr.n; i++) {
 		const char *p = usr.v[i];
 		char *full = xasprintf("%s%s", ROOT, p);
-		if (sv_has(&ign, p)) {
+		/* mandoc's index of the manual pages, made by makewhatis after every change */
+		if (sv_has(&ign, p) || !strcmp(p, "/usr/share/man/mandoc.db")) {
 			free(full);
 			continue;
 		}

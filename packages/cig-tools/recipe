@@ -5,7 +5,7 @@
 # (src/pledge: OpenBSD-style pledge and unveil, docs/pledge.md).
 name=cig-tools
 version=$(cat "$CIG_REPO/VERSION")
-rel=29
+rel=30
 # smoke signs for Layer 3 (IMA) with OpenSSL's libcrypto (developer, 2026-12-02); pledge -i is
 # an ncurses TUI (pledge-ui, developer 2026-12-04)
 depends="openssl ncurses"
@@ -16,6 +16,7 @@ sha256=""
 style=custom
 group="base"
 nostrip=1
+keep_man=1   # cig's own manual pages (man/): always shipped
 do_build() {
     rm -rf "$WORK/src"
     mkdir -p "$WORK/src"   # with src/libre, the libre-meter it shares with the installer
@@ -42,4 +43,8 @@ do_install() {
     install -m 755 "$WORK/src/pledge/pledge" "$DEST/usr/bin/pledge"
     install -D -m 644 "$WORK/src/pledge/pledge.so" "$DEST/usr/lib/cig/pledge.so"
     install -m 755 "$WORK/src/pledge/pledge-ui" "$DEST/usr/lib/cig/pledge-ui"
+    local m
+    for m in "$CIG_REPO"/man/*.[1-8]; do
+        install -D -m 644 "$m" "$DEST/usr/share/man/man${m##*.}/${m##*/}"
+    done
 }

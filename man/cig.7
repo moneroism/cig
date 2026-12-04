@@ -1,0 +1,157 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" Copyright (C) 2026 moneroism
+.Dd December 4, 2026
+.Dt CIG 7
+.Os cig
+.Sh NAME
+.Nm cig
+.Nd a small, hardened GNU/Linux system built on the device
+.Sh DESCRIPTION
+cig is built from musl, BusyBox, sinit with BusyBox's runit, a linux-hardened kernel
+booted by EFISTUB, and Wayland (dwl and foot).
+Packages are compiled on the device from their upstream sources, each checked against a
+pinned SHA256 and, where the upstream signs it, its signature.
+There is no central repository and no systemd, udev, logind or X11.
+.Ss Packages
+.Xr smoke 8
+adds, removes, updates and audits packages;
+.Xr cigbuild 8
+builds them from recipes
+.Pq Xr cig-recipe 5 .
+Every package lives in its own folder under
+.Pa /usr/pkg ;
+.Pa /usr
+is a farm of links into it.
+.Pa /bin ,
+.Pa /sbin
+and
+.Pa /lib
+point into
+.Pa /usr .
+Configuration under
+.Pa /etc
+is real files, kept when the user changed them.
+.Ss Boot
+The kernel is
+.Pa EFI/BOOT/BOOTX64.EFI
+on the EFI partition, with its command line built in.
+sinit runs
+.Pa /usr/bin/rc.init ,
+which checks and mounts the filesystems, applies
+.Pa /etc/sysctl.conf
+and
+.Pa /etc/sysctl.d ,
+loads the modules the hardware needs
+.Pq Nm cig-modload ,
+runs
+.Pa /etc/rc.local
+if it is executable, makes the
+.Xr pledge 5
+links and starts the services.
+.Pa /usr/bin/rc.shutdown
+stops them.
+.Ss Services
+Services are runit folders in
+.Pa /etc/sv ;
+a link in
+.Pa /etc/service
+enables one.
+With Layer 2 on, only services that installed packages made, unchanged, start at boot:
+any other is asked about on the console
+.Pq see Ql smoke services .
+.Ss Security
+.Bl -tag -width Ds
+.It Layer 1
+.Pa /etc/cig/noexec :
+no program runs from a place users or services write
+.Pf ( Pa /home , /tmp , /run , /dev/shm , /var ) .
+.It Layer 2
+.Pa /etc/cig/listed-services :
+only services from packages start; the system is audited at every boot and problems
+are shown at login.
+.It Layer 3
+.Pa /etc/cig/ima/policy
+(off by default): the kernel runs only files signed by the machine's own key.
+.It pledge
+Every program a user starts by name or from a launcher runs under its profile or the
+default one
+.Pq Xr pledge 5 ,
+except shells, terminals, compositors, doas and cig's tools; never for root.
+.It Kernel
+Signed modules, lockdown, hardening options built in, no unprivileged user namespaces or
+BPF, ptrace scope 2.
+.Pa /etc/lock-modules
+stops module loading after boot.
+.El
+.Pp
+Administration is
+.Xr doas 1
+for the group
+.Sy wheel ,
+the only setuid program.
+.Ss Manual pages
+Packages ship no documentation.
+cig's own pages always come with cig-tools, and mandoc's
+.Xr man 1
+reads them
+.Pq Ql smoke add mandoc .
+.Xr smoke 8
+updates mandoc's index
+.Pq Pa /usr/share/man/mandoc.db
+after every change, for
+.Xr apropos 1 .
+To keep every package's manual pages too:
+.Bd -literal -offset indent
+# touch /etc/cig/man-pages
+# cigbuild rebuild <package> ...
+.Ed
+.Pp
+The setting applies to packages built from then on.
+Prebuilt packages have none.
+.Ev CIG_MAN Ns = Ns Sy 1
+or
+.Sy 0
+overrides it for one build.
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /etc/cig/hardware.conf
+.Sy GPUS= Ns Ar vendors :
+which GPU drivers are built.
+.It Pa /etc/cig/firmware.list
+The firmware files to install.
+.It Pa /etc/cig/session
+The desktop command that starts after logging in on tty1; tty2 stays a console.
+.It Pa /etc/cig/noexec
+Layer 1 on.
+.It Pa /etc/cig/listed-services
+Layer 2 on.
+.It Pa /etc/cig/services.allow
+Services allowed always (Layer 2).
+.It Pa /etc/cig/ima/
+Layer 3: its policy, mode and the machine's key.
+.It Pa /etc/cig/man-pages
+Keep every package's manual pages.
+.It Pa /etc/lock-modules
+Disable module loading after boot.
+.It Pa /etc/pledge/
+Profiles; see
+.Xr pledge 5 .
+.It Pa /etc/smoke/names
+The user's words for packages.
+.It Pa /usr/pkg/INVENTORY
+What is installed and why.
+.It Pa /var/cig/
+Sources, builds, packages and build logs.
+.It Pa /var/log/cig-audit.log
+The audit at boot.
+.El
+.Sh SEE ALSO
+.Xr pledge 1 ,
+.Xr cig-recipe 5 ,
+.Xr pledge 5 ,
+.Xr cigbuild 8 ,
+.Xr smoke 8
+.Pp
+.Lk https://github.com/moneroism/cig
+.Sh AUTHORS
+.An moneroism

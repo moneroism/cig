@@ -53,7 +53,7 @@ static _Noreturn void usage(void)
             "      -u <user>: root learns, the command runs as that user\n"
             "  -i  the profiles and the pledged processes (a TUI)\n"
             "Started as <name> (a link in " PLEDGE_PROFILES "/bin), it runs /usr/bin/<name> under\n"
-            "the profile " PLEDGE_PROFILES "/<name>. See docs/pledge.md.\n");
+            "the profile " PLEDGE_PROFILES "/<name>. See pledge(1) and pledge(5).\n");
     exit(127);
 }
 

@@ -1075,6 +1075,11 @@ static void pledge_refresh(void)
 	char *argv[] = { "/usr/bin/pledge", "-U", NULL };
 	if (!*ROOT && !access(argv[0], X_OK) && is_file("/etc/pledge/default"))
 		run(argv, -1);
+	/* and mandoc's index of the manual pages (man warns about pages it lacks; rc.init makes
+	 * one at boot when there is none) */
+	char *mw[] = { "/usr/sbin/makewhatis", "/usr/share/man", NULL };
+	if (!*ROOT && !access(mw[0], X_OK) && run(mw, -1) == 0)
+		chmod("/usr/share/man/mandoc.db", 0644);   /* root's umask: users read it too */
 }
 
 static _Noreturn void as_root(int argc, char **argv)

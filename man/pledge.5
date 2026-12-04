@@ -1,0 +1,149 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" Copyright (C) 2026 moneroism
+.Dd December 4, 2026
+.Dt PLEDGE 5
+.Os cig
+.Sh NAME
+.Nm pledge
+.Nd profiles that start programs under pledge
+.Sh SYNOPSIS
+.Pa /etc/pledge/ Ns Ar name
+.br
+.Pa /etc/pledge/default
+.br
+.Pa /etc/pledge/bin/ Ns Ar name
+.Sh DESCRIPTION
+A profile is a file
+.Pa /etc/pledge/ Ns Ar name .
+It applies when a link
+.Pa /etc/pledge/bin/ Ns Ar name
+points at
+.Xr pledge 1 .
+.Pa /etc/profile
+puts
+.Pa /etc/pledge/bin
+first in
+.Ev PATH ,
+so starting
+.Ar name
+from a shell runs it under the profile.
+Launchers start every program with
+.Ql pledge -a -- Ar command
+(fuzzel's
+.Sy launch-prefix ,
+rofi's
+.Sy run-command ) .
+.Pp
+.Ql pledge -U
+makes the links: one for every profile of its own and, while the default profile is on,
+one for every program in
+.Pa /usr/bin
+it may take (not setuid, without file capabilities, not a BusyBox applet, not skipped).
+cig-base runs it when installed,
+.Xr smoke 8
+after every change, and
+.Pa rc.init
+at boot.
+.Pp
+Each line is a keyword and its arguments;
+.Ql #
+starts a comment.
+.Bl -tag -width Ds
+.It Sy promises Ar promise ...
+The promises
+.Pq Xr pledge 1 .
+Required.
+.It Sy unveil Ar perms path
+An unveiled path, as
+.Fl v Ar perms : Ns Ar path .
+.Ql ~
+is the home folder of the user who runs the program.
+A path that does not exist is left out, so it stays out of reach.
+.It Sy program Ar path
+The program to run.
+Default:
+.Pa /usr/bin/ Ns Ar name ,
+then
+.Pa /usr/sbin/ Ns Ar name .
+.It Sy noauto
+No automatic unveils (as
+.Fl n ) .
+.It Sy off
+The profile is off.
+A program whose own profile is off falls back to the default one.
+.It Sy skip Ar pattern ...
+In the default profile only: programs it never applies to.
+Patterns are names or shell patterns
+.Pq Ql cig-* .
+.El
+.Ss The default profile
+.Pa /etc/pledge/default
+applies to every program a user starts that has no profile of its own.
+Its promises are everything ordinary programs use; ptrace, mounts, modules,
+namespaces, io_uring, keyrings, raw sockets,
+.Dv TIOCSTI
+and becoming root stay out.
+It never applies to root.
+Its skip list names shells, terminals, compositors and launchers (everything they
+start would inherit the limits),
+.Xr doas 1 ,
+.Xr su 1 ,
+cig's own tools, debuggers, and programs with a sandbox of their own.
+.Ss Rules
+.Bl -bullet
+.It
+Profiles and
+.Pa /etc/pledge
+must belong to root and be writable by no one else;
+.Xr pledge 1
+refuses them otherwise.
+.It
+.Pa /etc/pledge
+and
+.Pa /etc/pledge/bin
+must be mode 0755.
+A user who cannot enter them gets the program from
+.Pa /usr/bin ,
+unconfined.
+.It
+A change applies when the program next starts.
+.It
+A profile contains, it does not enforce: a user can start
+.Pa /usr/bin/ Ns Ar name
+by its full path.
+.It
+A program started by a pledged one keeps its parent's limits and gets its own
+profile on top.
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /etc/pledge/default
+The default profile (cig-base).
+.It Pa /etc/pledge/bin
+The links.
+.It Pa /etc/profile
+Puts
+.Pa /etc/pledge/bin
+first in
+.Ev PATH .
+.It Pa /etc/xdg/fuzzel/fuzzel.ini , /etc/xdg/rofi.rasi
+The launchers' system settings; a user's own file replaces them.
+.El
+.Sh EXAMPLES
+.Bd -literal
+# /etc/pledge/curl
+promises stdio rpath cpath inet dns
+unveil r /etc/ssl
+unveil rwc /tmp
+unveil r ~/.curlrc
+.Ed
+.Pp
+Write one by learning
+.Pq Xr pledge 1 Fl L ,
+or edit them with
+.Ql doas pledge -i .
+.Sh SEE ALSO
+.Xr pledge 1 ,
+.Xr cig 7
+.Sh AUTHORS
+.An moneroism
