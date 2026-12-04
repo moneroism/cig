@@ -21,7 +21,7 @@ enum {
     P_ROUTE, P_WROUTE, P_BPF, P_DRM, P_VT,
     /* internal, never named in promises */
     P_LOADER,     /* a dynamic program's loader: read-only opens, mapping libraries */
-    P_SECCOMP,    /* pledge.so adds the exact filter */
+    P_SECCOMP,    /* unused: seccomp and Landlock calls are always allowed (they narrow) */
     P_EXECPTR,    /* the one execve of the pledge command */
     P_DEBUG,      /* pledge -d: a refused call raises SIGSYS (pledge.so tells which) */
     P_ALWAYS
@@ -36,10 +36,12 @@ const char *pledge_errmsg(void);
 void pledge_list(void);
 
 /* learning (pledge -L): calls outside the set wait for a supervisor (seccomp user
- * notification), which is handed the filter's listener through sock */
+ * notification), which is handed the filter's listener through sock (left open) */
 int pledge_install_learn(uint64_t set, const void *execptr, int sock);
 /* the promises whose rules would allow this call (bits); 0: none would */
 uint64_t pledge_candidates(int nr, const uint64_t args[6]);
 const char *pledge_name(int bit);       /* NULL: not a promise one can name */
+/* what a dynamic program's loader may do before pledge.so: read-only opens, mapping files */
+int pledge_loader_call(int nr, const uint64_t args[6]);
 
 #endif

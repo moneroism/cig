@@ -255,7 +255,6 @@ static const struct { const char *name, *what; } about[] = {
     {"flock", "file locks"},
     {"prot_exec", "executable memory: JITs, dlopen()"},
     {"settime", "set the clock"},
-    {"unveil", "restrict itself further (Landlock)"},
     {"route", "network configuration: netlink, interface reads"},
     {"wroute", "change interfaces (ioctls)"},
     {"bpf", "packet sockets"},

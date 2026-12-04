@@ -3,7 +3,7 @@
  * pledge.so - loaded by the pledge command into a dynamically linked program (LD_PRELOAD):
  * once the loader has opened the libraries, before main(), the filter narrows to the
  * promises in CIG_PLEDGE. Both variables are removed first. With CIG_PLEDGE_LEARN (pledge -L),
- * the calls outside them are handed to pledge instead of refused. */
+ * it only tells pledge that main() is near. */
 #define _GNU_SOURCE
 #include <signal.h>
 #include <stdio.h>
@@ -58,6 +58,14 @@ __attribute__((constructor)) static void pledge_preload(void)
 {
     static char rest[4096];
     char **free_slot = NULL, *p = take("CIG_PLEDGE", NULL);
+    /* pledge -L: the loader is done, main() is near: tell the supervisor, which records from
+     * now on (its filter has been in place since exec) */
+    const char *learn = take("CIG_PLEDGE_LEARN", NULL);
+    if (learn) {
+        int fd = atoi(learn);
+        if (write(fd, "M", 1) < 0) {}
+        close(fd);
+    }
     if (!p) return;
     uint64_t set;
     int bad = pledge_parse(p, &set) < 0;
@@ -76,9 +84,7 @@ __attribute__((constructor)) static void pledge_preload(void)
         else if (pre[l] == ':' && pre[l + 1]) snprintf(rest, sizeof rest, "LD_PRELOAD=%s", pre + l + 1);
         if (rest[0]) { free_slot[0] = rest; free_slot[1] = NULL; }
     }
-    /* pledge -L: the calls outside the promises go to the supervisor, through this socket */
-    const char *learn = take("CIG_PLEDGE_LEARN", NULL);
-    if (bad || (learn ? pledge_install_learn(set, NULL, atoi(learn)) : pledge_install(set, NULL)) < 0) {
+    if (bad || pledge_install(set, NULL) < 0) {
         say("pledge.so: ", pledge_errmsg());
         _exit(127);
     }

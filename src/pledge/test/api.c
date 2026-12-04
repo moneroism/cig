@@ -120,6 +120,8 @@ int main(int argc, char **argv)
         must(wd >= 0, "inotify_add_watch");
         return inotify_rm_watch(fd, wd) != 0;
     }
+    if (!strcmp(c, "unshare-plain"))   /* no pledge() of its own: exit 0 when refused */
+        return !(syscall(SYS_unshare, 0x10000000 /* CLONE_NEWUSER */) < 0 && errno == EPERM);
     if (!strcmp(c, "userns")) {        /* clone with CLONE_NEWUSER, even with proc */
         must(pledge("stdio proc", NULL) == 0, "pledge");
         syscall(SYS_clone, 0x10000000 | 17 /* CLONE_NEWUSER | SIGCHLD */, 0, 0, 0, 0);

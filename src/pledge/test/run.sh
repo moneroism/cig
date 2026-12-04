@@ -60,6 +60,11 @@ expect killed "dns: no MPTCP (Landlock's port rule is TCP only)" -- "$P" -p "std
 expect failed "unknown promise refused" -- "$P" -p "stdio audio" -- true
 # learning (seccomp user notification)
 expect ok     "-L: cat learns rpath" -- sh -c "'$P' -L -o - -- cat '$T/file' 2>/dev/null | grep -qx 'promises stdio rpath'"
+expect ok     "-L: inside a ceiling, a socket is refused" -- sh -c "'$P' -L -p 'stdio rpath' -- '$A' socket-plain 2>&1 | grep -q 'refused while learning.* 41 '"
+expect ok     "-L: no namespace even with every promise" -- sh -c "'$P' -L -- '$A' unshare-plain 2>&1 | grep -q 'refused while learning.* 272 '"
+expect failed "-L: unveil holds while learning" -- "$P" -L -v "r:$T" -v "r:$D" -- cat /etc/passwd
+expect ok     "-a: no profile, no default: runs as it is" -- "$P" -a -- true
+expect ok     "a profile applies under a pledged parent (narrowing is always allowed)" -- "$P" -p "stdio rpath proc exec" -- "$P" -p "stdio rpath" -- true
 expect ok     "-L: a socket learns inet, never dns" -- sh -c "'$P' -L -o - -- '$A' socket-plain 2>/dev/null | grep -qx 'promises stdio inet'"
 # pledge(), called by the program
 expect killed "no new executable memory" -- "$A" anonexec

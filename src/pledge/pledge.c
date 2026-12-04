@@ -86,12 +86,13 @@ static const struct { const char *name; int bit; } names[] = {
     {"dpath", P_DPATH}, {"tmppath", P_TMPPATH}, {"inet", P_INET}, {"unix", P_UNIX},
     {"dns", P_DNS}, {"getpw", P_GETPW}, {"proc", P_PROC}, {"exec", P_EXEC}, {"id", P_ID},
     {"tty", P_TTY}, {"fattr", P_FATTR}, {"chown", P_CHOWN}, {"flock", P_FLOCK},
-    {"prot_exec", P_PROT_EXEC}, {"settime", P_SETTIME}, {"unveil", P_UNVEIL}, {"error", P_ERROR},
+    {"prot_exec", P_PROT_EXEC}, {"settime", P_SETTIME}, {"error", P_ERROR},
     /* the network configuration, packet sockets, graphics and the virtual terminals: what
      * services like udhcpc, seatd and compositors need (docs/pledge.md) */
     {"route", P_ROUTE}, {"wroute", P_WROUTE}, {"bpf", P_BPF}, {"drm", P_DRM}, {"vt", P_VT},
     /* accepted, nothing more to allow on Linux: what they cover is already in other promises */
     {"sendfd", -1}, {"recvfd", -1}, {"ps", -1}, {"vminfo", -1}, {"mcast", -1},
+    {"unveil", -1},          /* Landlock calls only narrow: always allowed */
 };
 
 int pledge_parse(const char *promises, uint64_t *set)
@@ -161,6 +162,13 @@ static const struct rule rules[] = {
     A(P_ALWAYS, exit), A(P_ALWAYS, exit_group), A(P_ALWAYS, rt_sigreturn),
     A(P_ALWAYS, restart_syscall),
     E(P_ALWAYS, clone3, ENOSYS), E(P_ALWAYS, openat2, ENOSYS),
+    /* narrowing further, always (OpenBSD: pledge() may always be called again): a new filter
+     * or Landlock ruleset only takes away. So a program with a profile, started by a pledged
+     * one, gets its own profile on top */
+    EQ(P_ALWAYS, seccomp, 0, ALL, SECCOMP_SET_MODE_FILTER),
+    EQ(P_ALWAYS, prctl, 0, ALL, PR_SET_NO_NEW_PRIVS),
+    A(P_ALWAYS, landlock_create_ruleset), A(P_ALWAYS, landlock_add_rule),
+    A(P_ALWAYS, landlock_restrict_self),
 
     /* stdio */
     A(P_STDIO, read), A(P_STDIO, write), A(P_STDIO, readv), A(P_STDIO, writev),
@@ -307,15 +315,11 @@ static const struct rule rules[] = {
     A(P_PROT_EXEC, mmap), A(P_PROT_EXEC, mprotect), A(P_PROT_EXEC, pkey_mprotect),
     A(P_SETTIME, settimeofday), A(P_SETTIME, clock_settime), A(P_SETTIME, adjtimex),
     A(P_SETTIME, clock_adjtime),
-    A(P_UNVEIL, landlock_create_ruleset), A(P_UNVEIL, landlock_add_rule),
-    A(P_UNVEIL, landlock_restrict_self),
 
     /* internal */
     OPENS(P_LOADER, RDONLY_MASK, O_RDONLY), A(P_LOADER, access), A(P_LOADER, faccessat),
     FILEMAP(P_LOADER),
     A(P_LOADER, stat), A(P_LOADER, newfstatat), A(P_LOADER, readlink),
-    EQ(P_SECCOMP, seccomp, 0, ALL, SECCOMP_SET_MODE_FILTER),
-    EQ(P_SECCOMP, prctl, 0, ALL, PR_SET_NO_NEW_PRIVS),
 };
 #define NRULES (sizeof rules / sizeof rules[0])
 
@@ -466,7 +470,6 @@ int pledge_install_learn(uint64_t set, const void *execptr, int sock)
     memcpy(CMSG_DATA(cm), &fd, sizeof fd);
     int ok = sendmsg(sock, &m, 0) == 1;
     close(fd);
-    close(sock);
     if (!ok) snprintf(errmsg, sizeof errmsg, "learn: no supervisor (%s)", strerror(errno));
     return ok ? 0 : -1;
 }
@@ -490,6 +493,18 @@ uint64_t pledge_candidates(int nr, const uint64_t args[6])
         if (ok) m |= PBIT(x->promise);
     }
     return m;
+}
+
+int pledge_loader_call(int nr, const uint64_t args[6])
+{
+    for (size_t r = 0; r < NRULES; r++) {
+        const struct rule *x = &rules[r];
+        if (x->nr != nr || x->promise != P_LOADER) continue;
+        int ok = 1;
+        for (int c = 0; c < x->n && ok; c++) ok = cond_true(&x->c[c], args);
+        if (ok) return 1;
+    }
+    return 0;
 }
 
 const char *pledge_name(int bit)

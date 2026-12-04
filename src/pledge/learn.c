@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 moneroism
  * learn.c - pledge -L: run a program with stdio only, hand every other call to this process
- * (seccomp user notification), let it through, and tell which promises would have allowed them.
+ * (seccomp user notification), and tell which promises would have allowed them. Learning
+ * happens inside a ceiling: a call the ceiling's promises allow is let through, any other
+ * one fails (EPERM). The default ceiling is every promise: what no promise allows (ptrace,
+ * mounts, modules, namespaces, other socket families, ...) is refused while learning too.
+ * Unveiled paths (-v) hold during learning as well.
  * With the right to read the program's memory (root: kernel.yama.ptrace_scope is 2 on cig),
  * the paths it used are collected too. The result can be written as a profile (-o). */
 #include <errno.h>
@@ -33,8 +37,10 @@
 static uint64_t sets[MAXSETS];        /* the distinct candidate sets, one per kind of call */
 static int nsets;
 #define MAXNONE 64
-static int none[MAXNONE];             /* calls no promise allows */
+static int none[MAXNONE];             /* calls refused: no promise in the ceiling allows them */
 static int nnone;
+static uint64_t ceiling;
+static int recording;                 /* a dynamic program: from pledge.so's word on */
 
 #define MAXPATHS 1024
 static struct seen { char *path; char perms[5]; } paths[MAXPATHS];
@@ -181,13 +187,21 @@ static int recv_fd(int sock)
  * these numbers do not fit in an int */
 static unsigned long notif_recv = SECCOMP_IOCTL_NOTIF_RECV, notif_send = SECCOMP_IOCTL_NOTIF_SEND;
 
-static void supervise(int listener)
+static void supervise(int listener, int sock)
 {
     struct seccomp_notif req;
     struct seccomp_notif_resp resp;
     for (;;) {
-        struct pollfd p = {listener, POLLIN, 0};
-        if (poll(&p, 1, -1) < 0) { if (errno == EINTR) continue; return; }
+        /* the word first: it was written before any call that follows it */
+        struct pollfd w[2] = {{sock, POLLIN, 0}, {listener, POLLIN, 0}};
+        if (poll(sock >= 0 ? w : w + 1, sock >= 0 ? 2 : 1, -1) < 0) { if (errno == EINTR) continue; return; }
+        if (sock >= 0 && w[0].revents) {
+            char c;
+            if (w[0].revents & POLLIN && read(sock, &c, 1) == 1) recording = 1;
+            else { close(sock); sock = -1; }
+            continue;
+        }
+        struct pollfd p = w[1];
         if (p.revents & POLLIN) {
             memset(&req, 0, sizeof req);
             if (ioctl(listener, notif_recv, &req) < 0) {
@@ -196,12 +210,18 @@ static void supervise(int listener)
             }
             uint64_t a[6];
             for (int i = 0; i < 6; i++) a[i] = req.data.args[i];
-            uint64_t m = pledge_candidates(req.data.nr, a);
-            if (m) add_set(m); else add_none(req.data.nr);
-            note_path((pid_t)req.pid, req.data.nr, a);
+            uint64_t m = pledge_candidates(req.data.nr, a) & ceiling;
             memset(&resp, 0, sizeof resp);
             resp.id = req.id;
-            resp.flags = SECCOMP_USER_NOTIF_FLAG_CONTINUE;
+            if (!recording && !m && pledge_loader_call(req.data.nr, a)) {
+                resp.flags = SECCOMP_USER_NOTIF_FLAG_CONTINUE;   /* the loader, as under pledge */
+            } else if (m) {
+                if (recording) { add_set(m); note_path((pid_t)req.pid, req.data.nr, a); }
+                resp.flags = SECCOMP_USER_NOTIF_FLAG_CONTINUE;
+            } else {             /* outside the ceiling: it does not happen */
+                add_none(req.data.nr);
+                resp.error = -EPERM;
+            }
             ioctl(listener, notif_send, &resp);   /* ENOENT: it died meanwhile */
         } else if (p.revents & (POLLHUP | POLLERR | POLLNVAL)) {
             return;   /* no process uses the filter any more */
@@ -214,7 +234,7 @@ static void supervise(int listener)
 static const char *const prefer[] = {
     "stdio", "rpath", "wpath", "cpath", "fattr", "flock", "unix", "getpw", "tty", "inet",
     "chown", "proc", "id", "dpath", "route", "wroute", "drm", "vt", "bpf", "prot_exec", "exec",
-    "settime", "unveil",
+    "settime",
 };
 
 static int bit_of(const char *name)
@@ -306,8 +326,9 @@ static void write_profile(FILE *f, char **cmd, uint64_t chosen)
 }
 
 int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, const char *out,
-                 const char *user)
+                 const char *user, uint64_t within, int unveiled)
 {
+    ceiling = within;
     struct passwd *pw = NULL;
     if (user) {   /* root learns (and reads the memory: the paths); the program runs as user */
         if (getuid() != 0) { fprintf(stderr, "pledge: -u needs root\n"); return -1; }
@@ -322,19 +343,25 @@ int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, 
     if (pid < 0) return -1;
     if (pid == 0) {
         close(sv[0]);
+        if (unveiled && unveil_commit(0, 0, 0) < 0) {
+            fprintf(stderr, "pledge: %s\n", pledge_errmsg());
+            _exit(127);
+        }
         if (pw && (initgroups(pw->pw_name, pw->pw_gid) < 0 || setgid(pw->pw_gid) < 0 ||
                    setuid(pw->pw_uid) < 0 || chdir(pw->pw_dir) < 0)) {
             fprintf(stderr, "pledge: %s: %s\n", user, strerror(errno));
             _exit(127);
         }
-        if (dynamic) {   /* pledge.so takes the socket and narrows before main() */
+        if (dynamic) {   /* pledge.so tells when the loader is done (through the socket) */
             char fd[16], *old = getenv("LD_PRELOAD"), pre[4096];
             snprintf(fd, sizeof fd, "%d", sv[1]);
             snprintf(pre, sizeof pre, "%s%s%s", preload, old && *old ? ":" : "", old ? old : "");
             if (fcntl(sv[1], F_SETFD, 0) < 0 || setenv("LD_PRELOAD", pre, 1) < 0 ||
-                setenv("CIG_PLEDGE", "stdio", 1) < 0 || setenv("CIG_PLEDGE_LEARN", fd, 1) < 0)
+                setenv("CIG_PLEDGE_LEARN", fd, 1) < 0)
                 _exit(127);
-        } else if (pledge_install_learn(PBIT(P_STDIO), exe, sv[1]) < 0) {
+        }
+        /* from exec on: stdio, everything else through us (the ceiling decides) */
+        if (pledge_install_learn(PBIT(P_STDIO), exe, sv[1]) < 0) {
             fprintf(stderr, "pledge: %s\n", pledge_errmsg());
             _exit(127);
         }
@@ -346,9 +373,10 @@ int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, 
     /* ^C goes to the program; the report comes when it has ended */
     signal(SIGINT, SIG_IGN);
     signal(SIGQUIT, SIG_IGN);
+    recording = !dynamic;
     int listener = recv_fd(sv[0]);
-    close(sv[0]);
-    if (listener >= 0) supervise(listener);
+    if (listener >= 0) supervise(listener, sv[0]);
+    else close(sv[0]);
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
     if (listener < 0) {
@@ -364,7 +392,7 @@ int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, 
     for (int b = 0; b < 64; b++) if (chosen & PBIT(b) && pledge_name(b)) fprintf(stderr, " %s", pledge_name(b));
     fprintf(stderr, "\n");
     if (nnone) {
-        fprintf(stderr, "  allowed by no promise (it will be refused):");
+        fprintf(stderr, "  refused while learning (no promise in the ceiling allows them):");
         for (int i = 0; i < nnone; i++) fprintf(stderr, " %d", none[i]);
         fprintf(stderr, " (x86_64 system call numbers)\n");
     }

@@ -60,16 +60,18 @@ arguments.
 | `tty` | Terminal ioctls: `TCSETS*`, `TIOCSWINSZ`, `TIOCSPGRP`, pty ioctls. Never `TIOCSTI`. |
 | `prot_exec` | Executable memory: JIT compilers, and libraries loaded after the start with `dlopen()` (Python's C modules, Mesa's drivers) |
 | `settime` | `settimeofday`, `clock_settime`, `adjtimex` |
-| `unveil` | The Landlock calls (the program restricts itself further) |
 | `error` | A refused call fails with ENOSYS instead of killing |
 | `route` | Netlink route sockets (`ip`) and the interface ioctls that read (`SIOCGIF*`); a unix datagram socket for musl's `if_nametoindex()` |
 | `wroute` | The interface ioctls that change (`SIOCSIF*`, `SIOCADDRT`, `SIOCDELRT`) |
 | `bpf` | Packet sockets (`AF_PACKET`; OpenBSD: `/dev/bpf`), e.g. a DHCP client |
 | `drm` | The graphics card's ioctls (type `d`) |
 | `vt` | Linux only: the virtual terminal ioctls (`VT_*`, `KD*`) and taking an input device back from a session (`EVIOCREVOKE`), for a seat manager (seatd) |
-| `sendfd recvfd ps vminfo mcast` | Accepted; nothing more to allow on Linux |
+| `sendfd recvfd ps vminfo mcast unveil` | Accepted; nothing more to allow on Linux |
 
-Always allowed: `exit`, `exit_group`, `rt_sigreturn`, `restart_syscall`. `clone3` and `openat2`
+Always allowed: `exit`, `exit_group`, `rt_sigreturn`, `restart_syscall`, and narrowing further:
+a new seccomp filter (with `no_new_privs`) and the Landlock calls. Both only take away, as
+OpenBSD's `pledge()` may always be called again. So a program with a profile, started by a
+pledged one, gets its own profile on top of its parent's limits. `clone3` and `openat2`
 always fail with ENOSYS. seccomp cannot see the flags they take (behind a pointer), and the C
 library then falls back to `clone` and `openat`.
 
@@ -83,7 +85,11 @@ module loading, and everything else not listed. Unsupported OpenBSD promises (`a
 A profile is a file `/etc/pledge/<name>`. It applies when a link `/etc/pledge/bin/<name>`
 points at `pledge`. `/etc/profile` puts `/etc/pledge/bin` first in `PATH`. So anyone who starts
 `<name>` from a shell, a launcher or the compositor gets `/usr/bin/<name>` under the profile.
-Everything is off until a profile is turned on.
+Launchers start every program with `pledge -a -- <command>`: its own profile, or the default.
+
+**The default profile** `/etc/pledge/default` applies to a program started through a link or
+`pledge -a` that has no profile of its own. Its `skip` lines name programs it never applies to.
+A program with neither starts as it is.
 
 ```
 # /etc/pledge/curl
@@ -93,6 +99,7 @@ unveil rwc /tmp
 unveil r ~/.curlrc          ~ = the home of the user who runs it
 program /usr/bin/curl       the default: /usr/bin/<name>, then /usr/sbin/<name>
 noauto                      no automatic unveils (as -n)
+skip doas su smoke          the default profile only: never these
 ```
 
 - Only root's: pledge refuses a profile, or `/etc/pledge`, that another user can change.
@@ -106,24 +113,32 @@ noauto                      no automatic unveils (as -n)
   attacked (a bad file, a bad web page). A user who wants to run the program without it can
   start `/usr/bin/<name>` by its full path. Enforcing per-program rules against the user
   needs a kernel LSM with profiles (AppArmor, SELinux), a dependency cig does not have.
-- **Programs that start others pass their limits on.** A filter can only be added to. A
-  program started by a pledged one keeps the parent's promises, and its own profile is not
-  applied: the parent's filter may not allow pledge's seccomp and Landlock calls. Profiles fit
-  programs that start nothing (curl, a viewer, a player), and services. A shell, terminal or
-  compositor under a profile would cap everything started from it.
+- **Programs that start others pass their limits on.** A filter can only be added to: a
+  program started by a pledged one keeps the parent's limits, plus its own profile.
+- **Nothing under pledge becomes root.** `no_new_privs` is inherited: `doas`, `su` and every
+  setuid program start without their privileges. So shells, terminals and compositors are
+  never pledged (a terminal's shell could not use doas, and smoke asks doas itself), nor is
+  anything that calls doas.
 
 ## Learning: pledge -L
 
 ```
-pledge -L -- curl -sO https://example.org/file           what curl needed, on stderr
-doas pledge -L -u alice -o /etc/pledge/curl -- curl ...  root learns, curl runs as alice
+pledge -L -- curl -sO https://example.org/file                what curl needed, on stderr
+pledge -L -p "stdio rpath cpath inet" -v rwc:~/dl -- curl ...  learning inside a ceiling
+doas pledge -L -u alice -o /etc/pledge/curl -- curl ...       root learns, curl runs as alice
 ```
 
-The program runs with every call allowed. Each call outside `stdio` stops in the kernel until
-pledge has seen it (seccomp user notification), then goes on. When the program ends, pledge
-prints the promises that would have allowed every call it made: the least powerful ones first,
-`dns` never (its port-53 rule is Landlock's, which learning cannot see; `inet` covers it).
-Calls no promise allows are listed by number.
+Learning never runs a program unrestricted. It runs inside a ceiling: `-p`'s promises (default:
+every promise) and `-v`'s paths, both from the first call on (seccomp and Landlock, as
+under pledge). A call outside the ceiling fails with `EPERM`, and so does every call no promise
+allows (ptrace, mounts, modules, namespaces, other socket families, `io_uring`, ...). A call
+inside the ceiling stops in the kernel until pledge has seen it (seccomp user notification),
+then goes on. A dynamic program's loader may open and map its libraries first, as under pledge;
+recording starts when `pledge.so` says `main()` is near.
+
+When the program ends, pledge prints the promises that would have allowed every call it made:
+the least powerful ones first, `dns` never (its port-53 rule is Landlock's, which learning cannot
+see; `inet` covers it). The refused calls are listed by number.
 
 Paths: pledge reads them from the program's memory. On cig only root may do that
 (`kernel.yama.ptrace_scope=2`). Run by a user, `-L` learns promises only. With `doas pledge -L
@@ -241,6 +256,6 @@ changed this way is asked about at boot, like any other change.
 ## Tests
 
 `make -C src/pledge test` builds the command, `pledge.so` and a test program in the folder, then
-runs 64 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance,
+runs 69 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance,
 learning and debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-04; the
 unveil x cases are skipped where /tmp is noexec).

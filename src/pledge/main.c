@@ -37,8 +37,9 @@ static _Noreturn void usage(void)
 {
     fprintf(stderr,
             "usage: pledge [-p promises] [-v perms:path]... [-n] [-V] [-d] -- command [argument...]\n"
-            "       pledge -L [-o profile] [-u user] -- command [argument...]\n"
+            "       pledge -L [-p ceiling] [-v perms:path]... [-o profile] [-u user] -- command...\n"
             "       pledge -l     (the promises and the system calls they allow)\n"
+            "       pledge -a -- command [argument...]   (its profile, or the default one)\n"
             "       pledge -i     (profiles and pledged processes)\n"
             "  -p  OpenBSD promises, e.g. \"stdio rpath inet dns\"\n"
             "  -v  unveil: perms from r w x c (- for none), e.g. -v r:/etc -v rwc:/var/lib/x\n"
@@ -46,8 +47,8 @@ static _Noreturn void usage(void)
             "      r for /usr, where every package's files are; rx with exec)\n"
             "  -V  tell what is applied\n"
             "  -d  a refused call is named with its arguments (dynamically linked programs)\n"
-            "  -L  learn: run the command with every call let through, tell the promises (and,\n"
-            "      as root, the paths) it needed; -o <file> writes them as a profile;\n"
+            "  -L  learn: run the command inside a ceiling (-p, -v; default: every promise), tell\n"
+            "      the promises (and, as root, the paths) it needed; -o <file> writes a profile;\n"
             "      -u <user>: root learns, the command runs as that user\n"
             "  -i  the profiles and the pledged processes (a TUI)\n"
             "Started as <name> (a link in " PLEDGE_PROFILES "/bin), it runs /usr/bin/<name> under\n"
@@ -112,46 +113,41 @@ static int interpreter(const char *file, char *out, int *elf_dynamic)
     return found;
 }
 
-/* already under a filter (a pledged program starting this one): a filter can only be added
- * to, and the one in place may not allow seccomp or Landlock calls. Unknown: assume so */
-static int confined(void)
+/* the program a profile starts: its program line, a path given to pledge -a, or the name in
+ * /usr/bin, then /usr/sbin. Never pledge itself (the links in /etc/pledge/bin are first in PATH) */
+static void program_for(const char *name, const char *given, char *exe)
 {
-    FILE *f = fopen("/proc/self/status", "re");
-    if (!f) return 1;
-    char l[256];
-    int yes = 1;
-    while (fgets(l, sizeof l, f))
-        if (!strncmp(l, "Seccomp:", 8)) { yes = atoi(l + 8) != 0; break; }
-    fclose(f);
-    return yes;
+    if (!exe[0]) {
+        if (given && strchr(given, '/')) snprintf(exe, PATH_MAX, "%s", given);
+        else {
+            snprintf(exe, PATH_MAX, "/usr/bin/%s", name);
+            if (access(exe, X_OK) < 0) snprintf(exe, PATH_MAX, "/usr/sbin/%s", name);
+        }
+    }
+    char self[PATH_MAX], real[PATH_MAX];
+    if (!realpath("/proc/self/exe", self) || !realpath(exe, real)) die(exe, strerror(errno));
+    if (!strcmp(self, real)) die(exe, "is pledge itself (set program in the profile)");
+}
+
+static const char *base(const char *p)
+{
+    const char *n = strrchr(p, '/') ? strrchr(p, '/') + 1 : p;
+    while (*n == '-') n++;                 /* a login shell's "-sh" */
+    return n;
 }
 
 int main(int argc, char **argv)
 {
     const char *promises = NULL, *learn_out = NULL, *learn_user = NULL;
-    int noauto = 0, verbose = 0, debug = 0, learn = 0, unveils = 0, i;
+    int noauto = 0, verbose = 0, debug = 0, learn = 0, automatic = 0, unveils = 0, i;
     static char exe[PATH_MAX], interp[PATH_MAX], loader[PATH_MAX];
+    static char prom[4096], err[PATH_MAX + 128];
 
-    /* started through a link in /etc/pledge/bin: the profile of that name */
-    const char *name = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0];
-    while (*name == '-') name++;            /* a login shell's "-sh" */
-    if (strcmp(name, "pledge")) {
-        static char prom[4096], err[PATH_MAX + 128];
-        if (confined()) {
-            /* the parent's promises hold; this profile cannot narrow them further */
-            int n = profile_load(name, prom, sizeof prom, exe, &noauto, err, sizeof err);
-            if (n < 0) die(err, NULL);
-            execv(exe, argv);
-            die(exe, strerror(errno));
-        }
-        if ((unveils = profile_load(name, prom, sizeof prom, exe, &noauto, err, sizeof err)) < 0)
-            die(err, NULL);
-        char self[PATH_MAX], real[PATH_MAX];
-        if (!realpath("/proc/self/exe", self) || !realpath(exe, real)) die(exe, strerror(errno));
-        if (!strcmp(self, real)) die(exe, "is pledge itself (set program in the profile)");
-        promises = prom;
+    /* started through a link in /etc/pledge/bin: the profile of that name (or the default) */
+    if (strcmp(base(argv[0]), "pledge")) {
         i = 0;
-        goto run;
+        automatic = 1;
+        goto profile;
     }
 
     for (i = 1; i < argc; i++) {
@@ -163,6 +159,7 @@ int main(int argc, char **argv)
             execv(PLEDGE_UI, argv);
             die(PLEDGE_UI, strerror(errno));
         }
+        else if (!strcmp(a, "-a")) automatic = 1;
         else if (!strcmp(a, "-n")) noauto = 1;
         else if (!strcmp(a, "-V")) verbose = 1;
         else if (!strcmp(a, "-d")) debug = 1;
@@ -179,15 +176,41 @@ int main(int argc, char **argv)
         } else usage();
     }
     if (i >= argc) usage();
+
+profile:
+    /* pledge -a (launchers) and the links: the command's own profile, or the default one */
+    if (automatic) {
+        if (promises || unveils || learn) die("-a takes the profile: no -p, -v or -L with it", NULL);
+        const char *name = base(argv[i]);
+        unveils = profile_load(name, prom, sizeof prom, exe, &noauto, err, sizeof err);
+        if (unveils == -1) die(err, NULL);
+        program_for(name, argv[i], exe);
+        if (unveils == -2) {       /* no profile applies: as it is */
+            execv(exe, argv + i);
+            die(exe, strerror(errno));
+        }
+        promises = prom;
+        goto run;
+    }
     if (find(argv[i], exe) < 0) die(argv[i], strerror(errno));
     if (learn) {
-        if (promises || unveils) die("-L learns from nothing: no -p or -v with it", NULL);
+        /* the ceiling: -p's promises, or all of them */
+        uint64_t within = 0;
+        for (int b = 0; b < 64; b++) if (pledge_name(b)) within |= PBIT(b);
+        if (promises && pledge_parse(promises, &within) < 0) die(pledge_errmsg(), NULL);
+        within |= PBIT(P_STDIO);
         int dyn = 0;
         if (interpreter(exe, interp, &dyn) > 0 && !dyn && interpreter(interp, loader, &dyn) <= 0) dyn = 0;
+        if (unveils && !noauto) {
+            const char *rx[] = {exe, interp[0] ? interp : NULL, loader[0] ? loader : NULL};
+            for (size_t k = 0; k < 3; k++)
+                if (rx[k] && unveil(rx[k], "rx") < 0) die(pledge_errmsg(), NULL);
+            if (unveil("/usr", within & PBIT(P_EXEC) ? "rx" : "r") < 0) die(pledge_errmsg(), NULL);
+        }
         int fd = open(PLEDGE_PRELOAD, O_RDONLY | O_CLOEXEC);
         if (dyn && fd < 0) die(PLEDGE_PRELOAD, strerror(errno));
         if (fd >= 0) close(fd);
-        int st = pledge_learn(exe, argv + i, dyn, PLEDGE_PRELOAD, learn_out, learn_user);
+        int st = pledge_learn(exe, argv + i, dyn, PLEDGE_PRELOAD, learn_out, learn_user, within, unveils > 0);
         return st < 0 ? 127 : st;
     }
     if (learn_out || learn_user) die("-o and -u go with -L", NULL);
@@ -227,7 +250,7 @@ run:;
             if (setenv("LD_PRELOAD", pre, 1) < 0 || setenv("CIG_PLEDGE", promises, 1) < 0 ||
                 (debug && setenv("CIG_PLEDGE_DEBUG", "1", 1) < 0))
                 die("setenv", strerror(errno));
-            first |= PBIT(P_STDIO) | PBIT(P_LOADER) | PBIT(P_SECCOMP);
+            first |= PBIT(P_STDIO) | PBIT(P_LOADER);
             /* both filters trap: of two answers the stricter wins, a kill would hide the trap */
             if (debug) first |= PBIT(P_DEBUG);
         }

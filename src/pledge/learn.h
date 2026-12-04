@@ -5,13 +5,16 @@
 #define LEARN_H
 
 #include <stddef.h>
+#include <stdint.h>
 
-/* runs cmd (exe: its file) handing every call outside stdio to us; reports the promises (and
+/* runs cmd (exe: its file) handing every call outside stdio to us, inside the ceiling within
+ * (promise bits: others fail with EPERM) and the unveils already given (unveiled: commit them
+ * in the child); reports the promises (and
  * the paths, when its memory is readable) and writes them as a profile to out ("-": stdout).
  * user (root only): the program runs as that user, root reads its memory for the paths.
  * Returns the program's exit status, -1 when learning could not start. */
 int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, const char *out,
-                 const char *user);
+                 const char *user, uint64_t within, int unveiled);
 
 #ifndef PLEDGE_PROFILES
 #define PLEDGE_PROFILES "/etc/pledge"
@@ -19,7 +22,8 @@ int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, 
 
 /* /etc/pledge/<name>: its promises (into promises), unveil lines (applied with unveil()), the
  * program to start (into program) and noauto. Returns the number of unveils, -1 on an error
- * (message in pledge_errmsg-style text in err). */
+ * (message in err), -2 when no profile applies (none of its own, no default, or skipped). The
+ * program line, if any, goes into program. */
 int profile_load(const char *name, char *promises, size_t psize, char *program, int *noauto,
                  char *err, size_t esize);
 

@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 moneroism
  * profile.c - the profiles in /etc/pledge. A link /etc/pledge/bin/<name> -> pledge (first in
- * PATH) starts <name> under the profile /etc/pledge/<name>:
+ * PATH) starts <name> under the profile /etc/pledge/<name>, or /etc/pledge/default when it has
+ * none (pledge -a: the same for a command given to it, as launchers do):
  *   promises stdio rpath inet dns
  *   unveil r /etc/ssl                 (perms r w x c; ~ = the home of the user running it)
  *   program /usr/bin/<name>           (the default; then /usr/sbin/<name>)
  *   noauto                            (no automatic unveils, as pledge -n)
+ *   skip doas su smoke ...            (default only: programs it never applies to)
  * Only root's: a profile (or the folder) another user can change is refused. */
 #include <errno.h>
 #include <limits.h>
@@ -29,15 +31,34 @@ static int roots(const char *path, char *err, size_t esize)
     return 0;
 }
 
+/* skip lines of the default profile: is name among them? */
+static int skipped(const char *s, const char *name)
+{
+    size_t n = strlen(name);
+    while (*s) {
+        while (*s == ' ' || *s == '\t') s++;
+        size_t l = strcspn(s, " \t");
+        if (l == n && !strncmp(s, name, n)) return 1;
+        s += l;
+    }
+    return 0;
+}
+
 int profile_load(const char *name, char *promises, size_t psize, char *program, int *noauto,
                  char *err, size_t esize)
 {
     char file[PATH_MAX], line[PATH_MAX + 64];
-    if (!*name || strchr(name, '/') || name[0] == '.') {
+    if (!*name || strchr(name, '/') || name[0] == '.' || !strcmp(name, "default")) {
         snprintf(err, esize, "%s: not a profile name", name);
         return -1;
     }
     snprintf(file, sizeof file, "%s/%s", PLEDGE_PROFILES, name);
+    int dflt = 0;
+    if (access(file, F_OK) < 0) {     /* none of its own: the default, unless it skips name */
+        snprintf(file, sizeof file, "%s/default", PLEDGE_PROFILES);
+        if (access(file, F_OK) < 0) return -2;
+        dflt = 1;
+    }
     if (roots(PLEDGE_PROFILES, err, esize) < 0 || roots(file, err, esize) < 0) return -1;
     FILE *f = fopen(file, "re");
     if (!f) { snprintf(err, esize, "%s: %s", file, strerror(errno)); return -1; }
@@ -76,6 +97,8 @@ int profile_load(const char *name, char *promises, size_t psize, char *program, 
             snprintf(program, PATH_MAX, "%s", s + 8);
         } else if (!strcmp(s, "noauto")) {
             *noauto = 1;
+        } else if (dflt && !strncmp(s, "skip ", 5)) {
+            if (skipped(s + 5, name)) { fclose(f); return -2; }
         } else {
             goto bad;
         }
@@ -85,10 +108,7 @@ int profile_load(const char *name, char *promises, size_t psize, char *program, 
         snprintf(err, esize, "%s: no promises line", file);
         return -1;
     }
-    if (!program[0]) {
-        snprintf(program, PATH_MAX, "/usr/bin/%s", name);
-        if (access(program, X_OK) < 0) snprintf(program, PATH_MAX, "/usr/sbin/%s", name);
-    }
+    if (dflt) program[0] = 0;        /* the default's program line means nothing */
     return unveils;
 bad:
     snprintf(err, esize, "%s line %d: not understood: %s", file, n, line);
