@@ -508,9 +508,11 @@ build_user() {
 
 # stage_prepare <user>: an empty $WORK of the build user's own; what it must read made readable:
 # the recipe's sources, and files root's installer hands over (CIG_KERNEL_IMA_KEY, a public key,
-# and CIG_KERNEL_LSMOD), copied into $WORK. Sets STAGE_ENV (VAR=value words for env)
+# CIG_KERNEL_LSMOD, CIG_FIRMWARE_LIST), copied into $WORK. What recipes read from /etc/cig
+# (0750, root's) is handed over too: the firmware list and GPUs an installed system chose,
+# Layer 3's key (CIG_SYSTEM_IMA_KEY, for a kernel update). Sets STAGE_ENV (VAR=value words for env)
 stage_prepare() {
-    local u=$1 e f v
+    local u=$1 e f v g
     rm -rf "$WORK"; mkdir -p "$WORK"; chown "$u:$u" "$WORK"; chmod 700 "$WORK"
     chmod a+rx "$CIG_VAR" "$CIG_VAR/sources" "$CIG_VAR/build" 2>/dev/null || true
     for e in $source; do
@@ -518,12 +520,42 @@ stage_prepare() {
         [ ! -f "$f" ] || chmod a+r "$f"
     done
     STAGE_ENV=
-    for v in CIG_KERNEL_IMA_KEY CIG_KERNEL_LSMOD; do
+    local CIG_SYSTEM_IMA_KEY=
+    if [ "$name" = linux ] && [ -f /etc/cig/ima/policy ] && [ -f /etc/keys/x509_ima.der ]; then
+        openssl x509 -inform DER -in /etc/keys/x509_ima.der -pubkey -noout > "$WORK/system-ima.pub" \
+            || die "cannot read Layer 3's certificate /etc/keys/x509_ima.der"
+        CIG_SYSTEM_IMA_KEY=$WORK/system-ima.pub
+    fi
+    local CIG_FIRMWARE_LIST=${CIG_FIRMWARE_LIST:-}
+    [ -n "$CIG_FIRMWARE_LIST" ] || [ ! -f /etc/cig/firmware.list ] || CIG_FIRMWARE_LIST=/etc/cig/firmware.list
+    for v in CIG_KERNEL_IMA_KEY CIG_KERNEL_LSMOD CIG_FIRMWARE_LIST CIG_SYSTEM_IMA_KEY; do
         f=${!v:-}
-        [ -n "$f" ] && [ -f "$f" ] || continue
+        [ -n "$f" ] || continue
+        [ -f "$f" ] || die "$v: no file $f"
         install -m 644 "$f" "$WORK/input-$v"
         STAGE_ENV="$STAGE_ENV $v=$WORK/input-$v"
     done
+    rm -f "$WORK/system-ima.pub"
+    if [ -z "${CIG_GPUS:-}" ] && [ -f /etc/cig/hardware.conf ]; then
+        g=$(cig_gpus)
+        [ -z "$g" ] || export CIG_GPUS="$g"   # the environment is passed on (spaces: not in STAGE_ENV)
+    fi
+    # the install medium's initramfs (scripts/build-initramfs.sh): its files and the list,
+    # whose lines name the files by their absolute path
+    f=${CIG_KERNEL_INITRAMFS:-}
+    if [ -n "$f" ] && [ -s "$f/initramfs.list" ]; then
+        local line d="$WORK/input-initramfs"
+        f=$(cd "$f" && pwd)   # as build-initramfs.sh wrote it into the list
+        mkdir -p "$d"
+        cp -R "$f/files" "$d/files"
+        chmod -R a+rX "$d"
+        while IFS= read -r line; do
+            printf '%s\n' "${line//"$f/files/"/"$d/files/"}"
+        done < "$f/initramfs.list" > "$d/initramfs.list"
+        ! awk -v d="$d/files/" '$1 == "file" && index($3, d) != 1 { bad = 1 } END { exit !bad }' \
+            "$d/initramfs.list" || die "$f/initramfs.list names files outside $f/files"
+        STAGE_ENV="$STAGE_ENV CIG_KERNEL_INITRAMFS=$d"
+    fi
 }
 
 pkg_rebuild() {   # build again from source, smoke switches to the new build

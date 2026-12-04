@@ -49,6 +49,8 @@ _free_instead() {
 
 _wanted() {
     if [ -n "${CIG_FIRMWARE_LIST:-}" ]; then
+        # unreadable (the build user, a root-only file) must not quietly mean "no firmware"
+        [ -r "$CIG_FIRMWARE_LIST" ] || { echo "cannot read $CIG_FIRMWARE_LIST" >&2; return 1; }
         { grep -v '^#' "$CIG_FIRMWARE_LIST" || true; }
     elif [ -f /etc/cig/firmware.list ]; then
         { grep -v '^#' /etc/cig/firmware.list || true; }

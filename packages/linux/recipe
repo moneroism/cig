@@ -56,10 +56,13 @@ _cmdline() {
 _ima_key() {
     if [ -n "${CIG_KERNEL_IMA_KEY:-}" ]; then
         echo "$CIG_KERNEL_IMA_KEY"
-    elif [ "${CIG_KERNEL_PROFILE:-local}" = local ] && [ -z "${CIG_KERNEL_INITRAMFS:-}" ] &&
-         [ -f /etc/cig/ima/policy ] && [ -f /etc/keys/x509_ima.der ]; then
-        openssl x509 -inform DER -in /etc/keys/x509_ima.der -pubkey -noout > "$WORK/ima.pub" &&
-            echo "$WORK/ima.pub"
+    elif [ "${CIG_KERNEL_PROFILE:-local}" = local ] && [ -z "${CIG_KERNEL_INITRAMFS:-}" ]; then
+        if [ -n "${CIG_SYSTEM_IMA_KEY:-}" ]; then   # the build user's build: root read it
+            echo "$CIG_SYSTEM_IMA_KEY"
+        elif [ -f /etc/cig/ima/policy ] && [ -f /etc/keys/x509_ima.der ]; then
+            openssl x509 -inform DER -in /etc/keys/x509_ima.der -pubkey -noout > "$WORK/ima.pub" &&
+                echo "$WORK/ima.pub"
+        fi
     fi
 }
 
