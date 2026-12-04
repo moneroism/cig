@@ -351,6 +351,13 @@ static const struct rule rules[] = {
     IOC(P_TTY, 0x5410), IOC(P_TTY, 0x5411), IOC(P_TTY, 0x5413), IOC(P_TTY, 0x5414),
     IOC(P_TTY, 0x80045430 /* TIOCGPTN */), IOC(P_TTY, 0x40045431 /* TIOCSPTLCK */),
     IOC(P_TTY, 0x5441 /* TIOCGPTPEER */),
+    /* a terminal's child taking its pty (foot, tmux, script): TIOCSCTTY, TIOCNOTTY; the
+     * session id; exclusive mode; the termios2 calls */
+    IOC(P_TTY, 0x540E /* TIOCSCTTY */), IOC(P_TTY, 0x5422 /* TIOCNOTTY */),
+    IOC(P_TTY, 0x5429 /* TIOCGSID */), IOC(P_TTY, 0x540C /* TIOCEXCL */),
+    IOC(P_TTY, 0x540D /* TIOCNXCL */), IOC(P_TTY, 0x5425 /* TCSBRKP */),
+    IOC(P_TTY, 0x802c542a /* TCGETS2 */), IOC(P_TTY, 0x402c542b /* TCSETS2 */),
+    IOC(P_TTY, 0x402c542c /* TCSETSW2 */), IOC(P_TTY, 0x402c542d /* TCSETSF2 */),
 
     A(P_PROT_EXEC, mmap), A(P_PROT_EXEC, mprotect), A(P_PROT_EXEC, pkey_mprotect),
     A(P_SETTIME, settimeofday), A(P_SETTIME, clock_settime), A(P_SETTIME, adjtimex),
