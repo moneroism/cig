@@ -100,7 +100,8 @@ dwl           https://codeberg.org/dwl/dwl                              -
 - **Online list** (planned): every package, signed by the cig project
   key (`names.sig`, arriving with the release archive `smoke update` verifies); smoke refuses it when the signature doesn't match.
 - A word that names a recipe is used as it is; a target is always a recipe or a link,
-  never another word. A link stops with a message until smoke can write recipes.
+  never another word. A link is drafted into a recipe (see "Recipes"), unless a cig recipe
+  builds from that repository.
 
 The project key is the one point of trust in the cig developer. It only maps
 names to links; every link and key is shown before installing and can be
@@ -123,14 +124,25 @@ overridden locally.
 How to build a package (format: see `README.md`, "Recipe format").
 Where a recipe comes from, in order:
 
-1. **Local recipe** – written or edited by the user; always wins. (planned)
-2. **Name-file recipe** – a reviewed recipe for common apps. (planned)
-3. **Generated draft** – smoke detects the build system and writes a recipe,
-   shows it, and builds after confirmation. (planned)
-   - `meson.build` → meson, `CMakeLists.txt` → CMake, `configure` → autotools,
-     `Cargo.toml` → Rust, `go.mod` → Go, `Makefile` → make
-   - dependencies from meson/CMake declarations (pkg-config names → cig packages);
-     anything unresolved stops with a clear message instead of guessing
+1. **cig's recipe** – reviewed, in cig's release. `smoke add <url>` of a repository a cig recipe
+   builds from (its `source=` or `upstream=`) uses that recipe. (done)
+2. **Local recipe** – in `$CIG_VAR/local/packages`: written by the user, by `cigbuild alpine`,
+   or a draft (below); used for names cig has no recipe for. (done)
+3. **Generated draft** (done 2026-12-04) – `smoke add <url>` of a forge repository (GitHub,
+   Codeberg, GitLab, sourcehut), or a name-file word that names one: `cigbuild draft`
+   (lib/draft.sh) takes the newest stable tag's archive, reads its build files without
+   unpacking it, and writes a local recipe marked as not reviewed. smoke shows it, then asks
+   like any `add`; it is always compiled here.
+   - `meson.build` → meson, `CMakeLists.txt` → CMake, `configure` → autotools (only
+     `configure.ac`: autoreconf first), `Cargo.toml` → Rust, `go.mod` → Go, `Makefile` → make
+   - dependencies from meson's `dependency()` (optional ones when this system has them),
+     CMake's `pkg_check_modules` and autoconf's `PKG_CHECK_MODULES` (pkg-config names → the
+     installed package with that `.pc` file, or a recipe named like it); `find_package` and
+     anything unresolved stop with a clear message instead of a guess. systemd, logind and
+     X11 are left out with a warning: cig has none of them
+   - the license is guessed from the license files (SPDX, `-only` forms: check)
+   - a forge's archive has no signature: the source is trusted on first use (its sha256 is
+     kept, a later change is refused)
 
 cig's own system packages are recipes in the cig repository.
 

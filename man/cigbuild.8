@@ -25,6 +25,10 @@
 .Cm alpine
 .Ar package ... | Fl -index
 .Nm
+.Cm draft
+.Ar url
+.Op Ar name
+.Nm
 .Cm pin | keys
 .Ar package ...
 .Nm
@@ -124,6 +128,21 @@ Exit status 1: no verified index.
 The prebuilt package of the current recipe, while
 .Ev CIG_PKG_MIRROR
 is set: a local one, or one from the pool, checked against its index.
+.El
+.Ss Drafts
+.Bl -tag -width Ds
+.It Cm draft Ar url Op Ar name
+Write a local recipe from a forge repository (GitHub, Codeberg, GitLab, sourcehut): its
+newest stable tag, the build system (meson, CMake, autotools, make, cargo, go), the cig
+packages that provide the libraries it asks pkg-config for, and the license, guessed from
+its license files.
+The archive is read, not unpacked.
+Anything it cannot resolve stops it.
+The recipe is marked as not reviewed; its source has no signature and is trusted on first
+use.
+A repository a cig recipe builds from gives that recipe's name instead.
+.Ql smoke add Ar url
+runs this.
 .El
 .Ss Alpine Linux's packages
 .Bl -tag -width Ds

@@ -130,6 +130,16 @@ checks Alpine's signatures and writes a local recipe; the package is installed a
 .Sy alpine- Ns Ar name .
 .Fl c
 refuses such a package: Alpine's binaries cannot be compiled.
+.Pp
+A forge repository's link
+.Pq Lk https://codeberg.org/ Ns Ar owner Ns / Ns Ar project ,
+or a name-file word that names one, uses cig's recipe for that repository when there is
+one.
+Otherwise
+.Xr cigbuild 8 Cm draft
+writes a local recipe from its newest stable release, which
+.Nm
+shows, marked as not reviewed, before it asks; it is always compiled here.
 .It Cm install Ar ...
 The same as
 .Cm add .

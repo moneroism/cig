@@ -26,6 +26,8 @@ static bool repo_from_env;   /* CIG_REPO given (a checkout): its recipes are the
 static const char usage_text[] =
 	"  smoke add [-c|-p] [-y] <pkg>.. add and install (-c compile here, -p prebuilt, -y no questions);\n"
 	"                                 without a cig recipe: Alpine Linux's build (not verified by cig)\n"
+	"  smoke add [-c] [-y] <url>      a forge repository's newest release, from a drafted recipe\n"
+	"                                 (not reviewed: shown first)\n"
 	"  smoke install ...              the same as smoke add\n"
 	"  smoke remove  <pkg>...         remove, then its own dependencies nothing needs\n"
 	"  smoke autoremove               remove every orphaned dependency\n"
@@ -573,19 +575,59 @@ static void add_alpine(const char *name, enum compile compile, bool yes, bool im
 	free(mine); free(P); free(V); free(T);
 }
 
+static void add_pkg(const char *name, enum compile compile, bool yes);
+
+/* smoke add <url> (or a name-file word that names a link): no recipe yet. cigbuild draft
+ * writes one from the repository's newest release (lib/draft.sh: local, not reviewed); it is
+ * shown, then added like any package, compiled here */
+static void add_url(const char *url, enum compile compile, bool yes)
+{
+	char *argv[] = { (char *)CIGBUILD, "draft", (char *)url, NULL };
+	char *out = capture(argv);   /* the draft and the messages on stderr, the name on stdout */
+	if (!out)
+		die("no recipe could be drafted from %s (above)", url);
+	out[strcspn(out, "\n")] = '\0';
+	char *rp = valid_name(out) ? recipe_path(out) : NULL;
+	if (!rp || !is_file(rp))
+		die("cigbuild draft gave no package name for %s", url);
+	char *ours = xasprintf("%s/packages/", CIG_REPO);
+	bool reviewed = starts_with(rp, ours);   /* cig's own recipe for that repository */
+	free(rp);
+	free(ours);
+	if (!reviewed) {
+		if (compile == NO)
+			die("%s: a drafted recipe has no prebuilt package: add it without -p", url);
+		puts("\n  This recipe was written by a program from the repository, not reviewed by anyone.\n"
+		     "  Its source has no signature: it is trusted on first use. Read it above before you say yes.");
+		compile = YES;
+	}
+	add_pkg(out, compile, yes);
+	free(out);
+}
+
 static void add_pkg(const char *name, enum compile compile, bool yes)
 {
 	char *recipe = recipe_path(name), *f, *out, *version, *src, *sig;
 	const struct inv_ent *e;
 	char hex[65];
 
+	if (strstr(name, "://")) {
+		free(recipe);
+		add_url(name, compile, yes);
+		return;
+	}
 	if (!valid_name(name))   /* a path in the name would make cigbuild source any file */
 		die("not a package name: %s", name);
 	if (!is_file(recipe)) {
 		char *from = NULL, *t = name_lookup(name, &from);
-		if (t && strstr(t, "://"))
-			die("%s is %s (%s); smoke cannot build from a link yet: it needs a recipe (planned, see "
-			    "docs/smoke.md)", name, t, from);
+		if (t && strstr(t, "://")) {   /* a link: a drafted recipe */
+			info("%s is %s (%s)", name, t, from);
+			free(recipe);
+			free(from);
+			add_url(t, compile, yes);
+			free(t);
+			return;
+		}
 		char *tr = t && valid_name(t) ? recipe_path(t) : NULL;
 		bool ok = tr && is_file(tr);   /* a recipe itself: names never chain */
 		free(tr);

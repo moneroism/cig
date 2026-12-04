@@ -262,6 +262,8 @@ smoke add [-c|-p] [-y] <pkg>.. add and install: asks "compile on this device?" (
                                every missing dependency; -p use prebuilt packages) and
                                "install?" (-y no questions); a name cig has no recipe for
                                comes from Alpine Linux's pool, after a notice (docs/alpine.md)
+smoke add [-c] [-y] <url>      a forge repository: cig's recipe for it, or a drafted recipe
+                               (not reviewed, shown first; docs/smoke.md "Recipes")
 smoke install ...              the same as smoke add
 smoke remove  <pkg>...         remove, then its own dependencies nothing needs any more
 smoke autoremove               remove every orphaned dependency

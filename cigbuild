@@ -25,6 +25,8 @@
 #                               a local recipe alpine-<pkg>, built (smoke add <pkg> runs this itself
 #                               when cig has no recipe; docs/alpine.md)
 #   cigbuild alpine --index     only fetch and check Alpine's indexes (smoke search reads them)
+#   cigbuild draft <url> [<name>]  a recipe drafted from a forge repository's newest release
+#                               (local, not reviewed; smoke add <url> runs this; lib/draft.sh)
 #
 # Installing and removing is smoke's job: smoke install / remove / list / audit
 
@@ -37,8 +39,9 @@ CIG_VAR="${CIG_VAR:-/var/cig}"
 . "$CIG_REPO/lib/sync.sh"
 . "$CIG_REPO/lib/pool.sh"
 . "$CIG_REPO/lib/alpine.sh"
+. "$CIG_REPO/lib/draft.sh"
 
-usage() { sed -n '8,29p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '8,31p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 cmd=${1:-}; shift || true
 [ -n "$cmd" ] || usage
@@ -62,6 +65,7 @@ case "$cmd" in
     sync)    [ $# -le 1 ] && [ "${1:---check}" = --check ] || usage; cig_sync "${1:-}" ;;
     prebuilt) [ $# -eq 1 ] || usage; load_recipe "$1"; prebuilt_get "$PKGFILE" ;;
     alpine)  [ $# -gt 0 ] || usage; alpine_main "$@" ;;
+    draft)   [ $# -ge 1 ] && [ $# -le 2 ] || usage; draft_main "$@" ;;
     _stage)  [ $# -eq 1 ] || usage; pkg_stage "$1" ;;   # internal: the build user's part of a build
     pool)    [ $# -eq 0 ] || usage; pool_index && info "package pool: $(awk '!/^#/ && NF == 4' "$CIG_VAR/pool/INDEX" | wc -l) packages, index verified" ;;
     *)       usage ;;

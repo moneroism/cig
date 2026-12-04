@@ -468,7 +468,8 @@ Also in this phase:
   repository, `gpgv` on the device (done 2026-10-07 for cigbuild: every signed source is
   checked on the device; ticked by default; unticking warns), optional signed
   prebuilt packages with reproducible builds, no mirrors
-- smoke: `update`, name-file recipes, generated recipe drafts, builds as an unprivileged
+- smoke: `update`, name-file recipes and generated recipe drafts (done 2026-12-04: `smoke add
+  <url>`, `cigbuild draft`), builds as an unprivileged
   user (done 2026-12-04: `_cigbuild`), recipe diffs on update (done 2026-12-04), on-device signature checks (gpgv: done; signed checksum
   files too since 2026-11-03; signed tags need git on the device and stay pinned; later
   minisign/signify: done 2026-12-04, checked with openssl),
