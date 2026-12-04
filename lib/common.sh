@@ -293,7 +293,10 @@ make_package() {
         echo "built=$(date -u +%Y-%m-%dT%H:%MZ)"
         echo "size=$(du -sk "$DEST" | cut -f1)"   # KiB installed (the installer's catalog shows it)
     } > "$DEST/.PKGINFO"
-    ( cd "$DEST" && find . \( -type f -o -type l \) ! -name '.PKGINFO' ! -name '.FILES' ! -name '.INSTALL' \
+    # the recipe folder it was built from (recipe, files/): smoke update shows what changed since
+    # (smoke keeps it in .meta)
+    cp -R "$PKGDIR" "$DEST/.RECIPE"
+    ( cd "$DEST" && find . -path ./.RECIPE -prune -o \( -type f -o -type l \) ! -name '.PKGINFO' ! -name '.FILES' ! -name '.INSTALL' -print \
         | sed 's#^\./##' | sort ) > "$DEST/.FILES"
     if declare -F post_install >/dev/null; then
         declare -f post_install > "$DEST/.INSTALL"

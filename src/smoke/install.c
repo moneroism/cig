@@ -404,11 +404,15 @@ void install_pkg(const char *name, const char *reason_in)
 			}
 			closedir(dir);
 		}
-		const char *metaf[][2] = { { ".PKGINFO", "PKGINFO" }, { ".FILES", "FILES" }, { ".INSTALL", "INSTALL" } };
-		for (size_t i = 0; i < 3; i++) {
+		/* .RECIPE: the recipe it was built from (packages built before 2026-12-04 have none) */
+		const char *metaf[][2] = { { ".PKGINFO", "PKGINFO" }, { ".FILES", "FILES" }, { ".INSTALL", "INSTALL" },
+		                           { ".RECIPE", "RECIPE" } };
+		for (size_t i = 0; i < 4; i++) {
 			char *s = xasprintf("%s/%s", tmp, metaf[i][0]), *d = xasprintf("%s/.meta/%s", Dpart, metaf[i][1]);
 			if (i < 2 || is_file(s))
 				copy_file(s, d);
+			else if (is_real_dir(s))   /* .RECIPE: the recipe's folder */
+				copy_entry(s, d);
 			free(s); free(d);
 		}
 		char *layout = xasprintf("config_files=\"%s\"\nlink_dirs=\"%s\"\ncopy_files=\"%s\"\n",

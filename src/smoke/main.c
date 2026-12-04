@@ -753,6 +753,30 @@ static void sync_repo(bool check)
 	info("planning with the recipes of %s", dir);
 }
 
+/* what changed in a package's recipe folder (recipe, files/) since the installed build: the
+ * folder that build kept (.meta/RECIPE), or, for a build from before smoke kept them, the
+ * installed cig-tools' one */
+static void recipe_diff(const char *name)
+{
+	const struct inv_ent *e = inv_get(name);
+	char *newr = recipe_path(name), *newd = dir_name(newr);
+	char *old = xasprintf("%s/%s/%s/.meta/RECIPE", PKGROOT, name, e->folder);
+	if (!is_real_dir(old)) {
+		free(old);
+		old = xasprintf("%s/usr/share/cig/packages/%s", ROOT, name);
+	}
+	if (!is_real_dir(old) || !strcmp(old, newd)) {
+		printf("  %s: no earlier recipe to compare (built before smoke kept them)\n", name);
+	} else {
+		char *argv[] = { "diff", "-ruN", old, newd, NULL };
+		printf("  %s %s (installed) -> new:\n", name, e->version);
+		fflush(stdout);
+		if (run(argv, -1) == 0)
+			puts("  the recipe is the same");
+	}
+	free(old); free(newr); free(newd);
+}
+
 /*
  * update: first cig's newest release (sync_repo), unless the recipes come from a checkout
  * (CIG_REPO) or --local. Then packages whose recipe is newer than the installed build (another
@@ -835,6 +859,9 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	puts("Recipes newer than what is installed:");
 	for (size_t i = 0; i < todo.n; i++)
 		printf("  %-22s %s -> %s\n", todo.v[i], from.v[i], to.v[i]);
+	puts("-- what changed in them");
+	for (size_t i = 0; i < todo.n; i++)
+		recipe_diff(todo.v[i]);
 	if (check) {
 		sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
 		return 0;

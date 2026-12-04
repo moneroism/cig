@@ -144,7 +144,9 @@ Fetch cig's newest release with
 .Pa /usr/share/cig/release-key ,
 and never when it is older than the installed one), then rebuild every package whose
 recipe changed, dependencies first.
-It lists newer upstream releases and ends with
+It shows what changed in each recipe (recipe and
+.Pa files/ ,
+against the recipe the installed build kept), lists newer upstream releases and ends with
 .Cm audit Ns 's
 library check.
 .Fl l , -local

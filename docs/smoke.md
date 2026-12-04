@@ -140,7 +140,10 @@ cig's own system packages are recipes in the cig repository.
   a user choice. Only installing needs root.
 - Build tools (gcc, make, meson, Python, …) are **not installed by default**;
   the first compile asks for them.
-- On upgrade, a recipe that changed is **shown as a diff** before building (planned).
+- On upgrade, a recipe that changed is **shown as a diff** before building (done 2026-12-04:
+  every package keeps the recipe folder it was built from, recipe and `files/`, in
+  `.meta/RECIPE`; `smoke update` and `--check` show `diff -ruN` against the new one; builds from
+  before fall back to the installed cig-tools' recipes).
 
 ## Updates
 
