@@ -1,3 +1,10 @@
 #!/bin/sh
 ip link set eth0 up 2>/dev/null
-exec udhcpc -f -i eth0 2>&1
+# under pledge (docs/pledge.md): the DHCP client and its script (ip, cp, mv) keep root, but no
+# module loading, mounts, ptrace, namespaces or other programs than /usr's; files: /etc
+# (resolv.conf) and /dev/null only. A pledge without the Linux promises (cig-tools older than
+# this cig-base) starts it as before.
+set -- udhcpc -f -i eth0
+pledge -l 2>/dev/null | grep -q '^vt:' &&
+    set -- pledge -p "stdio rpath wpath cpath inet proc exec route bpf" -v rw:/dev/null -v rwc:/etc -- "$@"
+exec "$@" 2>&1

@@ -1,2 +1,9 @@
 #!/bin/sh
-exec seatd -g video 2>&1
+# under pledge (docs/pledge.md): devices, the VT and its socket in /run; no network, no other
+# programs. A pledge without the Linux promises (cig-tools older than this cig-base) starts
+# it as before.
+set -- seatd -g video
+pledge -l 2>/dev/null | grep -q '^vt:' &&
+    set -- pledge -p "stdio rpath wpath cpath fattr chown unix tty getpw drm vt" \
+        -v rw:/dev -v rwc:/run -v r:/etc -- "$@"
+exec "$@" 2>&1

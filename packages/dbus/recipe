@@ -3,7 +3,7 @@
 # when such a component does.
 name=dbus
 version=1.16.4
-rel=2
+rel=3
 license="AFL-2.1 OR GPL-2.0-or-later"
 source="https://dbus.freedesktop.org/releases/dbus/dbus-$version.tar.xz"
 keys="DA98F25C0871C49A59EAFF2C4DE8FF2A63C7CC90"

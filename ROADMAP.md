@@ -393,6 +393,15 @@ memfd mapped executable, and MPTCP sockets passed the TCP-port-53 rule of `dns`.
 (`PROT_EXEC` needs `prot_exec`, as on OpenBSD; `dns` sockets plain TCP/UDP), 47 tests. Landlock
 limits found (documented): named unix sockets and chmod/chown are not confined by unveil;
 `/proc/self/mem` writes need `CONFIG_PROC_MEM_FORCE_PTRACE` (linux rel 3, not built yet).
+**cig's services under pledge** (2026-12-04, developer: Linux-only promises under OpenBSD's
+names): `route` (netlink route sockets, interface ioctls that read), `wroute` (those that
+change), `bpf` (packet sockets), `drm` (graphics ioctls), `vt` (Linux's own: VT/KD ioctls and
+EVIOCREVOKE, for seatd); inotify in `stdio`/`rpath`. udhcpc (with its script), seatd and dbus
+run under pledge and unveil (docs/pledge.md, "cig's services"); tested in the dev VM: a lease
+with address, route and resolv.conf; dwl through seatd (card and input devices opened and
+closed, the VT released); the system bus answers. 62 tests. Not yet: wpa_supplicant,
+bluetoothd, iwd, chrony, unbound, sshd. Proposed next (developer): profiles for programs
+started by users, and `pledge -i`, a TUI listing pledged processes and editing profiles.
 
 **Packages from Alpine Linux** (2026-11-30, developer's request): `cigbuild alpine <name>` checks
 an Alpine package against Alpine's signed index (and its own signature and data hash), writes a

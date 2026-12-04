@@ -6,7 +6,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <netinet/in.h>
 #include <sys/mman.h>
@@ -94,6 +96,29 @@ int main(int argc, char **argv)
         must(pledge("stdio inet unix", NULL) == 0, "pledge");
         socket(AF_NETLINK, SOCK_RAW, 0);
         return 3;
+    }
+    /* api sock <promises> <family> <type> <protocol>: exit 0 when the filter let the call through
+     * (it may still fail: a packet socket needs root) */
+    if (!strcmp(c, "sock") && argc > 5) {
+        must(pledge(argv[2], NULL) == 0, "pledge");
+        socket(atoi(argv[3]), atoi(argv[4]), atoi(argv[5]));
+        return 0;
+    }
+    /* api ioctl <promises> <command, hex>: the same for an ioctl on /dev/null (it fails: ENOTTY) */
+    if (!strcmp(c, "ioctl") && argc > 3) {
+        int fd = open("/dev/null", O_RDONLY);
+        must(fd >= 0, "open");
+        must(pledge(argv[2], NULL) == 0, "pledge");
+        ioctl(fd, (unsigned long)strtoul(argv[3], NULL, 16), NULL);
+        return 0;
+    }
+    if (!strcmp(c, "inotify")) {       /* stdio rpath: watching a file */
+        must(pledge("stdio rpath", NULL) == 0, "pledge");
+        int fd = inotify_init1(IN_CLOEXEC);
+        must(fd >= 0, "inotify_init1");
+        int wd = inotify_add_watch(fd, file, IN_MODIFY);
+        must(wd >= 0, "inotify_add_watch");
+        return inotify_rm_watch(fd, wd) != 0;
     }
     if (!strcmp(c, "userns")) {        /* clone with CLONE_NEWUSER, even with proc */
         must(pledge("stdio proc", NULL) == 0, "pledge");

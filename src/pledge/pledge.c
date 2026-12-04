@@ -85,6 +85,9 @@ static const struct { const char *name; int bit; } names[] = {
     {"dns", P_DNS}, {"getpw", P_GETPW}, {"proc", P_PROC}, {"exec", P_EXEC}, {"id", P_ID},
     {"tty", P_TTY}, {"fattr", P_FATTR}, {"chown", P_CHOWN}, {"flock", P_FLOCK},
     {"prot_exec", P_PROT_EXEC}, {"settime", P_SETTIME}, {"unveil", P_UNVEIL}, {"error", P_ERROR},
+    /* the network configuration, packet sockets, graphics and the virtual terminals: what
+     * services like udhcpc, seatd and compositors need (docs/pledge.md) */
+    {"route", P_ROUTE}, {"wroute", P_WROUTE}, {"bpf", P_BPF}, {"drm", P_DRM}, {"vt", P_VT},
     /* accepted, nothing more to allow on Linux: what they cover is already in other promises */
     {"sendfd", -1}, {"recvfd", -1}, {"ps", -1}, {"vminfo", -1}, {"mcast", -1},
 };
@@ -142,6 +145,11 @@ struct rule {
     {P_DNS, SYS_socket, "socket", 0, 2, {{0, 0, 0, ALL, family}, {2, 0, 0, ALL, proto}}}
 /* mmap of a file, executable too */
 #define FILEMAP(p) {p, SYS_mmap, "mmap", 0, 2, {{3, 0, 0, MAP_ANONYMOUS, 0}, {4, 1, 0, ALL, 0xffffffffu}}}
+/* socket(family, type, protocol): the family and the protocol */
+#define SOCKPROTO(p, family, proto) \
+    {p, SYS_socket, "socket", 0, 2, {{0, 0, 0, ALL, family}, {2, 0, 0, ALL, proto}}}
+/* every ioctl command of one type (the command's second byte): DRM 'd', VT 'V', KD 'K' */
+#define IOCTYPE(p, t) EQ(p, ioctl, 1, 0xff00u, (uint32_t)(t) << 8)
 #define SOCKOPS(p) A(p, connect), A(p, bind), A(p, listen), A(p, accept), A(p, accept4), \
     A(p, getsockname), A(p, getpeername), A(p, setsockopt), A(p, getsockopt)
 
@@ -212,6 +220,8 @@ static const struct rule rules[] = {
     FCN(P_STDIO, F_SETFL), FCN(P_STDIO, 1030 /* F_DUPFD_CLOEXEC */),
     FCN(P_STDIO, 1032 /* F_GETPIPE_SZ */), FCN(P_STDIO, 1033 /* F_ADD_SEALS */),
     FCN(P_STDIO, 1034 /* F_GET_SEALS */),
+    /* events on files (OpenBSD: kqueue, in stdio); a watch is added by path: rpath */
+    A(P_STDIO, inotify_init), A(P_STDIO, inotify_init1), A(P_STDIO, inotify_rm_watch),
 
     /* rpath: read-only opens, looking at files and folders */
     OPENS(P_RPATH, RDONLY_MASK, O_RDONLY),
@@ -220,7 +230,7 @@ static const struct rule rules[] = {
     A(P_RPATH, readlinkat), A(P_RPATH, getdents), A(P_RPATH, getdents64), A(P_RPATH, chdir),
     A(P_RPATH, fchdir), A(P_RPATH, getcwd), A(P_RPATH, statfs), A(P_RPATH, fstatfs),
     A(P_RPATH, getxattr), A(P_RPATH, lgetxattr), A(P_RPATH, fgetxattr), A(P_RPATH, listxattr),
-    A(P_RPATH, llistxattr), A(P_RPATH, flistxattr),
+    A(P_RPATH, llistxattr), A(P_RPATH, flistxattr), A(P_RPATH, inotify_add_watch),
     /* wpath: opens for writing (not creating) */
     OPENS(P_WPATH, CREATE_MASK, 0), A(P_WPATH, truncate), A(P_WPATH, getcwd),
     /* cpath: creating and removing; tmppath (dropped by OpenBSD) is the same here */
@@ -247,6 +257,32 @@ static const struct rule rules[] = {
     OPENS(P_DNS, RDONLY_MASK, O_RDONLY),
     /* getpw: reading passwd and group; musl's nscd socket fails quietly */
     OPENS(P_GETPW, RDONLY_MASK, O_RDONLY), EQE(P_GETPW, socket, 0, ALL, 1, EACCES),
+
+    /* route: reading the network configuration. Netlink route sockets (ip, udhcpc's script)
+     * and the interface ioctls that read. What a netlink message may change is decided by
+     * the process's privileges (CAP_NET_ADMIN), not here: seccomp cannot see the message */
+    SOCKPROTO(P_ROUTE, 16 /* AF_NETLINK */, 0 /* NETLINK_ROUTE */), SOCKOPS(P_ROUTE),
+    /* musl's if_nametoindex() asks through a unix datagram socket */
+    {P_ROUTE, SYS_socket, "socket", 0, 2, {{0, 0, 0, ALL, 1 /* AF_UNIX */}, {1, 0, 0, 0xf, 2 /* SOCK_DGRAM */}}},
+    IOC(P_ROUTE, 0x8910 /* SIOCGIFNAME */), IOC(P_ROUTE, 0x8912 /* SIOCGIFCONF */),
+    IOC(P_ROUTE, 0x8913 /* SIOCGIFFLAGS */), IOC(P_ROUTE, 0x8915 /* SIOCGIFADDR */),
+    IOC(P_ROUTE, 0x8917 /* SIOCGIFDSTADDR */), IOC(P_ROUTE, 0x8919 /* SIOCGIFBRDADDR */),
+    IOC(P_ROUTE, 0x891b /* SIOCGIFNETMASK */), IOC(P_ROUTE, 0x891d /* SIOCGIFMETRIC */),
+    IOC(P_ROUTE, 0x8921 /* SIOCGIFMTU */), IOC(P_ROUTE, 0x8927 /* SIOCGIFHWADDR */),
+    IOC(P_ROUTE, 0x8933 /* SIOCGIFINDEX */), IOC(P_ROUTE, 0x8942 /* SIOCGIFTXQLEN */),
+    /* wroute: the interface ioctls that change */
+    IOC(P_WROUTE, 0x890b /* SIOCADDRT */), IOC(P_WROUTE, 0x890c /* SIOCDELRT */),
+    IOC(P_WROUTE, 0x8914 /* SIOCSIFFLAGS */), IOC(P_WROUTE, 0x8916 /* SIOCSIFADDR */),
+    IOC(P_WROUTE, 0x8918 /* SIOCSIFDSTADDR */), IOC(P_WROUTE, 0x891a /* SIOCSIFBRDADDR */),
+    IOC(P_WROUTE, 0x891c /* SIOCSIFNETMASK */), IOC(P_WROUTE, 0x8922 /* SIOCSIFMTU */),
+    IOC(P_WROUTE, 0x8923 /* SIOCSIFNAME */), IOC(P_WROUTE, 0x8924 /* SIOCSIFHWADDR */),
+    /* bpf: packet sockets (OpenBSD: /dev/bpf), e.g. a DHCP client */
+    SOCKET(P_BPF, 17 /* AF_PACKET */), SOCKOPS(P_BPF),
+    /* drm: the graphics card's ioctls (OpenBSD's drm promise) */
+    IOCTYPE(P_DRM, 'd'),
+    /* vt: the virtual terminals and handing devices to a session (seatd): VT_* and KD*
+     * ioctls, taking an input device back from a session (EVIOCREVOKE) */
+    IOCTYPE(P_VT, 'V'), IOCTYPE(P_VT, 'K'), IOC(P_VT, 0x40044591 /* EVIOCREVOKE */),
 
     /* processes */
     A(P_PROC, fork), A(P_PROC, vfork), EQ(P_PROC, clone, 0, X_NEWNS, 0),

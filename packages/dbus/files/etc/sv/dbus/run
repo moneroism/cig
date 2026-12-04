@@ -5,4 +5,11 @@ exec 2>&1
 # machine across boots (/var/lib/dbus/machine-id points there: dbus post_install)
 install -d -m 755 /run/dbus
 [ -s /run/dbus/machine-id ] || { dbus-uuidgen > /run/dbus/machine-id && chmod 444 /run/dbus/machine-id; }
-exec dbus-daemon --system --nofork --nopidfile --nosyslog
+# under pledge (docs/pledge.md): unix sockets and its own files; no network, no other
+# programs (the activation helper is not shipped). A pledge without inotify (cig-tools older
+# than this dbus) starts it as before.
+set -- dbus-daemon --system --nofork --nopidfile --nosyslog
+pledge -l 2>/dev/null | grep -q '^vt:' &&
+    set -- pledge -p "stdio rpath wpath cpath fattr unix getpw id" \
+        -v rw:/dev/null -v r:/etc -v rwc:/run/dbus -v r:/var/lib/dbus -- "$@"
+exec "$@"

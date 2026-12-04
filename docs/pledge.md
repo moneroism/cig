@@ -39,8 +39,8 @@ arguments.
 
 | Promise | Allows |
 |---|---|
-| `stdio` | Work on open files and sockets: read/write, memory, signals, time, poll/epoll, pipes, threads (`clone` with `CLONE_THREAD` and no new namespaces), `getrandom`, `futex`, sending and receiving on open sockets. No executable memory: `mmap` and `mprotect` with `PROT_EXEC` need `prot_exec`, as on OpenBSD, even for a file (a memfd is a file). ioctl: `FIONREAD FIONBIO FIOCLEX FIONCLEX TCGETS TIOCGWINSZ TIOCGPGRP`. fcntl: no locks. |
-| `rpath` | Read-only `open`/`openat`, `stat`, `access`, `readlink`, `getdents`, `chdir`, `getcwd`, `statfs`, reading xattrs |
+| `stdio` | Work on open files and sockets: read/write, memory, signals, time, poll/epoll, inotify (OpenBSD: kqueue), pipes, threads (`clone` with `CLONE_THREAD` and no new namespaces), `getrandom`, `futex`, sending and receiving on open sockets. No executable memory: `mmap` and `mprotect` with `PROT_EXEC` need `prot_exec`, as on OpenBSD, even for a file (a memfd is a file). ioctl: `FIONREAD FIONBIO FIOCLEX FIONCLEX TCGETS TIOCGWINSZ TIOCGPGRP`. fcntl: no locks. |
+| `rpath` | Read-only `open`/`openat`, `stat`, `access`, `readlink`, `getdents`, `chdir`, `getcwd`, `statfs`, reading xattrs, inotify watches |
 | `wpath` | Opening for writing, without creating; `truncate` |
 | `cpath` | Creating and removing: `open` with `O_CREAT`, `mkdir`, `rmdir`, `unlink`, `rename`, `link`, `symlink` |
 | `tmppath` | The same as `cpath` here (OpenBSD dropped it): unveil decides the place |
@@ -60,6 +60,11 @@ arguments.
 | `settime` | `settimeofday`, `clock_settime`, `adjtimex` |
 | `unveil` | The Landlock calls (the program restricts itself further) |
 | `error` | A refused call fails with ENOSYS instead of killing |
+| `route` | Netlink route sockets (`ip`) and the interface ioctls that read (`SIOCGIF*`); a unix datagram socket for musl's `if_nametoindex()` |
+| `wroute` | The interface ioctls that change (`SIOCSIF*`, `SIOCADDRT`, `SIOCDELRT`) |
+| `bpf` | Packet sockets (`AF_PACKET`; OpenBSD: `/dev/bpf`), e.g. a DHCP client |
+| `drm` | The graphics card's ioctls (type `d`) |
+| `vt` | Linux only: the virtual terminal ioctls (`VT_*`, `KD*`) and taking an input device back from a session (`EVIOCREVOKE`), for a seat manager (seatd) |
 | `sendfd recvfd ps vminfo mcast` | Accepted; nothing more to allow on Linux |
 
 Always allowed: `exit`, `exit_group`, `rt_sigreturn`, `restart_syscall`. `clone3` and `openat2`
@@ -67,9 +72,9 @@ always fail with ENOSYS. seccomp cannot see the flags they take (behind a pointe
 library then falls back to `clone` and `openat`.
 
 Refused whatever is promised: new namespaces, x32 system calls, `TIOCSTI`, sockets of other
-families (netlink, packet, …), `ptrace`, `bpf`, `io_uring`, module loading, and everything else
-not listed. Unsupported OpenBSD promises (`audio`, `video`, `bpf`, `pf`, `route`, `wroute`, `drm`,
-`vmm`, `disklabel`) are refused by name: pledge does not start the program.
+families (netlink other than route, Bluetooth, …), `ptrace`, the `bpf()` system call, `io_uring`,
+module loading, and everything else not listed. Unsupported OpenBSD promises (`audio`, `video`,
+`pf`, `vmm`, `disklabel`) are refused by name: pledge does not start the program.
 
 ## How it works
 
@@ -119,13 +124,33 @@ not listed. Unsupported OpenBSD promises (`audio`, `video`, `bpf`, `pf`, `route`
 - **`/proc/self/mem`:** a program that may open it for writing (`wpath`, with no `-v` or with
   `/proc` unveiled `w`) could write into its own code. cig's kernel allows that only to a
   debugger that is attached (`CONFIG_PROC_MEM_FORCE_PTRACE`).
+- **`route` can change the network for root.** A netlink message says whether it reads or
+  changes, and seccomp cannot see it: what `ip addr add` may do is decided by the process's
+  privileges (`CAP_NET_ADMIN`). `wroute` only adds the ioctls that change.
+- **inotify watches are not filtered by unveil:** Landlock does not restrict them. A watch on a
+  folder tells the names of files changed in it.
 - **x86_64 only** (the system call table).
 
 ## In a C program
 
 `pledge.h` declares OpenBSD's `pledge(promises, NULL)` and `unveil(path, perms)`. `unveil` calls
 collect paths, and `unveil(NULL, NULL)` or the next `pledge` applies them. The code is
-`src/pledge/pledge.c`, libc only. Nothing in cig uses it yet.
+`src/pledge/pledge.c`, libc only.
+
+## cig's services
+
+These run under the pledge command (their `run` scripts):
+
+| Service | Promises | Unveiled |
+|---|---|---|
+| `udhcpc-eth0`, `udhcpc-wlan0` | `stdio rpath wpath cpath inet proc exec route bpf` | `rw:/dev/null`, `rwc:/etc` (resolv.conf) |
+| `seatd` | `stdio rpath wpath cpath fattr chown unix tty getpw drm vt` | `rw:/dev`, `rwc:/run`, `r:/etc` |
+| `dbus` | `stdio rpath wpath cpath fattr unix getpw id` | `rw:/dev/null`, `r:/etc`, `rwc:/run/dbus`, `r:/var/lib/dbus` |
+
+The DHCP client keeps root, so its limits are what root can no longer do: load modules, mount,
+trace, make namespaces, start programs from outside `/usr`, open files outside the unveiled ones.
+Not yet: wpa_supplicant (nl80211 needs generic netlink), bluetoothd (Bluetooth sockets), iwd,
+chrony, unbound, sshd.
 
 ## Example: a service
 
@@ -143,5 +168,6 @@ changed this way is asked about at boot, like any other change.
 ## Tests
 
 `make -C src/pledge test` builds the command, `pledge.so` and a test program in the folder, then
-runs 47 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance and
-debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-02).
+runs 62 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance and
+debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-04; the
+unveil x cases are skipped where /tmp is noexec).
