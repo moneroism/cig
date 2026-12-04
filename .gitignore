@@ -77,6 +77,10 @@ src/installer/cig-install
 src/smoke/smoke
 src/pixel/pixel
 src/clock/clock
+src/pledge/pledge
+src/pledge/pledge-ui
+src/pledge/pledge.so
+src/pledge/test/api
 __pycache__/
 src/libre/libre-test
 
