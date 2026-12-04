@@ -107,9 +107,10 @@ struct prof { char name[64], promises[512]; int enabled; };
 static struct prof *profs;
 static int nprofs;
 
-static int cmp_prof(const void *a, const void *b)
+static int cmp_prof(const void *a, const void *b)      /* the default first */
 {
-    return strcmp(((const struct prof *)a)->name, ((const struct prof *)b)->name);
+    const char *x = ((const struct prof *)a)->name, *y = ((const struct prof *)b)->name;
+    return !strcmp(x, "default") ? -1 : !strcmp(y, "default") ? 1 : strcmp(x, y);
 }
 
 static void scan_profs(void)
@@ -131,14 +132,15 @@ static void scan_profs(void)
         snprintf(p.name, sizeof p.name, "%s", e->d_name);
         FILE *s = fopen(f, "re");
         if (s) {
+            p.enabled = 1;
             while (fgets(l, sizeof l, s))
-                if (!strncmp(l, "promises", 8)) {
+                if (!strcmp(l, "off\n") || !strcmp(l, "off")) p.enabled = 0;
+                else if (!strncmp(l, "promises", 8)) {
                     l[strcspn(l, "\n")] = 0;
                     snprintf(p.promises, sizeof p.promises, "%.511s", l[8] ? l + 9 : "");
                 }
             fclose(s);
         }
-        p.enabled = has_profile(p.name);
         if (nprofs == cap) {
             cap = cap ? cap * 2 : 32;
             struct prof *np = realloc(profs, (size_t)cap * sizeof *np);
@@ -160,13 +162,37 @@ static int ensure_dirs(void)
     return chmod(PLEDGE_PROFILES, 0755) < 0 || chmod(BINDIR, 0755) < 0 ? -1 : 0;
 }
 
+/* pledge -U: the links in /etc/pledge/bin made again from the profiles */
+static int run_links(void)
+{
+    pid_t pid = fork();
+    if (pid == 0) {
+        int fd = open("/dev/null", O_WRONLY);
+        if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
+        execl(PLEDGE_BIN, PLEDGE_BIN, "-U", (char *)NULL);
+        _exit(127);
+    }
+    int st = 0;
+    if (pid < 0) return -1;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return WIFEXITED(st) && WEXITSTATUS(st) == 0 ? 0 : -1;
+}
+
+/* on and off is a line "off" in the profile; the links follow */
 static int set_enabled(const char *name, int on)
 {
-    char l[PATH_MAX];
-    snprintf(l, sizeof l, "%s/%s", BINDIR, name);
-    if (!on) return unlink(l) < 0 && errno != ENOENT ? -1 : 0;
-    if (ensure_dirs() < 0) return -1;
-    return symlink(PLEDGE_BIN, l) < 0 && errno != EEXIST ? -1 : 0;
+    char file[PATH_MAX], tmp[PATH_MAX], l[PATH_MAX + 64];
+    snprintf(file, sizeof file, "%s/%s", PLEDGE_PROFILES, name);
+    snprintf(tmp, sizeof tmp, "%s/.%s.tmp", PLEDGE_PROFILES, name);
+    FILE *in = fopen(file, "re"), *out;
+    if (!in) return -1;
+    if (!(out = fopen(tmp, "we"))) { fclose(in); return -1; }
+    fchmod(fileno(out), 0644);
+    while (fgets(l, sizeof l, in)) if (strcmp(l, "off\n") && strcmp(l, "off")) fputs(l, out);
+    if (!on) fputs("off\n", out);
+    fclose(in);
+    if (fclose(out) != 0 || rename(tmp, file) < 0) { unlink(tmp); return -1; }
+    return run_links();
 }
 
 /* ---- one profile, for editing ------------------------------------------------------------- */
@@ -176,7 +202,8 @@ static int set_enabled(const char *name, int on)
 struct edit {
     char name[64], program[PATH_MAX];
     uint64_t set;
-    int noauto, nuv, ncomments, dirty;
+    int noauto, nuv, ncomments, dirty, off;
+    char skip[4096];                   /* the default profile's skip lines, joined */
     char perms[MAXUV][8], path[MAXUV][PATH_MAX];
     char comment[MAXCOMMENTS][256];
 };
@@ -206,6 +233,11 @@ static int load_edit(const char *file, const char *name)
             snprintf(ed.program, sizeof ed.program, "%s", s + 8);
         } else if (!strcmp(s, "noauto")) {
             ed.noauto = 1;
+        } else if (!strcmp(s, "off")) {
+            ed.off = 1;
+        } else if (!strncmp(s, "skip ", 5)) {
+            size_t n = strlen(ed.skip);
+            snprintf(ed.skip + n, sizeof ed.skip - n, "%s%s", n ? " " : "", s + 5);
         }
     }
     fclose(f);
@@ -227,10 +259,12 @@ static int save_edit(void)
     fprintf(f, "\n");
     if (ed.program[0]) fprintf(f, "program %s\n", ed.program);
     if (ed.noauto) fprintf(f, "noauto\n");
+    if (ed.off) fprintf(f, "off\n");
+    if (ed.skip[0]) fprintf(f, "skip %s\n", ed.skip);
     for (int i = 0; i < ed.nuv; i++) fprintf(f, "unveil %s %s\n", ed.perms[i], ed.path[i]);
     if (fclose(f) != 0 || rename(tmp, file) < 0) { unlink(tmp); return -1; }
     ed.dirty = 0;
-    return 0;
+    return run_links();
 }
 
 /* ---- drawing -------------------------------------------------------------------------------- */
@@ -319,7 +353,7 @@ static void draw_procs(void)
 
 static void draw_profs(void)
 {
-    frame("Tab processes  Space on/off  Enter edit  n new  l learn  d delete  r refresh  q quit");
+    frame("Tab processes  Space on/off  Enter edit  n new  l learn  d delete  u links  q quit");
     int rows = LINES - 5;
     clamp(nprofs, rows);
     attron(A_BOLD);
@@ -358,6 +392,8 @@ static void draw_edit(void)
             mvprintw(y, 1, "[%c] %-10s %.*s", on ? 'x' : ' ', about[i].name, COLS - 17, about[i].what);
         } else if (i == NABOUT) {
             mvprintw(y, 1, "[%c] noauto     no automatic unveils (the program, /usr)", ed.noauto ? 'x' : ' ');
+        } else if (i == NABOUT + 1 && !strcmp(ed.name, "default")) {
+            mvprintw(y, 1, "skip: %.*s", COLS - 8, ed.skip[0] ? ed.skip : "(none; e edits)");
         } else if (i == NABOUT + 1) {
             mvprintw(y, 1, "--- unveiled paths (nothing else is reachable when there is one) ---");
         } else if (i < NABOUT + 2 + ed.nuv) {
@@ -489,6 +525,11 @@ static void key_procs(int c)
 static void key_profs(int c)
 {
     if (c == 'r') { scan_profs(); return; }
+    if (c == 'u') {
+        if (!need_root()) return;
+        say(run_links() < 0 ? "pledge -U failed" : "links in %s made again", BINDIR);
+        return;
+    }
     if (c == 'n' || c == 'l') {
         if (!need_root()) return;
         char name[64] = "";
@@ -513,7 +554,7 @@ static void key_profs(int c)
         if (!yes(q)) return;
         char f[PATH_MAX];
         snprintf(f, sizeof f, "%s/%s", PLEDGE_PROFILES, p->name);
-        if (set_enabled(p->name, 0) < 0 || unlink(f) < 0) say("%s: %s", f, strerror(errno));
+        if (unlink(f) < 0 || run_links() < 0) say("%s: %s", f, strerror(errno));
         else say("%s deleted", p->name);
         scan_profs();
     }
@@ -532,12 +573,18 @@ static void key_edit(int c)
     if (!strchr(" aeds", c) || !need_root()) return;
     if (c == 's') {
         if (save_edit() < 0) say("saving %s: %s", ed.name, strerror(errno));
-        else say("%s saved%s", ed.name, has_profile(ed.name) ? ": from its next start" : " (off: Space on the list turns it on)");
+        else say("%s saved: from its next start%s", ed.name, ed.off ? " (it is off)" : "");
     } else if (c == ' ' && sel < NABOUT) {
         uint64_t set;
         if (pledge_parse(about[sel].name, &set) == 0 && set) { ed.set ^= set; ed.dirty = 1; }
     } else if (c == ' ' && sel == NABOUT) {
         ed.noauto = !ed.noauto;
+        ed.dirty = 1;
+    } else if ((c == 'e' || c == ' ') && sel == NABOUT + 1 && !strcmp(ed.name, "default")) {
+        char line[sizeof ed.skip];
+        snprintf(line, sizeof line, "%s", ed.skip);
+        if (ask("programs the default never applies to (names, * patterns):", line, sizeof line) < 0) return;
+        snprintf(ed.skip, sizeof ed.skip, "%s", line);
         ed.dirty = 1;
     } else if (c == 'd' && uv >= 0 && uv < ed.nuv) {
         memmove(ed.perms[uv], ed.perms[uv + 1], (size_t)(ed.nuv - uv - 1) * sizeof ed.perms[0]);

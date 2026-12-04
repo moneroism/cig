@@ -41,6 +41,7 @@ static _Noreturn void usage(void)
             "       pledge -l     (the promises and the system calls they allow)\n"
             "       pledge -a -- command [argument...]   (its profile, or the default one)\n"
             "       pledge -i     (profiles and pledged processes)\n"
+            "       pledge -U     (root: the links in " PLEDGE_PROFILES "/bin, made again)\n"
             "  -p  OpenBSD promises, e.g. \"stdio rpath inet dns\"\n"
             "  -v  unveil: perms from r w x c (- for none), e.g. -v r:/etc -v rwc:/var/lib/x\n"
             "  -n  no automatic unveils (otherwise: rx for the command and its interpreters,\n"
@@ -114,18 +115,22 @@ static int interpreter(const char *file, char *out, int *elf_dynamic)
 }
 
 /* the program a profile starts: its program line, a path given to pledge -a, or the name in
- * /usr/bin, then /usr/sbin. Never pledge itself (the links in /etc/pledge/bin are first in PATH) */
+ * /usr/bin, then /usr/sbin. A path that leads to pledge itself (a link in /etc/pledge/bin,
+ * found through PATH and started by its full path, as gcc's collect2 does with ld) means the
+ * name in /usr/bin too */
 static void program_for(const char *name, const char *given, char *exe)
 {
+    char self[PATH_MAX], real[PATH_MAX];
+    if (!realpath("/proc/self/exe", self)) die("/proc/self/exe", strerror(errno));
     if (!exe[0]) {
-        if (given && strchr(given, '/')) snprintf(exe, PATH_MAX, "%s", given);
+        if (given && strchr(given, '/') && (!realpath(given, real) || strcmp(real, self)))
+            snprintf(exe, PATH_MAX, "%s", given);
         else {
             snprintf(exe, PATH_MAX, "/usr/bin/%s", name);
             if (access(exe, X_OK) < 0) snprintf(exe, PATH_MAX, "/usr/sbin/%s", name);
         }
     }
-    char self[PATH_MAX], real[PATH_MAX];
-    if (!realpath("/proc/self/exe", self) || !realpath(exe, real)) die(exe, strerror(errno));
+    if (!realpath(exe, real)) die(exe, strerror(errno));
     if (!strcmp(self, real)) die(exe, "is pledge itself (set program in the profile)");
 }
 
@@ -160,6 +165,12 @@ int main(int argc, char **argv)
             die(PLEDGE_UI, strerror(errno));
         }
         else if (!strcmp(a, "-a")) automatic = 1;
+        else if (!strcmp(a, "-U")) {
+            if (getuid() != 0) die("-U", "needs root");
+            char self[PATH_MAX];
+            if (!realpath("/proc/self/exe", self)) die("/proc/self/exe", strerror(errno));
+            return profile_links(strncmp(self, "/usr/pkg/", 9) ? self : "/usr/bin/pledge", 1) < 0;
+        }
         else if (!strcmp(a, "-n")) noauto = 1;
         else if (!strcmp(a, "-V")) verbose = 1;
         else if (!strcmp(a, "-d")) debug = 1;
@@ -185,6 +196,9 @@ profile:
         unveils = profile_load(name, prom, sizeof prom, exe, &noauto, err, sizeof err);
         if (unveils == -1) die(err, NULL);
         program_for(name, argv[i], exe);
+        /* its real path as argv[0]: programs that find their files from it (gcc's cc1,
+         * interpreters' libraries) would look next to the link in /etc/pledge/bin */
+        argv[i] = exe;
         if (unveils == -2) {       /* no profile applies: as it is */
             execv(exe, argv + i);
             die(exe, strerror(errno));
@@ -255,9 +269,10 @@ run:;
             if (debug) first |= PBIT(P_DEBUG);
         }
         if (verbose)
-            fprintf(stderr, "pledge: %s (%s), promises \"%s\"%s\n", exe,
+            fprintf(stderr, "pledge: %s (%s), promises \"%s\"%s, %d filter instructions\n", exe,
                     dynamic ? "dynamic: pledge.so applies them before main" : "static",
-                    promises, set & PBIT(P_EXEC) ? "" : ", no exec after this one");
+                    promises, set & PBIT(P_EXEC) ? "" : ", no exec after this one",
+                    pledge_filter_size(set));
         if (pledge_install(first, set & PBIT(P_EXEC) ? NULL : exe) < 0) die(pledge_errmsg(), NULL);
     }
     if (verbose)

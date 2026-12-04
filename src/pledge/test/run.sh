@@ -50,6 +50,7 @@ expect ok     "children do not inherit pledge.so" -- sh -c "'$P' -p '$SH proc ex
 if command -v bash > /dev/null; then
     expect ok     "bash: a pipeline runs" -- "$P" -p "$SH proc exec" -- bash -c "$A execpromises | cat"
 fi
+expect ok     "io_uring: ENOSYS, not killed" -- "$A" io_uring
 expect ok     "-d names the refused call" -- sh -c "'$P' -d -p stdio -- cat '$T/file' 2>&1 | grep 'refused system call'"
 expect ok     "-d: also a call the loader phase refuses" -- sh -c "'$P' -d -p stdio -- '$A' socket-plain 2>&1 | grep 'refused system call 41'"
 if [ "${abi:-0}" -ge 4 ]; then
@@ -82,20 +83,22 @@ expect killed "route: no other netlink protocol (uevents)" -- "$A" sock "stdio r
 expect killed "a packet socket needs bpf" -- "$A" sock "stdio inet route" 17 3 768
 expect ok     "bpf: a packet socket (refused later without root)" -- "$A" sock "stdio bpf" 17 3 768
 expect ok     "route: reading an interface (SIOCGIFINDEX)" -- "$A" ioctl "stdio route" 8933
-expect killed "route: no changes (SIOCSIFMTU needs wroute)" -- "$A" ioctl "stdio route" 8922
+expect killed "route: no changes (SIOCSIFMTU needs wroute; -d: trapped)" -- "$P" -d -p "stdio route" -- "$A" ioctl-plain 8922 < /dev/null
 expect ok     "wroute: SIOCSIFMTU" -- "$A" ioctl "stdio wroute" 8922
-expect killed "a DRM ioctl needs drm" -- "$A" ioctl "stdio tty" c0406400
+expect killed "a DRM ioctl needs drm (-d: trapped)" -- "$P" -d -p "stdio tty" -- "$A" ioctl-plain c0406400 < /dev/null
+expect ok     "an unlisted ioctl fails with ENOTTY, not killed" -- sh -c "'$A' ioctl-errno 'stdio tty' c0406400 | grep -qx 25"
 expect ok     "drm: DRM_IOCTL_VERSION" -- "$A" ioctl "stdio drm" c0406400
-expect killed "a VT ioctl needs vt" -- "$A" ioctl "stdio tty" 5603
+expect ok     "vt: VT_GETSTATE through the command" -- "$P" -d -p "stdio vt" -- "$A" ioctl-plain 5603 < /dev/null
+expect killed "a VT ioctl needs vt (-d: trapped)" -- "$P" -d -p "stdio tty" -- "$A" ioctl-plain 5603 < /dev/null
 expect ok     "vt: VT_GETSTATE" -- "$A" ioctl "stdio vt" 5603
 expect ok     "vt: KDGKBMODE" -- "$A" ioctl "stdio vt" 4b44
 expect ok     "vt: EVIOCREVOKE" -- "$A" ioctl "stdio vt" 40044591
-expect killed "vt: no other evdev ioctl" -- "$A" ioctl "stdio vt" 80ff4506
+expect killed "vt: no other evdev ioctl (-d: trapped)" -- "$P" -d -p "stdio vt" -- "$A" ioctl-plain 80ff4506 < /dev/null
 expect ok     "stdio rpath: inotify" -- "$A" inotify "$T/file"
 expect killed "no new user namespace, even with proc" -- "$A" userns
 expect killed "x32 system calls refused" -- "$A" x32
 expect killed "setrlimit needs proc or id" -- "$A" setrlimit
-expect killed "tty: no TIOCSTI" -- "$A" tiocsti < /dev/null
+expect ok     "tty: no TIOCSTI (ENOTTY)" -- "$A" tiocsti < /dev/null
 expect ok     "execpromises refused (EINVAL)" -- "$A" execpromises
 # unveil
 expect ok     "unveil(): the file only" -- "$A" unveil "$T/file"

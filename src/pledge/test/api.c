@@ -112,6 +112,25 @@ int main(int argc, char **argv)
         ioctl(fd, (unsigned long)strtoul(argv[3], NULL, 16), NULL);
         return 0;
     }
+    /* api ioctl-errno <promises> <command>: prints the errno the ioctl ended with */
+    if (!strcmp(c, "ioctl-errno") && argc > 3) {
+        int fd = open("/dev/null", O_RDONLY);
+        must(fd >= 0, "open");
+        must(pledge(argv[2], NULL) == 0, "pledge");
+        errno = 0;
+        ioctl(fd, (unsigned long)strtoul(argv[3], NULL, 16), NULL);
+        printf("%d\n", errno);
+        return 0;
+    }
+    if (!strcmp(c, "ioctl-plain") && argc > 2) {   /* under the pledge command, on stdin */
+        ioctl(0, (unsigned long)strtoul(argv[2], NULL, 16), NULL);
+        return 0;
+    }
+    if (!strcmp(c, "io_uring")) {      /* exit 0: refused with ENOSYS, not killed */
+        must(pledge("stdio", NULL) == 0, "pledge");
+        char params[120] = {0};
+        return !(syscall(425 /* io_uring_setup */, 1, params) < 0 && errno == ENOSYS);
+    }
     if (!strcmp(c, "inotify")) {       /* stdio rpath: watching a file */
         must(pledge("stdio rpath", NULL) == 0, "pledge");
         int fd = inotify_init1(IN_CLOEXEC);
@@ -142,8 +161,8 @@ int main(int argc, char **argv)
     if (!strcmp(c, "tiocsti")) {
         char ch = 'x';
         must(pledge("stdio tty", NULL) == 0, "pledge");
-        ioctl(0, 0x5412 /* TIOCSTI */, &ch);
-        return 3;
+        /* exit 0: refused (ENOTTY), the character never reaches the terminal */
+        return !(ioctl(0, 0x5412 /* TIOCSTI */, &ch) < 0 && errno == ENOTTY);
     }
     if (!strcmp(c, "execpromises"))
         return !(pledge("stdio", "stdio") < 0 && errno == EINVAL);

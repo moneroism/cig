@@ -62,6 +62,18 @@
 #ifndef SYS_rseq
 #define SYS_rseq 334
 #endif
+#ifndef SYS_mlock2
+#define SYS_mlock2 325
+#endif
+#ifndef SYS_pidfd_send_signal
+#define SYS_pidfd_send_signal 424
+#endif
+#ifndef SYS_pidfd_open
+#define SYS_pidfd_open 434
+#endif
+#ifndef SYS_futex_waitv
+#define SYS_futex_waitv 449
+#endif
 
 /* constants defined here: the headers that have them conflict with each other */
 #define X_TMPFILE   020000000           /* __O_TMPFILE */
@@ -162,6 +174,8 @@ static const struct rule rules[] = {
     A(P_ALWAYS, exit), A(P_ALWAYS, exit_group), A(P_ALWAYS, rt_sigreturn),
     A(P_ALWAYS, restart_syscall),
     E(P_ALWAYS, clone3, ENOSYS), E(P_ALWAYS, openat2, ENOSYS),
+    /* io_uring: never; libuv and others try it and fall back to epoll on ENOSYS */
+    E(P_ALWAYS, io_uring_setup, ENOSYS),
     /* narrowing further, always (OpenBSD: pledge() may always be called again): a new filter
      * or Landlock ruleset only takes away. So a program with a profile, started by a pledged
      * one, gets its own profile on top */
@@ -230,6 +244,30 @@ static const struct rule rules[] = {
     FCN(P_STDIO, F_SETFL), FCN(P_STDIO, 1030 /* F_DUPFD_CLOEXEC */),
     FCN(P_STDIO, 1032 /* F_GETPIPE_SZ */), FCN(P_STDIO, 1033 /* F_ADD_SEALS */),
     FCN(P_STDIO, 1034 /* F_GET_SEALS */),
+    /* what ordinary programs do to themselves: space for an open file, POSIX timers, locked
+     * and advised memory, memory policy, pidfds (signals: Landlock's scoping as for kill),
+     * reading capabilities and the execution domain, priorities and I/O priority read */
+    A(P_STDIO, fallocate), A(P_STDIO, readahead), A(P_STDIO, sync), A(P_STDIO, syncfs),
+    A(P_STDIO, timer_create), A(P_STDIO, timer_settime), A(P_STDIO, timer_gettime),
+    A(P_STDIO, timer_getoverrun), A(P_STDIO, timer_delete),
+    A(P_STDIO, mlock), A(P_STDIO, mlock2), A(P_STDIO, munlock), A(P_STDIO, mlockall),
+    A(P_STDIO, munlockall), A(P_STDIO, mincore), A(P_STDIO, get_mempolicy),
+    A(P_STDIO, set_mempolicy), A(P_STDIO, mbind), A(P_STDIO, vmsplice),
+    A(P_STDIO, pidfd_open), A(P_STDIO, pidfd_send_signal), A(P_STDIO, rt_sigqueueinfo),
+    A(P_STDIO, rt_tgsigqueueinfo), A(P_STDIO, capget), A(P_STDIO, sched_getattr),
+    A(P_STDIO, getpriority), A(P_STDIO, ioprio_get), A(P_STDIO, futex_waitv),
+    A(P_STDIO, sched_get_priority_max), A(P_STDIO, sched_get_priority_min),
+    A(P_STDIO, sched_rr_get_interval),
+    EQ(P_STDIO, personality, 0, ALL, 0xffffffffu),            /* reading it only */
+    EQ(P_STDIO, prctl, 0, ALL, PR_GET_PDEATHSIG), EQ(P_STDIO, prctl, 0, ALL, PR_SET_PDEATHSIG),
+    EQ(P_STDIO, prctl, 0, ALL, PR_CAPBSET_READ), EQ(P_STDIO, prctl, 0, ALL, PR_GET_SECCOMP),
+    EQ(P_STDIO, prctl, 0, ALL, PR_GET_NO_NEW_PRIVS), EQ(P_STDIO, prctl, 0, ALL, PR_GET_TIMERSLACK),
+    EQ(P_STDIO, prctl, 0, ALL, PR_SET_TIMERSLACK), EQ(P_STDIO, prctl, 0, ALL, PR_GET_KEEPCAPS),
+    EQ(P_STDIO, prctl, 0, ALL, 0x53564d41 /* PR_SET_VMA: naming its own mappings */),
+    FCN(P_STDIO, 1031 /* F_SETPIPE_SZ */), FCN(P_STDIO, 8 /* F_SETOWN */),
+    FCN(P_STDIO, 9 /* F_GETOWN */), FCN(P_STDIO, 10 /* F_SETSIG */), FCN(P_STDIO, 11 /* F_GETSIG */),
+    FCN(P_STDIO, 15 /* F_SETOWN_EX */), FCN(P_STDIO, 16 /* F_GETOWN_EX */),
+    IOC(P_STDIO, 0x5452 /* FIOASYNC */),
     /* events on files (OpenBSD: kqueue, in stdio); a watch is added by path: rpath */
     A(P_STDIO, inotify_init), A(P_STDIO, inotify_init1), A(P_STDIO, inotify_rm_watch),
 
@@ -288,8 +326,9 @@ static const struct rule rules[] = {
     IOC(P_WROUTE, 0x8923 /* SIOCSIFNAME */), IOC(P_WROUTE, 0x8924 /* SIOCSIFHWADDR */),
     /* bpf: packet sockets (OpenBSD: /dev/bpf), e.g. a DHCP client */
     SOCKET(P_BPF, 17 /* AF_PACKET */), SOCKOPS(P_BPF),
-    /* drm: the graphics card's ioctls (OpenBSD's drm promise) */
-    IOCTYPE(P_DRM, 'd'),
+    /* drm: the graphics card's ioctls (OpenBSD's drm promise), and the buffers and fences
+     * Mesa shares with the compositor: dma-buf ('b') and sync files ('>') */
+    IOCTYPE(P_DRM, 'd'), IOCTYPE(P_DRM, 'b'), IOCTYPE(P_DRM, '>'),
     /* vt: the virtual terminals and handing devices to a session (seatd): VT_* and KD*
      * ioctls, taking an input device back from a session (EVIOCREVOKE) */
     IOCTYPE(P_VT, 'V'), IOCTYPE(P_VT, 'K'), IOC(P_VT, 0x40044591 /* EVIOCREVOKE */),
@@ -298,7 +337,8 @@ static const struct rule rules[] = {
     A(P_PROC, fork), A(P_PROC, vfork), EQ(P_PROC, clone, 0, X_NEWNS, 0),
     A(P_PROC, setsid), A(P_PROC, setpgid), A(P_PROC, setpriority), A(P_PROC, getpriority),
     A(P_PROC, sched_setaffinity), A(P_PROC, sched_setscheduler), A(P_PROC, sched_setparam),
-    A(P_PROC, prlimit64), A(P_PROC, setrlimit),
+    A(P_PROC, prlimit64), A(P_PROC, setrlimit), A(P_PROC, sched_setattr), A(P_PROC, ioprio_set),
+    EQ(P_PROC, prctl, 0, ALL, PR_SET_CHILD_SUBREAPER), EQ(P_PROC, prctl, 0, ALL, PR_GET_CHILD_SUBREAPER),
     /* exec: the children's loader maps their libraries (exec runs any code anyway: a memfd) */
     A(P_EXEC, execve), A(P_EXEC, execveat), FILEMAP(P_EXEC),
     A(P_ID, setuid), A(P_ID, setgid), A(P_ID, setreuid), A(P_ID, setregid),
@@ -376,19 +416,67 @@ static int build(struct prog *p, uint64_t set, const void *execptr, uint32_t den
     emit(p, BPF_LD | BPF_W | BPF_ABS, 0, 0, offsetof(struct seccomp_data, nr));
     emit(p, BPF_JMP | BPF_JSET | BPF_K, 0, 1, X_X32);
     emit(p, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_KILL_PROCESS);
+    /* from here on the accumulator holds the call's number: a block that loads arguments
+     * ends in a return on every path, so the number is never loaded again */
 
     struct rule ex = {P_EXECPTR, SYS_execve, "execve", 0, 1,
                       {{0, 0, 1, 0, (uint64_t)(uintptr_t)execptr}, {0, 0, 0, 0, 0}}};
     int done[NRULES + 1];
     memset(done, 0, sizeof done);
+
+    /* the calls allowed whatever their arguments: one jump each, to a return shared by up
+     * to 200 of them (a jump reaches 255 instructions at most). Short, and quick to check:
+     * the hardened JIT (bpf_jit_harden=2) costs time per instruction at every start */
+    int uncond[NRULES], nu = 0;
+    for (size_t i = 0; i < NRULES; i++) {
+        if (!active(&rules[i], set) || rules[i].n || rules[i].err) continue;
+        int seen = 0;
+        for (int k = 0; k < nu; k++) if (uncond[k] == rules[i].nr) seen = 1;
+        if (!seen) uncond[nu++] = rules[i].nr;
+    }
+    for (int c = 0; c < nu; c += 200) {
+        int m = nu - c < 200 ? nu - c : 200, first = p->n;
+        for (int k = 0; k < m; k++)
+            if (emit(p, BPF_JMP | BPF_JEQ | BPF_K, 0, 0, (uint32_t)uncond[c + k]) < 0) return -1;
+        if (emit(p, BPF_JMP | BPF_JA, 0, 0, 1) < 0) return -1;
+        int ret = emit(p, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ALLOW);
+        if (ret < 0) return -1;
+        for (int k = 0; k < m; k++) if (jump_to(p, first + k, ret, 1) < 0) return -1;
+    }
+    for (size_t i = 0; i < NRULES; i++)
+        for (int k = 0; k < nu; k++) if (rules[i].nr == uncond[k]) done[i] = 1;
+    if (execptr) for (int k = 0; k < nu; k++) if (uncond[k] == SYS_execve) done[NRULES] = 1;
+
+    /* the others: one block per call with every active rule's argument checks */
     for (size_t i = 0; i <= NRULES; i++) {
         const struct rule *first = i < NRULES ? &rules[i] : &ex;
         if (done[i] || (i < NRULES ? !active(first, set) : !execptr)) continue;
         int nr = first->nr;
         if (p->n > MAXPROG - 64) return -1;
-        /* one block per system call: every active rule for it */
-        emit(p, BPF_LD | BPF_W | BPF_ABS, 0, 0, offsetof(struct seccomp_data, nr));
         int skip = emit(p, BPF_JMP | BPF_JEQ | BPF_K, 0, 0, (uint32_t)nr);
+        /* rules that compare one argument (under one mask) and allow: the argument loaded
+         * once, then one jump per value to a shared return (ioctl, fcntl, prctl commands) */
+        for (size_t j = i; j < NRULES; j++) {
+            const struct rule *g = &rules[j];
+            if (g->nr != nr || done[j] || !active(g, set) || g->n != 1 || g->err ||
+                g->c[0].wide || g->c[0].ne) continue;
+            unsigned char arg = g->c[0].arg;
+            uint32_t mask = g->c[0].mask;
+            emit(p, BPF_LD | BPF_W | BPF_ABS, 0, 0, ARG_LO(arg));
+            if (mask != ALL) emit(p, BPF_ALU | BPF_AND | BPF_K, 0, 0, mask);
+            int jumps[200], nj = 0;
+            for (size_t k = j; k < NRULES && nj < 200; k++) {
+                const struct rule *r = &rules[k];
+                if (r->nr != nr || done[k] || !active(r, set) || r->n != 1 || r->err ||
+                    r->c[0].wide || r->c[0].ne || r->c[0].arg != arg || r->c[0].mask != mask) continue;
+                done[k] = 1;
+                jumps[nj++] = emit(p, BPF_JMP | BPF_JEQ | BPF_K, 0, 0, (uint32_t)r->c[0].val);
+            }
+            if (emit(p, BPF_JMP | BPF_JA, 0, 0, 1) < 0) return -1;
+            int ret = emit(p, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ALLOW);
+            if (ret < 0) return -1;
+            for (int k = 0; k < nj; k++) if (jump_to(p, jumps[k], ret, 1) < 0) return -1;
+        }
         for (size_t j = i; j <= NRULES; j++) {
             const struct rule *r = j < NRULES ? &rules[j] : &ex;
             if (r->nr != nr || done[j]) continue;
@@ -418,9 +506,21 @@ static int build(struct prog *p, uint64_t set, const void *execptr, uint32_t den
                 if (jump_to(p, at, p->n, fix[f] < 0) < 0) return -1;
             }
         }
-        if (emit(p, BPF_RET | BPF_K, 0, 0, deny) < 0 || jump_to(p, skip, p->n, 0) < 0) return -1;
+        /* an ioctl no promise lists fails with ENOTTY ("not for this device"): it does not
+         * happen, and programs probing a feature go on (pledge -d still names it) */
+        uint32_t no = nr == SYS_ioctl && (deny == SECCOMP_RET_KILL_PROCESS ||
+                                          deny == (SECCOMP_RET_ERRNO | ENOSYS))
+                      ? SECCOMP_RET_ERRNO | ENOTTY : deny;
+        if (emit(p, BPF_RET | BPF_K, 0, 0, no) < 0 || jump_to(p, skip, p->n, 0) < 0) return -1;
     }
     return emit(p, BPF_RET | BPF_K, 0, 0, deny) < 0 ? -1 : 0;
+}
+
+/* the filter's length, for pledge -V */
+int pledge_filter_size(uint64_t set)
+{
+    static struct prog p;
+    return build(&p, set, NULL, SECCOMP_RET_KILL_PROCESS) < 0 ? -1 : p.n;
 }
 
 int pledge_install(uint64_t set, const void *execptr)

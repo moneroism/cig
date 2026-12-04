@@ -30,7 +30,10 @@ pledge -p "stdio rpath wpath cpath" -v r:/etc -v rwc:/var/lib/foo -- foo
 | `-V` | tell what is applied |
 | `-d` | debugging: a refused call is named with its first arguments, e.g. `pledge: refused system call 41 (0x2, 0x80001, 0, 0)`. Works for dynamically linked programs that keep SIGSYS's default. |
 
-A refused call kills the program with SIGSYS: exit status 159 in the shell. The kernel logs it
+A refused call kills the program with SIGSYS: exit status 159 in the shell. Two exceptions
+keep programs that probe for a feature running: an ioctl no promise lists fails with `ENOTTY`
+("not for this device"), and `io_uring_setup` with `ENOSYS` (libuv falls back to epoll). Neither
+call happens. With `-d` they are trapped and named like any other. The kernel logs a kill
 with the call's number (`dmesg`: `type=1326 ... syscall=41`). With the promise `error`, the call
 fails with ENOSYS instead.
 
@@ -85,11 +88,35 @@ module loading, and everything else not listed. Unsupported OpenBSD promises (`a
 A profile is a file `/etc/pledge/<name>`. It applies when a link `/etc/pledge/bin/<name>`
 points at `pledge`. `/etc/profile` puts `/etc/pledge/bin` first in `PATH`. So anyone who starts
 `<name>` from a shell, a launcher or the compositor gets `/usr/bin/<name>` under the profile.
-Launchers start every program with `pledge -a -- <command>`: its own profile, or the default.
+Launchers start every program with `pledge -a -- <command>`: its own profile, or the default
+(fuzzel: `launch-prefix` in `/etc/xdg/fuzzel/fuzzel.ini`; rofi: `run-command` in
+`/etc/xdg/rofi.rasi`; a user's own config file replaces these, keep the line there).
 
-**The default profile** `/etc/pledge/default` applies to a program started through a link or
-`pledge -a` that has no profile of its own. Its `skip` lines name programs it never applies to.
-A program with neither starts as it is.
+**The default profile** `/etc/pledge/default` (cig-base, on) applies to every program a user
+starts by name or from a launcher that has no profile of its own:
+- Its promises are everything ordinary programs use. What they never need stays out: ptrace,
+  mounts, modules, namespaces, io_uring, `bpf()`, keyrings, perf, userfaultfd, packet and other
+  socket families, `TIOCSTI`, changing the clock or the network, and becoming root.
+- Never for root: root's tools need mounts, modules and the like. A profile of its own applies
+  to root too.
+- Its `skip` lines (names or `*` patterns) name programs it never applies to: shells,
+  terminals, compositors and launchers (everything started from them would inherit it),
+  doas, su and cig's own tools (they need doas), debuggers, and programs with a sandbox of
+  their own (Chromium).
+- A line `off` in a profile turns it off; an own profile that is off falls back to the default.
+
+**The links.** `pledge -U` (root) makes `/etc/pledge/bin` again: a link for every program in
+`/usr/bin` the default may take (not setuid or with file capabilities, not a BusyBox applet,
+not skipped) and for every profile of its own; links nothing applies to any more go. cig-base
+runs it when installed and `rc.init` at every boot (programs installed since), `pledge -i` after
+every change. A program started through a link gets its real path as `argv[0]`: gcc, Python
+and others find their files from it. A link reached by its full path (gcc's collect2 runs
+`/etc/pledge/bin/ld` after a PATH search) starts `/usr/bin/<name>` the same way.
+
+**Cost:** a start under the default profile takes about 3.5 ms more on cig's kernel (the
+hardened BPF JIT, `bpf_jit_harden=2`, works per instruction: the filter is built short, about
+470 instructions for the default's promises), about 1 ms on a usual kernel. BusyBox applets,
+which shell scripts call most, are not linked.
 
 ```
 # /etc/pledge/curl
@@ -99,7 +126,8 @@ unveil rwc /tmp
 unveil r ~/.curlrc          ~ = the home of the user who runs it
 program /usr/bin/curl       the default: /usr/bin/<name>, then /usr/sbin/<name>
 noauto                      no automatic unveils (as -n)
-skip doas su smoke          the default profile only: never these
+skip doas su smoke cig-*    the default profile only: never these
+off                         turned off
 ```
 
 - Only root's: pledge refuses a profile, or `/etc/pledge`, that another user can change.
@@ -159,8 +187,9 @@ A TUI (ncurses; `/usr/lib/cig/pledge-ui`):
 - **Processes:** every process the user may see (with `hidepid`, a user sees their own), its
   seccomp state (`filter` for pledge and other sandboxes, such as Chromium's) and whether a
   profile starts it.
-- **Profiles:** turn them on and off, edit their promises and paths, make a new one, learn one
-  (`pledge -L`, as `DOAS_USER` when started with doas).
+- **Profiles:** the default first; turn them on and off, edit their promises and paths (and
+  the default's skip list), make a new one, learn one (`pledge -L`, as `DOAS_USER` when started
+  with doas), make the links again (`u`).
 
 Changing needs root (`doas pledge -i`). Started by a user, it only shows.
 
@@ -256,6 +285,6 @@ changed this way is asked about at boot, like any other change.
 ## Tests
 
 `make -C src/pledge test` builds the command, `pledge.so` and a test program in the folder, then
-runs 69 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance,
+runs 72 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance,
 learning and debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-04; the
 unveil x cases are skipped where /tmp is noexec).

@@ -128,8 +128,11 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   your own); compiling happens on a filesystem of its own the policy exempts. rc.init loads the
   policy only when the running kernel holds the key, so another kernel never locks the system out.
 - `pledge` (in `cig-tools`): OpenBSD-style pledge and unveil for any program, on seccomp and
-  Landlock (`pledge -p "stdio rpath inet dns" -v r:/etc -- curl ...`). What Linux cannot do
-  like OpenBSD is in `docs/pledge.md`.
+  Landlock (`pledge -p "stdio rpath inet dns" -v r:/etc -- curl ...`). Every program a user
+  starts by name or from a launcher runs under its profile in `/etc/pledge` or the default one
+  (shells, terminals, compositors, doas and cig's tools excepted; never for root). `pledge -L`
+  learns a profile inside a ceiling, `pledge -i` shows and edits them (a TUI). What Linux
+  cannot do like OpenBSD is in `docs/pledge.md`.
 - GCC hardening plugins of linux-hardened (latent_entropy, stackleak, randstruct;
   the last two since linux rel 3: kernels built before have only latent_entropy).
 - Protocol families nothing on cig uses are not built (RDS, TIPC, ATM, X.25, Phonet,

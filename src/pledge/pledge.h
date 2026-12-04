@@ -34,6 +34,7 @@ int unveil_commit(int scope_signals, int scope_abstract_unix, int dns_only);
 int pledge_landlock_abi(void);
 const char *pledge_errmsg(void);
 void pledge_list(void);
+int pledge_filter_size(uint64_t set);    /* instructions, -1: does not fit */
 
 /* learning (pledge -L): calls outside the set wait for a supervisor (seccomp user
  * notification), which is handed the filter's listener through sock (left open) */

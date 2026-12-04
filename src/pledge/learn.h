@@ -18,6 +18,10 @@ int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, 
 
 #ifndef PLEDGE_PROFILES
 #define PLEDGE_PROFILES "/etc/pledge"
+/* pledge -U (root): links in /etc/pledge/bin for every program a profile may apply to (all of
+ * /usr/bin the default takes, and each profile of its own); stale ones removed */
+int profile_links(const char *pledge_bin, int verbose);
+
 #endif
 
 /* /etc/pledge/<name>: its promises (into promises), unveil lines (applied with unveil()), the
@@ -26,5 +30,9 @@ int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, 
  * program line, if any, goes into program. */
 int profile_load(const char *name, char *promises, size_t psize, char *program, int *noauto,
                  char *err, size_t esize);
+
+/* pledge -U (root): links in /etc/pledge/bin for every program a profile may apply to (all of
+ * /usr/bin the default takes, and each profile of its own); stale ones removed */
+int profile_links(const char *pledge_bin, int verbose);
 
 #endif

@@ -169,6 +169,12 @@ done < /etc/passwd
 # local additions
 [ -x /etc/rc.local ] && /etc/rc.local
 
+# pledge's links (docs/pledge.md): /etc/pledge/bin, first in users' PATH, starts programs under
+# their profile or the default one; made again for programs installed since the last boot
+if [ -d /etc/pledge ] && pledge -l 2>/dev/null | grep -q '^vt:'; then
+    pledge -U > /dev/null 2>&1 || echo "rc.init: pledge -U failed"
+fi
+
 # services: supervised by runsvdir
 # Layer 2 (optional, on when /etc/cig/listed-services exists; the installer asks): only services
 # from installed packages start. smoke links them into /run/service, which runsvdir supervises

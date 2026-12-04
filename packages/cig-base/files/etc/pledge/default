@@ -1,0 +1,19 @@
+# The default profile (docs/pledge.md): every program a user starts by name (through
+# /etc/pledge/bin, first in PATH) or from a launcher (pledge -a) runs under it, unless it has a
+# profile of its own or a skip line names it. Never for root. A line "off" turns it off.
+# It takes away what ordinary programs never need: ptrace, mounts, modules, namespaces,
+# io_uring, bpf(), keyrings, perf, userfaultfd, packet and other socket families, TIOCSTI,
+# changing the clock or the network, and becoming root (no_new_privs: doas and setuid
+# programs gain nothing under it, so anything that needs them is skipped).
+promises stdio rpath wpath cpath dpath fattr chown flock unix inet dns getpw proc exec id tty prot_exec drm route
+# shells, terminals, compositors and launchers: everything started from them would inherit it
+skip sh bash dash zsh fish ksh mksh oksh busybox
+skip foot alacritty kitty st xterm
+skip dwl sway labwc river Hyprland
+skip fuzzel rofi wmenu bemenu dmenu
+# privileges, cig's own tools (they ask doas), debuggers, sandboxes of their own, services
+skip doas su sudo login passwd
+skip smoke cigbuild cig-* pledge rc.*
+skip gdb strace ltrace valgrind unshare nsenter bwrap
+skip chromium chromium-browser firefox
+skip seatd pipewire wireplumber pipewire-pulse dbus-daemon

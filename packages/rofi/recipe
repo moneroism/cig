@@ -4,6 +4,7 @@
 # lightweight: trusted on first use.
 name=rofi
 version=2.1.2
+rel=2
 license="MIT"
 source="https://github.com/davatorium/rofi/releases/download/$version/rofi-$version.tar.xz"
 sha256="c56efd8fa64c20c847d9cfeac6ffbc94190196e7c8b64104b90fe7b57c679555"
@@ -12,3 +13,8 @@ makedepends="meson pkgconf flex bison wayland-protocols"
 style=meson
 group="desktop"
 meson_args="-Dxcb=disabled -Dwayland=enabled -Dcheck=disabled -Dimdkit=false"
+# cig: programs started from it go through pledge -a (files/etc/xdg; docs/pledge.md)
+do_install() {
+    style_install
+    cp -R "$PKGDIR/files/etc" "$DEST/"
+}

@@ -1,0 +1,6 @@
+/* cig: every program rofi starts goes through pledge -a: its profile in /etc/pledge, or the
+ * default one (docs/pledge.md). A user's ~/.config/rofi/config.rasi can set these again. */
+configuration {
+    run-command: "pledge -a -- {cmd}";
+    run-shell-command: "{terminal} -e pledge -a -- {cmd}";
+}

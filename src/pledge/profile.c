@@ -7,14 +7,19 @@
  *   unveil r /etc/ssl                 (perms r w x c; ~ = the home of the user running it)
  *   program /usr/bin/<name>           (the default; then /usr/sbin/<name>)
  *   noauto                            (no automatic unveils, as pledge -n)
- *   skip doas su smoke ...            (default only: programs it never applies to)
+ *   skip doas su smoke cig-*          (default only: programs it never applies to)
+ *   off                               (turned off; the default applies instead)
  * Only root's: a profile (or the folder) another user can change is refused. */
+#include <dirent.h>
 #include <errno.h>
+#include <fnmatch.h>
 #include <limits.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 #include "pledge.h"
@@ -31,17 +36,31 @@ static int roots(const char *path, char *err, size_t esize)
     return 0;
 }
 
-/* skip lines of the default profile: is name among them? */
+/* skip lines of the default profile: does a name or pattern there match name? */
 static int skipped(const char *s, const char *name)
 {
-    size_t n = strlen(name);
+    char w[128];
     while (*s) {
         while (*s == ' ' || *s == '\t') s++;
         size_t l = strcspn(s, " \t");
-        if (l == n && !strncmp(s, name, n)) return 1;
+        if (!l) break;
+        snprintf(w, sizeof w, "%.*s", (int)(l < sizeof w ? l : sizeof w - 1), s);
+        if (!fnmatch(w, name, 0)) return 1;
         s += l;
     }
     return 0;
+}
+
+/* missing, or turned off (a line "off"): 1 */
+static int is_off(const char *file)
+{
+    FILE *f = fopen(file, "re");
+    if (!f) return 1;
+    char l[256];
+    int off = 0;
+    while (!off && fgets(l, sizeof l, f)) off = !strcmp(l, "off\n") || !strcmp(l, "off");
+    fclose(f);
+    return off;
 }
 
 int profile_load(const char *name, char *promises, size_t psize, char *program, int *noauto,
@@ -54,9 +73,11 @@ int profile_load(const char *name, char *promises, size_t psize, char *program, 
     }
     snprintf(file, sizeof file, "%s/%s", PLEDGE_PROFILES, name);
     int dflt = 0;
-    if (access(file, F_OK) < 0) {     /* none of its own: the default, unless it skips name */
+    if (is_off(file)) {
+        /* none of its own (or it is off): the default, never for root (its tools need
+         * mounts, modules, ...), unless a skip line names the program */
         snprintf(file, sizeof file, "%s/default", PLEDGE_PROFILES);
-        if (access(file, F_OK) < 0) return -2;
+        if (getuid() == 0 || is_off(file)) return -2;
         dflt = 1;
     }
     if (roots(PLEDGE_PROFILES, err, esize) < 0 || roots(file, err, esize) < 0) return -1;
@@ -97,6 +118,7 @@ int profile_load(const char *name, char *promises, size_t psize, char *program, 
             snprintf(program, PATH_MAX, "%s", s + 8);
         } else if (!strcmp(s, "noauto")) {
             *noauto = 1;
+        } else if (!strcmp(s, "off")) {
         } else if (dflt && !strncmp(s, "skip ", 5)) {
             if (skipped(s + 5, name)) { fclose(f); return -2; }
         } else {
@@ -114,4 +136,93 @@ bad:
     snprintf(err, esize, "%s line %d: not understood: %s", file, n, line);
     fclose(f);
     return -1;
+}
+
+/* ---- the links ------------------------------------------------------------------------------ */
+
+static int set_id(const char *p)        /* setuid, setgid or file capabilities */
+{
+    struct stat st;
+    if (stat(p, &st) < 0 || !S_ISREG(st.st_mode)) return 1;
+    if (st.st_mode & 06000) return 1;
+    return getxattr(p, "security.capability", NULL, 0) >= 0;
+}
+
+static int in_skip(const char *skips, const char *name)
+{
+    char w[128];
+    const char *s = skips;
+    while (*s) {
+        while (*s == ' ' || *s == '\t' || *s == '\n') s++;
+        size_t l = strcspn(s, " \t\n");
+        if (!l) break;
+        snprintf(w, sizeof w, "%.*s", (int)(l < sizeof w ? l : sizeof w - 1), s);
+        if (!fnmatch(w, name, 0)) return 1;
+        s += l;
+    }
+    return 0;
+}
+
+int profile_links(const char *pledge_bin, int verbose)
+{
+    char bindir[512], f[PATH_MAX], l[PATH_MAX];
+    snprintf(bindir, sizeof bindir, "%s/bin", PLEDGE_PROFILES);
+    if ((mkdir(PLEDGE_PROFILES, 0755) < 0 && errno != EEXIST) ||
+        (mkdir(bindir, 0755) < 0 && errno != EEXIST) ||
+        chmod(PLEDGE_PROFILES, 0755) < 0 || chmod(bindir, 0755) < 0) {
+        fprintf(stderr, "pledge: %s: %s\n", bindir, strerror(errno));
+        return -1;
+    }
+    /* the default's skip lines; without a default (or off), only programs with a profile */
+    static char skips[8192];
+    skips[0] = 0;
+    snprintf(f, sizeof f, "%s/default", PLEDGE_PROFILES);
+    int dflt = !is_off(f);
+    if (dflt) {
+        FILE *d = fopen(f, "re");
+        char line[1024];
+        while (d && fgets(line, sizeof line, d))
+            if (!strncmp(line, "skip ", 5) && strlen(skips) + strlen(line) < sizeof skips)
+                strcat(skips, line + 4);
+        if (d) fclose(d);
+    }
+    int made = 0, gone = 0;
+    /* wanted: every program in /usr/bin the default may take (not setuid or with
+     * capabilities, not a BusyBox applet, not skipped), and every profile of its own */
+    DIR *u = opendir("/usr/bin");
+    struct dirent *e;
+    while (dflt && u && (e = readdir(u))) {
+        if (e->d_name[0] == '.' || !strcmp(e->d_name, "pledge")) continue;
+        snprintf(f, sizeof f, "/usr/bin/%s", e->d_name);
+        char real[PATH_MAX];
+        if (!realpath(f, real) || access(real, X_OK) < 0 || set_id(real)) continue;
+        const char *b = strrchr(real, '/') + 1;
+        if (!strcmp(b, "busybox") || !strcmp(b, "pledge") || in_skip(skips, e->d_name)) continue;
+        snprintf(l, sizeof l, "%s/%s", bindir, e->d_name);
+        if (symlink(pledge_bin, l) == 0) made++;
+    }
+    if (u) closedir(u);
+    DIR *p = opendir(PLEDGE_PROFILES);
+    while (p && (e = readdir(p))) {
+        if (e->d_name[0] == '.' || !strcmp(e->d_name, "default") || !strcmp(e->d_name, "bin")) continue;
+        snprintf(f, sizeof f, "%s/%s", PLEDGE_PROFILES, e->d_name);
+        snprintf(l, sizeof l, "%s/%s", bindir, e->d_name);
+        if (!is_off(f) && symlink(pledge_bin, l) == 0) made++;
+    }
+    if (p) closedir(p);
+    /* links nothing applies to any more go */
+    DIR *b = opendir(bindir);
+    while (b && (e = readdir(b))) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(f, sizeof f, "%s/%s", PLEDGE_PROFILES, e->d_name);
+        snprintf(l, sizeof l, "/usr/bin/%s", e->d_name);
+        char real[PATH_MAX];
+        int keep = !is_off(f) ||
+                   (dflt && realpath(l, real) && !set_id(real) && !in_skip(skips, e->d_name) &&
+                    strcmp(strrchr(real, '/') + 1, "busybox"));
+        if (!keep && unlinkat(dirfd(b), e->d_name, 0) == 0) gone++;
+    }
+    if (b) closedir(b);
+    if (verbose) printf("pledge: %d link(s) made, %d removed (%s)\n", made, gone, bindir);
+    return 0;
 }

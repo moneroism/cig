@@ -3,7 +3,7 @@
 # version = the cig release (VERSION in the repository root).
 name=cig-base
 version=$(cat "$CIG_REPO/VERSION")
-rel=22
+rel=23
 license="GPL-3.0-or-later"
 source=""
 sha256=""
@@ -12,7 +12,7 @@ group="base"
 
 # files the user may edit: kept on reinstall, new version saved as *.new
 config_files="etc/sysctl.conf etc/mdev.conf etc/profile etc/shells etc/issue
-    etc/wpa_supplicant/wpa_supplicant.conf"
+    etc/wpa_supplicant/wpa_supplicant.conf etc/pledge/default"
 
 do_build() { :; }
 do_install() {
@@ -43,4 +43,7 @@ post_install() {
     for s in getty-tty1 getty-tty2; do
         [ -e "/etc/service/$s" ] || ln -s "/etc/sv/$s" "/etc/service/$s"
     done
+    # the default pledge profile: the links in /etc/pledge/bin (rc.init makes them again at
+    # every boot, for programs installed since)
+    if command -v pledge >/dev/null && pledge -l | grep -q '^vt:'; then pledge -U >/dev/null || true; fi
 }

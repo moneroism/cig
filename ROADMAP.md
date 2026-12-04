@@ -411,7 +411,20 @@ docs/pledge.md: a profile contains an attacked program but does not stop its use
 `/usr/bin/<name>` directly, and a pledged program's children keep its promises. Tested in the
 dev VM: curl learned as root for a user, then started through PATH: writing outside the
 unveiled folders refused; the TUI turns profiles on and off, edits and learns them; read-only
-for users. Next: profiles shipped for common programs; filesystem isolation beyond Landlock.
+for users.
+**Every user program under pledge** (2026-12-04, developer: "every app launches with pledge if
+possible", and learning must not run unrestricted): learning runs inside a ceiling (-p, -v;
+default every promise, so ptrace, mounts, namespaces, ... are refused while learning too);
+seccomp and Landlock calls always allowed (they only narrow), so profiles stack on a pledged
+parent; `/etc/pledge/default` (cig-base, on) for every program a user starts by name or from
+fuzzel/rofi (`pledge -a`), never for root, with skip lines for shells, terminals, compositors,
+launchers, doas/su, cig's tools, debuggers and Chromium (no_new_privs: nothing under pledge
+becomes root); `pledge -U` links every eligible /usr/bin program (not setuid/capabilities, not
+BusyBox applets; at install and every boot). Unlisted ioctls fail with ENOTTY, io_uring_setup
+with ENOSYS (probing programs go on). Filter rebuilt short (1,500 -> 470 instructions for the
+default; start cost on cig's hardened JIT 14 ms -> 3.5 ms). Tested in the dev VM as a user: all
+491 linked programs started (--version) without a kill; git, gcc (compile and link), python,
+curl, xz, meson under the default. Next: filesystem isolation beyond Landlock (decision).
 
 **Packages from Alpine Linux** (2026-11-30, developer's request): `cigbuild alpine <name>` checks
 an Alpine package against Alpine's signed index (and its own signature and data hash), writes a
