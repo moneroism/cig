@@ -1,3 +1,5 @@
 #!/bin/sh
-# ask sinit (PID 1) to reboot
+# ask sinit (PID 1) to reboot; a user goes through doas, which lets wheel do this without a
+# password (opendoas' /etc/doas.conf)
+[ "$(id -u)" = 0 ] || exec doas reboot
 exec kill -INT 1

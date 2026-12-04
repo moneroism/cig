@@ -1,6 +1,7 @@
 # opendoas - run commands as root (members of wheel). The only setuid program.
 name=opendoas
 version=6.8.2
+rel=2
 license="ISC"
 source="https://github.com/Duncaen/OpenDoas/releases/download/v$version/opendoas-$version.tar.xz"
 signature="https://github.com/Duncaen/OpenDoas/releases/download/v$version/opendoas-$version.tar.xz.sig"
@@ -14,7 +15,12 @@ do_build() {
 do_install() {
     make DESTDIR="$DEST" install
     mkdir -p "$DEST/etc"
-    printf '# members of wheel may run commands as root\npermit persist :wheel\n' > "$DEST/etc/doas.conf"
+    # the last matching rule wins: poweroff and reboot (cig-base's, by name, no arguments) need
+    # no password; remove those lines to be asked
+    printf '%s\n' '# members of wheel may run commands as root' 'permit persist :wheel' \
+        '# and power off or restart without a password' \
+        'permit nopass :wheel cmd poweroff args' 'permit nopass :wheel cmd reboot args' \
+        > "$DEST/etc/doas.conf"
 }
 post_install() {
     grep -q '^wheel:' /etc/group || echo 'wheel:x:10:' >> /etc/group

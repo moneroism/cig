@@ -473,8 +473,10 @@ Also in this phase:
   files too since 2026-11-03; signed tags need git on the device and stay pinned; later
   minisign/signify),
   optional glibc compatibility for prebuilt upstream binaries
-- `sudo` compatibility command that calls doas
-- user power helper (poweroff/reboot without doas)
+- ~~`sudo` compatibility command that calls doas~~ (done 2026-12-04: optional component
+  `doas-sudo`; other sudo options stop with a message)
+- ~~user power helper (poweroff/reboot without doas)~~ (done 2026-12-04: `nopass` doas rules for
+  wheel; the wrappers call doas themselves, so a user types `poweroff`)
 - Python removed from finished systems (build tool only)
 
 ### Phase 7 – Code quality

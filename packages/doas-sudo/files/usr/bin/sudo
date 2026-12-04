@@ -1,0 +1,56 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# sudo - runs doas (cig has no sudo): who may do what is /etc/doas.conf's, not sudoers.
+#   sudo [-n] [-u user] command...   doas [-n] [-u user] command...
+#   sudo -s [command...]             a shell (as $SHELL -c "command...")
+#   sudo -i [command...]             the target user's login shell, in their home
+#   sudo -k | -K                     forget the password (doas -L)
+#   sudo -v                          ask for the password now (doas true)
+#   sudo -E / --preserve-env         not possible per call: doas keeps what doas.conf's keepenv
+#                                    or setenv say; a warning, then the command
+# Other options (-l, -S, -A, -b, -e, -g, ...) stop with a message.
+me=sudo
+die() { echo "$me: $*" >&2; exit 1; }
+nonint= user= shell= login=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --) shift; break ;;
+        -n|--non-interactive) nonint=-n ;;
+        -u|--user) [ $# -ge 2 ] || die "$1 needs a user"; user=$2; shift ;;
+        -u*) user=${1#-u} ;;
+        --user=*) user=${1#--user=} ;;
+        -s|--shell) shell=1 ;;
+        -i|--login) login=1 ;;
+        -k|-K|--reset-timestamp|--remove-timestamp) exec doas -L ;;
+        -v|--validate) exec doas $nonint true ;;
+        -E|--preserve-env|--preserve-env=*)
+            echo "$me: $1 is not supported: doas passes on only what /etc/doas.conf allows (keepenv, setenv)" >&2 ;;
+        -h|--help) sed -n '4,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -V|--version) echo "sudo for cig: runs doas"; exit 0 ;;
+        -?*) die "$1 is not supported (this sudo runs doas; see doas(1) and /etc/doas.conf)" ;;
+        *) break ;;
+    esac
+    shift
+done
+# doas with -n and -u when given; $nonint is empty or -n
+run() {
+    if [ -n "$user" ]; then exec doas $nonint -u "$user" -- "$@"; fi
+    exec doas $nonint -- "$@"
+}
+if [ -n "$login" ]; then
+    # the target's login shell from passwd, started in their home; a command goes to its -c
+    run /bin/sh -c '
+        IFS=: read -r _ _ _ _ _ home sh <<EOT
+$(grep "^$(id -un):" /etc/passwd)
+EOT
+        cd "${home:-/}" || exit 1
+        [ -n "$1" ] && exec "${sh:-/bin/sh}" -l -c "$1"
+        exec "${sh:-/bin/sh}" -l' sudo "$*"
+fi
+if [ -n "$shell" ]; then
+    [ $# -gt 0 ] || run "${SHELL:-/bin/sh}"
+    run "${SHELL:-/bin/sh}" -c "$*"
+fi
+[ $# -gt 0 ] || die "usage: sudo [-n] [-u user] [-s | -i] command... (sudo -h)"
+run "$@"

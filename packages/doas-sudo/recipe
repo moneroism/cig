@@ -1,0 +1,13 @@
+# doas-sudo - a sudo command for scripts and habits that expect one: it runs doas
+# Part of cig (files/usr/bin/sudo, a shell script). sudo's own options are translated where doas
+# has the same thing; anything else stops with a message rather than doing something different.
+name=doas-sudo
+version=$(cat "$CIG_REPO/VERSION")
+license="GPL-3.0-or-later"
+source=""
+sha256=""
+depends="opendoas"
+style=custom
+group="tools"
+do_build() { :; }
+do_install() { install -D -m 755 "$PKGDIR/files/usr/bin/sudo" "$DEST/usr/bin/sudo"; }

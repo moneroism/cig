@@ -12,7 +12,7 @@ skip foot alacritty kitty st xterm
 skip dwl sway labwc river Hyprland
 skip fuzzel rofi wmenu bemenu dmenu
 # privileges, cig's own tools (they ask doas), debuggers, sandboxes of their own, services
-skip doas su sudo login passwd
+skip doas su sudo login passwd poweroff reboot
 skip smoke cigbuild cig-* pledge rc.*
 skip gdb strace ltrace valgrind unshare nsenter bwrap
 skip chromium chromium-browser firefox
