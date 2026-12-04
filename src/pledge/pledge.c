@@ -23,6 +23,8 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -434,6 +436,67 @@ int pledge_install(uint64_t set, const void *execptr)
         return -1;
     }
     return 0;
+}
+
+/* ---- learning ------------------------------------------------------------------------------- */
+
+int pledge_install_learn(uint64_t set, const void *execptr, int sock)
+{
+    static struct prog p;
+    if (build(&p, set, execptr, SECCOMP_RET_USER_NOTIF) < 0) {
+        snprintf(errmsg, sizeof errmsg, "the filter does not fit");
+        errno = E2BIG;
+        return -1;
+    }
+    struct sock_fprog fp = {(unsigned short)p.n, p.f};
+    int fd;
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0 ||
+        (fd = (int)syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &fp)) < 0) {
+        snprintf(errmsg, sizeof errmsg, "seccomp: %s", strerror(errno));
+        return -1;
+    }
+    /* the listener to the supervisor (sendmsg is stdio) */
+    char c = 'L', cbuf[CMSG_SPACE(sizeof(int))];
+    struct iovec io = {&c, 1};
+    struct msghdr m = {.msg_iov = &io, .msg_iovlen = 1, .msg_control = cbuf, .msg_controllen = sizeof cbuf};
+    struct cmsghdr *cm = CMSG_FIRSTHDR(&m);
+    cm->cmsg_level = SOL_SOCKET;
+    cm->cmsg_type = SCM_RIGHTS;
+    cm->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(cm), &fd, sizeof fd);
+    int ok = sendmsg(sock, &m, 0) == 1;
+    close(fd);
+    close(sock);
+    if (!ok) snprintf(errmsg, sizeof errmsg, "learn: no supervisor (%s)", strerror(errno));
+    return ok ? 0 : -1;
+}
+
+static int cond_true(const struct cond *k, const uint64_t args[6])
+{
+    if (k->wide) return args[k->arg] == k->val;
+    int eq = ((uint32_t)args[k->arg] & k->mask) == (uint32_t)k->val;
+    return k->ne ? !eq : eq;
+}
+
+uint64_t pledge_candidates(int nr, const uint64_t args[6])
+{
+    uint64_t m = 0;
+    for (size_t r = 0; r < NRULES; r++) {
+        const struct rule *x = &rules[r];
+        /* internal ones (the loader, pledge's own exec) and error have no name */
+        if (x->nr != nr || x->err || !pledge_name(x->promise)) continue;
+        int ok = 1;
+        for (int c = 0; c < x->n && ok; c++) ok = cond_true(&x->c[c], args);
+        if (ok) m |= PBIT(x->promise);
+    }
+    return m;
+}
+
+const char *pledge_name(int bit)
+{
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (names[i].bit == bit && bit != P_ERROR) return names[i].name;
+    return NULL;
 }
 
 /* ---- unveil: Landlock ---------------------------------------------------------------------- */

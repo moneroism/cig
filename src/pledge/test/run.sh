@@ -58,6 +58,9 @@ if [ "${abi:-0}" -ge 4 ]; then
 fi
 expect killed "dns: no MPTCP (Landlock's port rule is TCP only)" -- "$P" -p "stdio dns" -- "$A" mptcp
 expect failed "unknown promise refused" -- "$P" -p "stdio audio" -- true
+# learning (seccomp user notification)
+expect ok     "-L: cat learns rpath" -- sh -c "'$P' -L -o - -- cat '$T/file' 2>/dev/null | grep -qx 'promises stdio rpath'"
+expect ok     "-L: a socket learns inet, never dns" -- sh -c "'$P' -L -o - -- '$A' socket-plain 2>/dev/null | grep -qx 'promises stdio inet'"
 # pledge(), called by the program
 expect killed "no new executable memory" -- "$A" anonexec
 expect ok     "prot_exec: executable memory" -- "$A" anonexec-ok

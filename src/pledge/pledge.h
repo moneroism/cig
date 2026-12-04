@@ -35,4 +35,11 @@ int pledge_landlock_abi(void);
 const char *pledge_errmsg(void);
 void pledge_list(void);
 
+/* learning (pledge -L): calls outside the set wait for a supervisor (seccomp user
+ * notification), which is handed the filter's listener through sock */
+int pledge_install_learn(uint64_t set, const void *execptr, int sock);
+/* the promises whose rules would allow this call (bits); 0: none would */
+uint64_t pledge_candidates(int nr, const uint64_t args[6]);
+const char *pledge_name(int bit);       /* NULL: not a promise one can name */
+
 #endif

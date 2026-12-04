@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 moneroism
+ * learn.h - pledge -L (learn.c) and the profiles in /etc/pledge (profile.c). */
+#ifndef LEARN_H
+#define LEARN_H
+
+#include <stddef.h>
+
+/* runs cmd (exe: its file) handing every call outside stdio to us; reports the promises (and
+ * the paths, when its memory is readable) and writes them as a profile to out ("-": stdout).
+ * user (root only): the program runs as that user, root reads its memory for the paths.
+ * Returns the program's exit status, -1 when learning could not start. */
+int pledge_learn(const char *exe, char **cmd, int dynamic, const char *preload, const char *out,
+                 const char *user);
+
+#ifndef PLEDGE_PROFILES
+#define PLEDGE_PROFILES "/etc/pledge"
+#endif
+
+/* /etc/pledge/<name>: its promises (into promises), unveil lines (applied with unveil()), the
+ * program to start (into program) and noauto. Returns the number of unveils, -1 on an error
+ * (message in pledge_errmsg-style text in err). */
+int profile_load(const char *name, char *promises, size_t psize, char *program, int *noauto,
+                 char *err, size_t esize);
+
+#endif

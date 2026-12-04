@@ -400,8 +400,18 @@ EVIOCREVOKE, for seatd); inotify in `stdio`/`rpath`. udhcpc (with its script), s
 run under pledge and unveil (docs/pledge.md, "cig's services"); tested in the dev VM: a lease
 with address, route and resolv.conf; dwl through seatd (card and input devices opened and
 closed, the VT released); the system bus answers. 62 tests. Not yet: wpa_supplicant,
-bluetoothd, iwd, chrony, unbound, sshd. Proposed next (developer): profiles for programs
-started by users, and `pledge -i`, a TUI listing pledged processes and editing profiles.
+bluetoothd, iwd, chrony, unbound, sshd.
+**Profiles, learning and `pledge -i`** (2026-12-04, developer: "every process under pledge, at
+least non-root ones; pledge -i to see and manage them in a TUI"): `/etc/pledge/<name>` with a
+link in `/etc/pledge/bin` (first in PATH) starts `/usr/bin/<name>` under the profile; `pledge -L`
+learns the promises (seccomp user notification, unprivileged) and, as root with `-u <user>`, the
+paths; `pledge -i` (ncurses, `/usr/lib/cig/pledge-ui`) lists processes with their seccomp state
+and edits, toggles and learns profiles. Off by default, per program. Limits stated in
+docs/pledge.md: a profile contains an attacked program but does not stop its user from running
+`/usr/bin/<name>` directly, and a pledged program's children keep its promises. Tested in the
+dev VM: curl learned as root for a user, then started through PATH: writing outside the
+unveiled folders refused; the TUI turns profiles on and off, edits and learns them; read-only
+for users. Next: profiles shipped for common programs; filesystem isolation beyond Landlock.
 
 **Packages from Alpine Linux** (2026-11-30, developer's request): `cigbuild alpine <name>` checks
 an Alpine package against Alpine's signed index (and its own signature and data hash), writes a

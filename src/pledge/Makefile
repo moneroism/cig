@@ -3,6 +3,7 @@
 # pledge - OpenBSD-style pledge and unveil on Linux (seccomp + Landlock), C, libc only.
 #   pledge     the command
 #   pledge.so  its LD_PRELOAD part for dynamically linked programs
+#   pledge-ui  pledge -i: profiles and pledged processes (the one part with ncurses)
 CC      ?= cc
 CFLAGS  ?= -O2 -pipe
 CFLAGS  += -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE \
@@ -11,12 +12,16 @@ CFLAGS  += -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE \
            -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC
 LDFLAGS ?= -Wl,-z,relro,-z,now
 PRELOAD ?= /usr/lib/cig/pledge.so
-CFLAGS  += -DPLEDGE_PRELOAD='"$(PRELOAD)"'
+UI      ?= /usr/lib/cig/pledge-ui
+CFLAGS  += -DPLEDGE_PRELOAD='"$(PRELOAD)"' -DPLEDGE_UI='"$(UI)"'
 
-all: pledge pledge.so
+all: pledge pledge.so pledge-ui
 
-pledge: main.c pledge.c pledge.h
-	$(CC) $(CFLAGS) -pie -o $@ main.c pledge.c $(LDFLAGS) -pie
+pledge: main.c pledge.c learn.c profile.c pledge.h learn.h
+	$(CC) $(CFLAGS) -pie -o $@ main.c pledge.c learn.c profile.c $(LDFLAGS) -pie
+
+pledge-ui: ui.c pledge.c pledge.h learn.h
+	$(CC) $(CFLAGS) -pie -o $@ ui.c pledge.c $(LDFLAGS) -pie -lncursesw
 
 pledge.so: preload.c pledge.c pledge.h
 	$(CC) $(CFLAGS) -shared -o $@ preload.c pledge.c $(LDFLAGS)
@@ -32,6 +37,6 @@ test:
 	sh test/run.sh $(CURDIR)
 
 clean:
-	rm -f pledge pledge.so test/api
+	rm -f pledge pledge.so pledge-ui test/api
 
 .PHONY: all test clean

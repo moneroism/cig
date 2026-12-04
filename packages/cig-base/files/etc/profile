@@ -1,4 +1,5 @@
-export PATH=/usr/bin:/usr/sbin
+# /etc/pledge/bin first: a program with a profile there starts under pledge (docs/pledge.md)
+export PATH=/etc/pledge/bin:/usr/bin:/usr/sbin
 umask 027
 PS1='\u@\h:\w\$ '
 [ -d "/run/user/$(id -u)" ] && export XDG_RUNTIME_DIR="/run/user/$(id -u)"

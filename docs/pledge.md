@@ -14,7 +14,9 @@ listed below.
 
 ```
 pledge [-p promises] [-v perms:path]... [-n] [-V] [-d] -- command [argument...]
+pledge -L [-o profile] [-u user] -- command [argument...]    learn what a program needs
 pledge -l                      the promises and the system calls each allows
+pledge -i                      profiles and pledged processes (a TUI)
 
 pledge -p "stdio rpath inet dns" -v r:/etc -- curl -s https://example.org
 pledge -p "stdio rpath wpath cpath" -v r:/etc -v rwc:/var/lib/foo -- foo
@@ -75,6 +77,77 @@ Refused whatever is promised: new namespaces, x32 system calls, `TIOCSTI`, socke
 families (netlink other than route, Bluetooth, …), `ptrace`, the `bpf()` system call, `io_uring`,
 module loading, and everything else not listed. Unsupported OpenBSD promises (`audio`, `video`,
 `pf`, `vmm`, `disklabel`) are refused by name: pledge does not start the program.
+
+## Profiles: programs started under pledge by themselves
+
+A profile is a file `/etc/pledge/<name>`. It applies when a link `/etc/pledge/bin/<name>`
+points at `pledge`. `/etc/profile` puts `/etc/pledge/bin` first in `PATH`. So anyone who starts
+`<name>` from a shell, a launcher or the compositor gets `/usr/bin/<name>` under the profile.
+Everything is off until a profile is turned on.
+
+```
+# /etc/pledge/curl
+promises stdio rpath cpath inet
+unveil r /etc/ssl
+unveil rwc /tmp
+unveil r ~/.curlrc          ~ = the home of the user who runs it
+program /usr/bin/curl       the default: /usr/bin/<name>, then /usr/sbin/<name>
+noauto                      no automatic unveils (as -n)
+```
+
+- Only root's: pledge refuses a profile, or `/etc/pledge`, that another user can change.
+- An unveiled path that does not exist is left out: it stays out of reach.
+- `/etc/pledge` and `/etc/pledge/bin` must be `0755`. `pledge -i` sets that. A user who cannot
+  enter `/etc/pledge/bin` gets the program from `/usr/bin`, unconfined.
+- A change applies when the program next starts. A running process keeps its filter.
+
+**What a profile does not do:**
+- **It contains, it does not enforce.** A profile limits what a program can do when it is
+  attacked (a bad file, a bad web page). A user who wants to run the program without it can
+  start `/usr/bin/<name>` by its full path. Enforcing per-program rules against the user
+  needs a kernel LSM with profiles (AppArmor, SELinux), a dependency cig does not have.
+- **Programs that start others pass their limits on.** A filter can only be added to. A
+  program started by a pledged one keeps the parent's promises, and its own profile is not
+  applied: the parent's filter may not allow pledge's seccomp and Landlock calls. Profiles fit
+  programs that start nothing (curl, a viewer, a player), and services. A shell, terminal or
+  compositor under a profile would cap everything started from it.
+
+## Learning: pledge -L
+
+```
+pledge -L -- curl -sO https://example.org/file           what curl needed, on stderr
+doas pledge -L -u alice -o /etc/pledge/curl -- curl ...  root learns, curl runs as alice
+```
+
+The program runs with every call allowed. Each call outside `stdio` stops in the kernel until
+pledge has seen it (seccomp user notification), then goes on. When the program ends, pledge
+prints the promises that would have allowed every call it made: the least powerful ones first,
+`dns` never (its port-53 rule is Landlock's, which learning cannot see; `inet` covers it).
+Calls no promise allows are listed by number.
+
+Paths: pledge reads them from the program's memory. On cig only root may do that
+(`kernel.yama.ptrace_scope=2`). Run by a user, `-L` learns promises only. With `doas pledge -L
+-u <user>`, the program runs as that user and pledge, as root, also learns the paths.
+- Files opened become `r` or `rw`.
+- Creating or removing becomes `rwc` on the folder.
+- A folder with four or more entries used becomes one line.
+- `/usr` is left out (unveiled automatically), and the home folder is written as `~`.
+- `stat`, `access` and `readlink` are not recorded: Landlock does not restrict them.
+
+Learning sees only the paths the program took that time. Check the result, then use the
+program the way it is used day to day. A refused call kills it with SIGSYS (exit status 159);
+root sees the call in `dmesg`.
+
+## pledge -i
+
+A TUI (ncurses; `/usr/lib/cig/pledge-ui`):
+- **Processes:** every process the user may see (with `hidepid`, a user sees their own), its
+  seccomp state (`filter` for pledge and other sandboxes, such as Chromium's) and whether a
+  profile starts it.
+- **Profiles:** turn them on and off, edit their promises and paths, make a new one, learn one
+  (`pledge -L`, as `DOAS_USER` when started with doas).
+
+Changing needs root (`doas pledge -i`). Started by a user, it only shows.
 
 ## How it works
 
@@ -168,6 +241,6 @@ changed this way is asked about at boot, like any other change.
 ## Tests
 
 `make -C src/pledge test` builds the command, `pledge.so` and a test program in the folder, then
-runs 62 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance and
-debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-04; the
+runs 64 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance,
+learning and debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-04; the
 unveil x cases are skipped where /tmp is noexec).
