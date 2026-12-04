@@ -160,6 +160,47 @@ void remove_with_depends(char **names, int n)
 	sv_free(&freed);
 }
 
+/* build dependencies (reason build) that nothing installed needs, then what only they needed:
+ * Python, meson and the like are on the system only while something is compiled. Their package
+ * files stay in $CIG_VAR/pkgs, so the next build installs them again in seconds. Kept with
+ * /etc/cig/keep-build-deps, or one by one with smoke mark explicit <name>. Returns how many
+ * packages went. */
+size_t remove_build_deps(void)
+{
+	struct strv freed = { 0 };
+	size_t before = inv_count();
+	bool changed = true;
+	char *keep = xasprintf("%s/etc/cig/keep-build-deps", ROOT);
+	bool kept = exists(keep);
+	free(keep);
+	if (kept)
+		return 0;
+	while (changed) {
+		struct strv cand = { 0 };
+		changed = false;
+		for (size_t i = 0; i < inv_count(); i++)
+			if (!strcmp(inv_at(i)->reason, "build"))
+				sv_push(&cand, inv_at(i)->name);
+		for (size_t i = 0; i < cand.n; i++) {
+			struct strv users = { 0 };
+			if (!inv_get(cand.v[i]))
+				continue;
+			needed_by(cand.v[i], &users);
+			if (users.n == 0) {
+				info("%s: only needed to compile", cand.v[i]);
+				push_depends(&freed, cand.v[i]);
+				remove_pkg(cand.v[i], false);
+				changed = true;
+			}
+			sv_free(&users);
+		}
+		sv_free(&cand);
+	}
+	autoremove(&freed);
+	sv_free(&freed);
+	return before - inv_count();
+}
+
 /* dependencies nothing needs any more: all of them (only = NULL), or only those in *only
  * and what they depend on (smoke remove: the removed packages' own, never other orphans) */
 void autoremove(struct strv *only)

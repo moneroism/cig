@@ -484,7 +484,10 @@ Also in this phase:
   `doas-sudo`; other sudo options stop with a message)
 - ~~user power helper (poweroff/reboot without doas)~~ (done 2026-12-04: `nopass` doas rules for
   wheel; the wrappers call doas themselves, so a user types `poweroff`)
-- Python removed from finished systems (build tool only)
+- Python removed from finished systems (build tool only) (2026-12-04: build-tools no longer
+  pulls in Python and meson; recipes that need them name them in makedepends, and smoke add /
+  update remove packages installed only to compile something afterwards, unless
+  /etc/cig/keep-build-deps exists)
 
 ### Phase 7 – Code quality
 

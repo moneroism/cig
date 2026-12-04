@@ -140,6 +140,19 @@ Otherwise
 writes a local recipe from its newest stable release, which
 .Nm
 shows, marked as not reviewed, before it asks; it is always compiled here.
+.Pp
+After
+.Cm add
+and
+.Cm update ,
+packages that were installed only to compile something
+.Pq reason Sy build ,
+such as Python and meson, are removed again when nothing installed needs them.
+Their package files stay, so the next build installs them in seconds.
+.Ql smoke mark explicit Ar name
+keeps one;
+.Pa /etc/cig/keep-build-deps
+keeps them all.
 .It Cm install Ar ...
 The same as
 .Cm add .
@@ -282,6 +295,8 @@ The user's own words:
 lines, looked up first.
 .It Pa /usr/share/cig/names
 cig's words.
+.It Pa /etc/cig/keep-build-deps
+Keep packages installed only to compile something (a development system).
 .It Pa /var/cig/local/packages
 Local recipes
 .Pq Sy alpine- Ns Ar name .

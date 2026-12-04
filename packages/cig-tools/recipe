@@ -5,7 +5,7 @@
 # (src/pledge: OpenBSD-style pledge and unveil, docs/pledge.md).
 name=cig-tools
 version=$(cat "$CIG_REPO/VERSION")
-rel=35
+rel=36
 # smoke signs for Layer 3 (IMA) with OpenSSL's libcrypto (developer, 2026-12-02); pledge -i is
 # an ncurses TUI (pledge-ui, developer 2026-12-04)
 depends="openssl ncurses"
@@ -33,7 +33,7 @@ do_install() {
     cp "$CIG_REPO/cigbuild" "$s/"
     install -m 755 "$WORK/src/smoke/smoke" "$s/smoke"
     cp "$CIG_REPO/names" "$CIG_REPO/release-key" "$s/"   # release-key: which keys sign cig releases (smoke update)
-    cp -R "$CIG_REPO/lib" "$CIG_REPO/packages" "$CIG_REPO/keys" "$CIG_REPO/src" "$CIG_REPO/assets" "$CIG_REPO/libre" "$s/"   # keys: gpgv checks sources against them; src, assets: used by recipes; libre: the libre-meter's data
+    cp -R "$CIG_REPO/lib" "$CIG_REPO/packages" "$CIG_REPO/keys" "$CIG_REPO/src" "$CIG_REPO/assets" "$CIG_REPO/libre" "$CIG_REPO/man" "$s/"   # keys: gpgv checks sources against them; src, assets, man: used by recipes (cig-tools built from an installed copy too); libre: the libre-meter's data
     local d   # sources only: a build left in the checkout (on the host: glibc) must not ship
     for d in "$s"/src/*/; do [ ! -f "$d/Makefile" ] || make -C "$d" clean >/dev/null; done
     chmod -R u+rwX,go+rX,go-w "$s"          # readable for all, keep execute bits

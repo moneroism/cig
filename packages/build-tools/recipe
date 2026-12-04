@@ -1,11 +1,15 @@
 # build-tools - compilers and build tools, needed to compile and update packages on this system
 # Meta package: installs nothing itself, only pulls in its dependencies.
+# No Python and no meson (Python): a recipe that needs them names them in makedepends, smoke
+# installs them for that build and removes them afterwards (remove_build_deps), so a finished
+# system has no Python interpreter lying around.
 name=build-tools
 version=1
+rel=2
 license="GPL-3.0-or-later"
 source=""
 sha256=""
-depends="gcc binutils make m4 gawk bison flex perl python meson samurai pkgconf
+depends="gcc binutils make m4 gawk bison flex perl samurai pkgconf
     autoconf automake libtool linux-headers elfutils openssl gmp mpfr mpc"
 style=custom
 group="build"

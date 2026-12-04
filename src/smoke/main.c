@@ -1266,6 +1266,10 @@ int main(int argc, char **argv)
 			usage();
 		for (int i = 0; i < n; i++)
 			add_pkg(args[i], compile, yes);
+		/* on this system only: builds for another root (the installer) install their tools on
+		 * the building one, which keeps them for the next package */
+		if (!*ROOT && remove_build_deps())
+			busybox_links();
 	} else if (!strcmp(cmd, "install")) {   /* internal: used by cigbuild (--as <reason>) */
 		const char *reason = args[1];
 		/* an INVENTORY field: anything else (a space) would make the file unreadable */
@@ -1306,6 +1310,8 @@ int main(int argc, char **argv)
 				usage();
 		}
 		int st = update(n, args, check, compile, yes, local);
+		if (!check && !*ROOT && remove_build_deps())
+			busybox_links();
 		if (!check) {
 			services_refresh();
 			pledge_refresh();

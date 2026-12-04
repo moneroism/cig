@@ -226,7 +226,10 @@ cig's own system packages are recipes in the cig repository.
 ```
 
 Install reasons: **explicit** (asked for), **dependency** (removed automatically
-when nothing needs it), **build** (build tools; never removed automatically).
+when nothing needs it), **build** (installed only to compile something: after `smoke add` and
+`smoke update`, removed again when nothing installed needs it, so Python and meson are on a
+finished system only while it compiles; the package files stay in `/var/cig/pkgs`.
+`/etc/cig/keep-build-deps` keeps them, e.g. on a development system).
 
 ## Audit
 
