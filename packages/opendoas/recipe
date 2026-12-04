@@ -1,7 +1,7 @@
 # opendoas - run commands as root (members of wheel). The only setuid program.
 name=opendoas
 version=6.8.2
-rel=2
+rel=3
 license="ISC"
 source="https://github.com/Duncaen/OpenDoas/releases/download/v$version/opendoas-$version.tar.xz"
 signature="https://github.com/Duncaen/OpenDoas/releases/download/v$version/opendoas-$version.tar.xz.sig"
@@ -13,7 +13,9 @@ do_build() {
     make
 }
 do_install() {
-    make DESTDIR="$DEST" install
+    # built as the build user: no chown to root here (packing makes everything root's) and
+    # no setuid bit (post_install sets it)
+    make DESTDIR="$DEST" BINOWN="$(id -u)" BINGRP="$(id -g)" BINMODE=0755 install
     mkdir -p "$DEST/etc"
     # the last matching rule wins: poweroff and reboot (cig-base's, by name, no arguments) need
     # no password; remove those lines to be asked
