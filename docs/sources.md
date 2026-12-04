@@ -137,6 +137,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | gperf | ftp.gnu.org | upstream GPG signature |
 | gpgv | gnupg.org | upstream GPG signature |
 | grim | gitlab.freedesktop.org | upstream GPG signature |
+| hardened-malloc | github.com | signed git tag (archive = tag tree; SSH) |
 | harfbuzz | github.com | signed git tag (archive = tag tree) |
 | htop | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | hwdata | github.com | signed git tag (archive = tag tree) |
