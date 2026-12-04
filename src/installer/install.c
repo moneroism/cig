@@ -950,6 +950,39 @@ void do_install(struct state *s)
 		free(skipped);
 		free(list);
 	}
+
+	/* build tools chosen: the medium's meson and Python (and what they need that the new system
+	 * lacks) wait in its /var/cig/pkgs, not installed. smoke installs them for a build that needs
+	 * them and removes them afterwards (remove_build_deps): the first such build need not
+	 * compile Python. Not fatal: without them that build compiles them */
+	bool build_tools = false;
+	for (int i = 0; i < s->ncomp; i++)
+		if (s->comps[i].on && !strcmp(s->comps[i].name, "build-tools"))
+			build_tools = true;
+	if (build_tools) {
+		char *list = pkg_closure(s->share, "meson"), *sv = NULL;
+		int n = 0;
+		for (char *p = strtok_r(list, "\n", &sv); p; p = strtok_r(NULL, "\n", &sv)) {
+			char *inst[] = { s->smoke, "installed", p, NULL };
+			if (run(inst) == 0)
+				continue;
+			char *var = xasprintf("CIG_VAR=%s", media_var);
+			char *argv[] = { "env", var, s->cigbuild, "pkgfile", p, NULL }, *f = capture(argv);
+			free(var);
+			char *sum = f ? xasprintf("%s.sha256", f) : NULL;
+			if (f && file_exists(f) && file_exists(sum)) {
+				char *cp[] = { "cp", f, sum, TARGET "/var/cig/pkgs/", NULL };
+				if (run(cp) == 0)
+					n++;
+			} else {
+				logf_("    no package of %s on the medium to keep\n", p);
+			}
+			free(f);
+			free(sum);
+		}
+		logf_("build tools: %d package(s) kept in /var/cig/pkgs for builds (meson, Python)\n", n);
+		free(list);
+	}
 	unsetenv("SMOKE_ROOT");
 
 	/* later additions come from cig's package pool or are compiled (smoke add -p / -c): the

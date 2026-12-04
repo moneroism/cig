@@ -229,7 +229,9 @@ Install reasons: **explicit** (asked for), **dependency** (removed automatically
 when nothing needs it), **build** (installed only to compile something: after `smoke add` and
 `smoke update`, removed again when nothing installed needs it, so Python and meson are on a
 finished system only while it compiles; the package files stay in `/var/cig/pkgs`.
-`/etc/cig/keep-build-deps` keeps them, e.g. on a development system).
+`/etc/cig/keep-build-deps` keeps them, e.g. on a development system). With build tools chosen,
+the installer leaves the medium's meson and Python package files in `/var/cig/pkgs` (not
+installed), so the first build that needs them does not compile Python.
 
 ## Audit
 
