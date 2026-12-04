@@ -140,6 +140,9 @@ fi
 ip link set lo up
 [ -f /etc/sysctl.conf ] && sysctl -q -p /etc/sysctl.conf
 for f in /etc/sysctl.d/*.conf; do [ -f "$f" ] && sysctl -q -p "$f"; done
+# the libraries every program loads (hardened-malloc): a program loads them only if its user
+# can read the list, and root's umask makes a list edited by hand unreadable to users
+for f in /etc/ld-musl-*.preload; do [ -f "$f" ] && chmod a+r "$f"; done
 
 # hardware: hotplug daemon, then drivers for devices already present
 mdev -d

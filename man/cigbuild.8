@@ -187,9 +187,11 @@ Check pinned sources again and record their signing keys.
 .It Cm trust Ar package key
 Accept one more signing key, only after checking it on the project's own site: a GPG
 fingerprint, or
-.Sy minisign: Ns Ar key
-/
-.Sy signify: Ns Ar key .
+.Sy minisign: Ns Ar key ,
+.Sy signify: Ns Ar key
+or
+.Sy ssh: Ns Ar key
+(an SSH-signed git tag's key).
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width Ds

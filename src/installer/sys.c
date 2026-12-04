@@ -304,7 +304,7 @@ char *size_text(long kib, int unknown, int n)
 static int group_order(const char *g)
 {
 	static const char *order[] = { "desktop", "wayland", "terminal", "fonts", "graphics", "editors",
-	                               "tools", "development", "network", "sound", "build" };
+	                               "tools", "development", "network", "sound", "security", "build" };
 	int n = (int)(sizeof(order) / sizeof(*order));
 	for (int i = 0; i < n; i++)
 		if (!strcmp(g, order[i]))

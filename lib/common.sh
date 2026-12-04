@@ -197,7 +197,7 @@ gpgv_verify() {   # gpgv_verify <file> <signature entry> [<pinned sha256>]
     case "$e" in tag=*) return 2 ;; esac
     d=$(mktemp -d)
     for k in $keys; do
-        case "$k" in *:*) continue ;; esac   # minisign:/signify: keys are for ed_verify
+        case "$k" in *:*) continue ;; esac   # minisign:/signify:/ssh: keys are not GPG keys
         [ -s "$CIG_REPO/keys/$k.gpg" ] || { rm -rf "$d"; die "$name: key $k is not in keys/ (on the host: cigbuild keys $name)"; }
         cat "$CIG_REPO/keys/$k.gpg" >> "$d/keyring.gpg"
     done
@@ -577,14 +577,48 @@ verify_sig() {   # verify_sig <file> <detached signature>
     esac
 }
 
+# ssh_tag_verify <repo> <tag>: a git tag signed with an SSH key (git's gpg.format=ssh), checked
+# by git and ssh-keygen against the recipe's ssh:<key> entries in keys= (the base64 of the
+# public key, as in an allowed_signers or .pub file). Like minisign there is no keyserver: a key
+# comes only from cigbuild trust, after the developer checked it on the project's own site.
+# Host only (pin, sig, keys). Sets SIGNER; on failure returns 1 with ED_ERR.
+ssh_tag_verify() {
+    local repo=$1 tag=$2 d n key type
+    SIGNER=; ED_ERR=
+    command -v ssh-keygen >/dev/null || { ED_ERR="SSH-signed tags are checked with ssh-keygen (OpenSSH)"; return 1; }
+    d=$(mktemp -d)
+    # the signer's key, from the signature (SSHSIG: magic 6, version 4, key length 4, key)
+    git -C "$repo" cat-file tag "$tag" | sed -n '/^-----BEGIN SSH SIGNATURE/,/^-----END SSH SIGNATURE/p' \
+        | sed '1d;$d' | base64 -d > "$d/sig" 2>/dev/null || true
+    [ "$(head -c 6 "$d/sig")" = SSHSIG ] || { rm -rf "$d"; ED_ERR="tag $tag: no readable SSH signature"; return 1; }
+    n=$(tail -c +11 "$d/sig" | head -c 4 | od -An -tu1 | awk '{ print (($1*256+$2)*256+$3)*256+$4 }')
+    key=$(tail -c +15 "$d/sig" | head -c "$n" | base64 | tr -d '\n')
+    n=$(printf %s "$key" | base64 -d | head -c 4 | od -An -tu1 | awk '{ print (($1*256+$2)*256+$3)*256+$4 }')
+    type=$(printf %s "$key" | base64 -d | tail -c +5 | head -c "$n")
+    case " ${keys:-} " in
+        *" ssh:$key "*) ;;
+        *) rm -rf "$d"
+           ED_ERR="tag $tag is signed by the SSH key $type $key, which is not in keys= (${keys:-none}). Check the key on the project's own site, then: cigbuild trust $name ssh:$key"
+           return 1 ;;
+    esac
+    echo "signer $type $key" > "$d/allowed"
+    if ! GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c gpg.ssh.allowedSignersFile="$d/allowed" \
+            verify-tag "$tag" > "$d/out" 2>&1; then
+        sed 's/^/   /' "$d/out" >&2; rm -rf "$d"
+        ED_ERR="tag $tag: BAD SSH signature"; return 1
+    fi
+    rm -rf "$d"
+    SIGNER="ssh:$key"
+}
+
 # verify_source <file> <signature entry>: how a source's authenticity is established at pin
 # time, with gpg on the host (devices check signatures and checksum files again with gpgv, and
 # signed tags through the pinned SHA256):
 #   <url>                 a detached upstream GPG signature of the file
 #   sums=<url>            a GPG-signed checksum file (inline-signed, or with a detached <url>.asc)
 #                         listing the file's SHA-256 or SHA-512
-#   tag=<git url>#<tag>   a GPG-signed git tag: the archive must hold exactly the tag's tree
-#                         (for archives a forge generates from a tag)
+#   tag=<git url>#<tag>   a GPG- or SSH-signed git tag: the archive must hold exactly the tag's
+#                         tree (for archives a forge generates from a tag); SSH: ssh_tag_verify
 #   minisign=<url>        a minisign signature; signify=<url> an OpenBSD signify signature or a
 #                         signify-signed checksum list (ed_verify; keys= must hold the key first)
 # Sets SIGNER and HOW.
@@ -618,11 +652,15 @@ verify_source() {
             url=${e#tag=}; tag=${url##*#}; url=${url%#*}
             command -v git >/dev/null || die "git not found (needed to check a signed tag)"
             host_ok "$url"
-            gpg_init
             t=$(mktemp -d)
             git -c advice.detachedHead=false clone -q --depth 1 --branch "$tag" "$url" "$t/repo" \
                 || { rm -rf "$t"; die "cannot clone $url at $tag"; }
-            gpg_check "tag $tag of $url" env GNUPGHOME="$GH" git -C "$t/repo" verify-tag --raw "$tag"
+            if git -C "$t/repo" cat-file tag "$tag" 2>/dev/null | grep -q '^-----BEGIN SSH SIGNATURE'; then
+                ssh_tag_verify "$t/repo" "$tag" || { rm -rf "$t"; die "$ED_ERR"; }
+            else
+                gpg_init
+                gpg_check "tag $tag of $url" env GNUPGHOME="$GH" git -C "$t/repo" verify-tag --raw "$tag"
+            fi
             mkdir "$t/tag" "$t/arc"
             git -C "$t/repo" archive --format=tar "$tag" | tar -x -C "$t/tag"
             tar -xf "$f" -C "$t/arc"
@@ -664,7 +702,7 @@ check_signer() {   # check_signer <pkg> <what was verified>
 # export_key <fingerprint>: the public key into keys/ (what gpgv on a device checks against)
 export_key() {
     local k=$1 out="$CIG_REPO/keys/$1.gpg"
-    case "$k" in *:*) return 0 ;; esac   # minisign:/signify: keys live in keys= itself
+    case "$k" in *:*) return 0 ;; esac   # minisign:/signify:/ssh: keys live in keys= itself
     [ ! -s "$out" ] || return 0
     [ -w "$CIG_REPO" ] || return 0
     mkdir -p "$CIG_REPO/keys"
@@ -690,12 +728,18 @@ record_keys() {   # after pin/sig/keys: write the keys seen on first use
 pkg_trust() {   # pkg_trust <pkg> <fingerprint>: accept one more signing key
     local p=$1 fp=${2^^} r
     case "$2" in
+        ssh:*)   # an SSH public key's base64 (the second field of a .pub / allowed_signers line)
+            fp=$2
+            [ "$(echo "${fp#*:}" | base64 -d 2>/dev/null | head -c 8 | tail -c 4)" = ssh- ] \
+                || [ "$(echo "${fp#*:}" | base64 -d 2>/dev/null | head -c 10 | tail -c 6)" = ecdsa- ] \
+                || [ "$(echo "${fp#*:}" | base64 -d 2>/dev/null | head -c 7 | tail -c 3)" = sk- ] \
+                || die "an ssh key is the base64 field of its .pub line (AAAA...)" ;;
         minisign:*|signify:*)   # the base64 line of the project's public key file
             fp=$2
             [ "$(echo "${fp#*:}" | base64 -d 2>/dev/null | head -c 2)" = Ed ] \
                 && [ "$(echo "${fp#*:}" | base64 -d 2>/dev/null | wc -c)" -eq 42 ] \
                 || die "a $2 key is the base64 line of its .pub file (RW...)" ;;
-        *) [[ "$fp" =~ ^[0-9A-F]{40}$ ]] || die "a key fingerprint is 40 hex digits (gpg --fingerprint), or minisign:<key> / signify:<key>" ;;
+        *) [[ "$fp" =~ ^[0-9A-F]{40}$ ]] || die "a key fingerprint is 40 hex digits (gpg --fingerprint), or minisign:<key> / signify:<key> / ssh:<key>" ;;
     esac
     load_recipe "$p"
     r=$(recipe_path "$p")

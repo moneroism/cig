@@ -1,0 +1,37 @@
+--- a/ldso/dynlink.c
++++ b/ldso/dynlink.c
+@@ -1365,6 +1365,26 @@
+ 	}
+ }
+ 
++/* cig: the libraries every dynamically linked program loads first (setuid ones too), one
++ * path per line, like glibc's /etc/ld.so.preload. Only a regular file owned by root and
++ * writable only by root counts; a missing file or library is skipped. */
++static void load_etc_preload(void)
++{
++	struct stat st;
++	char *s;
++	int fd = open("/etc/ld-musl-" LDSO_ARCH ".preload", O_RDONLY|O_CLOEXEC);
++	if (fd < 0) return;
++	if (!fstat(fd, &st) && S_ISREG(st.st_mode) && !st.st_uid
++	    && !(st.st_mode & 022) && (s = malloc(st.st_size+1))) {
++		if (read_loop(fd, s, st.st_size) == st.st_size) {
++			s[st.st_size] = 0;
++			load_preload(s);
++		}
++		free(s);
++	}
++	close(fd);
++}
++
+ static void add_syms(struct dso *p)
+ {
+ 	if (!p->syms_next && syms_tail != p) {
+@@ -1958,6 +1978,7 @@
+ 
+ 	/* Load preload/needed libraries, add symbols to global namespace. */
+ 	ldso.deps = (struct dso **)no_deps;
++	load_etc_preload();
+ 	if (env_preload) load_preload(env_preload);
+  	load_deps(&app);
+ 	for (struct dso *p=head; p; p=p->next)

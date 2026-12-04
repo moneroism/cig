@@ -73,7 +73,7 @@ a detached upstream GPG signature of the file;
 .It Sy sums= Ns Ar url
 a GPG-signed checksum file that lists it;
 .It Sy tag= Ns Ar git-url Ns # Ns Ar tag
-a signed git tag whose tree the archive must hold exactly;
+a GPG- or SSH-signed git tag whose tree the archive must hold exactly;
 .It Sy minisign= Ns Ar url
 a minisign signature;
 .It Sy signify= Ns Ar url
@@ -95,7 +95,11 @@ minisign and signify keys are written
 .Sy minisign: Ns Ar key
 and
 .Sy signify: Ns Ar key
-(the base64 line of the project's public key file) and come only from
+(the base64 line of the project's public key file), the keys of SSH-signed tags
+.Sy ssh: Ns Ar key
+(the base64 field of the key's
+.Pa .pub
+line); these come only from
 .Ql cigbuild trust .
 .El
 .Pp

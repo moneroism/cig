@@ -77,6 +77,15 @@ Every program a user starts by name or from a launcher runs under its profile or
 default one
 .Pq Xr pledge 5 ,
 except shells, terminals, compositors, doas and cig's tools; never for root.
+.It Memory
+With the component hardened-malloc (on by default), every dynamically linked program
+allocates memory with GrapheneOS's hardened_malloc: musl loads the libraries
+.Pa /etc/ld-musl-x86_64.preload
+lists.
+A double free, an overflow into its metadata or a corrupted canary stops the program.
+.Pa /usr/lib/libhardened_malloc-light.so
+has fewer checks and uses less memory; an empty file turns it off.
+The file must stay readable by everyone, as boot makes it.
 .It Kernel
 Signed modules, lockdown, hardening options built in, no unprivileged user namespaces or
 BPF, ptrace scope 2.
@@ -131,6 +140,8 @@ Services allowed always (Layer 2).
 Layer 3: its policy, mode and the machine's key.
 .It Pa /etc/cig/man-pages
 Keep every package's manual pages.
+.It Pa /etc/ld-musl-x86_64.preload
+Libraries every program loads first: the hardened allocator.
 .It Pa /etc/lock-modules
 Disable module loading after boot.
 .It Pa /etc/pledge/

@@ -10,7 +10,7 @@ upstream project's own cryptographic statement:
 |---|---|---|
 | upstream GPG signature | `<url>` | a detached signature of the file itself |
 | signed checksum file | `sums=<url>` | a GPG-signed list of checksums (inline, or with `<url>.asc`) that names the file |
-| signed git tag | `tag=<git url>#<tag>` | the tag's GPG signature (`git verify-tag`), and the archive holds exactly the tag's tree, file for file |
+| signed git tag | `tag=<git url>#<tag>` | the tag's GPG or SSH signature (`git verify-tag`; SSH with `ssh-keygen` against the recipe's `ssh:` keys only), and the archive holds exactly the tag's tree, file for file |
 | minisign signature | `minisign=<url>` | a minisign signature of the file (legacy or prehashed) and of its trusted comment, checked with openssl (Ed25519, BLAKE2b-512) |
 | signify signature | `signify=<url>` | OpenBSD's signify: a detached signature of the file, or a signed checksum list (`signify -e`, e.g. `SHA256.sig`) that names it |
 
@@ -21,9 +21,10 @@ third-party mirrors.
 
 In every method the signer must be one of the recipe's `keys=` (primary key fingerprints; for
 minisign and signify `minisign:<key>` / `signify:<key>`, the base64 line of the project's `.pub`
-file. There is no keyserver for those: such a key is added only with `cigbuild trust <pkg>
-minisign:<key>` after checking it on the project's own site, and `pin` refuses a signature by
-any key not listed).
+file; for SSH-signed tags `ssh:<key>`, the base64 field of the key's `.pub` or `allowed_signers`
+line. There is no keyserver for those: such a key is added only with `cigbuild trust <pkg>
+minisign:<key>` (or `ssh:<key>`) after checking it on the project's own site, and `pin` refuses
+a signature by any key not listed).
 A keyserver returns whatever key carries the signature's key ID, so a valid signature alone
 does not say who signed: `pin` records the keys on first use and refuses any other key
 afterwards. A new key is added only with `cigbuild trust <pkg> <fingerprint>`, after the
@@ -57,7 +58,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | libpng | release files (SourceForge) unsigned; the git tags are signed, but the current key (1FED507E…B292C64843FF5BCF) is published only on GitHub and not certified by the maintainer's keyserver key (F57A5503…C9E384533403C2F8) | maintainer publishes the key on a keyserver or cross-certifies it |
 | libxml2 | GNOME does not sign tarballs; its sha256sum file is on the same host (the pin matches it) | signed git tags with an independently published key |
 | glib | GNOME's release tarball is not the signed tag's tree (it bundles subprojects); GNOME does not sign tarballs | build from the signed tag with its subprojects pinned |
-| pango, fontconfig, tllist, wmenu, seatd, pkgconf, perl | tags are signed, but the keys are not on public keyservers (or the signatures are SSH, which is not checked yet) | find the keys on an independent source; SSH tag signatures |
+| pango, fontconfig, tllist, wmenu, seatd, pkgconf, perl | tags are signed, but the keys are not on public keyservers (or SSH-signed, and no SSH key published on the project's own site yet) | find the keys on an independent source; SSH tag signatures |
 | json-c, libxkbcommon, tmux, libffi, samurai, vulkan-headers, labwc, pipewire (+ wireplumber), pipewire-bluetooth | tags unsigned (labwc: matches Alpine's SHA-512; pipewire, wireplumber: each tarball is its tag's tree, whose git archive matches Arch's BLAKE2 sum) (vulkan-headers: annotated but not verifiable), releases unsigned | none upstream |
 | libyaml | release unsigned (GitHub); the tarball matches Alpine's SHA-512 (main/yaml) | none upstream |
 | fftw, cava, iniparser | releases and tags unsigned (fftw.org: only an MD5 file on the same host); fftw and cava match Void's SHA256 and Alpine's SHA-512; iniparser's GitLab archive holds the same tree as the GitHub mirror's, whose SHA256 is in Arch's PKGBUILD | none upstream |

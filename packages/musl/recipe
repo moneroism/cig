@@ -2,7 +2,7 @@
 name=musl
 version=1.2.6
 upstream="https://musl.libc.org/releases.html"
-rel=3
+rel=4
 license="MIT"
 source="https://musl.libc.org/releases/musl-$version.tar.gz"
 signature="https://musl.libc.org/releases/musl-$version.tar.gz.asc"
@@ -10,9 +10,15 @@ keys="836489290BB6B70F99FFDA0556BCDB593020450F"
 sha256="d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a"
 style=custom
 keep_static=1   # libm.a, libpthread.a ... are stubs that -lm, -lpthread need
-do_build()   { ./configure --prefix=/usr; make; }
-do_install() { make DESTDIR="$DEST" install; }
-
+# files/etc-preload.patch: the dynamic linker loads the libraries listed in
+# /etc/ld-musl-<arch>.preload into every dynamically linked program, setuid ones too (glibc's
+# /etc/ld.so.preload); hardened-malloc puts itself there. Only a root-owned file that only root
+# can write counts; without the file nothing changes.
+do_build() {
+    patch -p1 < "$PKGDIR/files/etc-preload.patch"
+    ./configure --prefix=/usr
+    make
+}
 # musl's libc.so also works as ldd; config.guess runs "ldd --version" to detect musl
 do_install() {
     make DESTDIR="$DEST" install

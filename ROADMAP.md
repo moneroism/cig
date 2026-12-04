@@ -462,7 +462,11 @@ Also in this phase:
   to build, glibc compatibility would allow upstream binaries instead)
 - **cig as a daily system:** used for a full day or more on the laptop (moved here from
   Phase 3 on 2026-10-16: without a browser it can't be used for more than a short session)
-- hardened_malloc
+- hardened_malloc (2026-12-04: optional component `hardened-malloc`, on by default; musl's
+  dynamic linker loads what `/etc/ld-musl-x86_64.preload` lists (cig's patch, like glibc's
+  `/etc/ld.so.preload`), so every dynamically linked program uses it, setuid ones and services
+  too; static programs keep musl's allocator. Both upstream variants installed; source from the
+  SSH-signed tag)
 - sandboxing and privilege separation
 - smoke over the network (see docs/smoke.md): `smoke sync` against a separate recipe
   repository, `gpgv` on the device (done 2026-10-07 for cigbuild: every signed source is
@@ -472,7 +476,8 @@ Also in this phase:
   <url>`, `cigbuild draft`), builds as an unprivileged
   user (done 2026-12-04: `_cigbuild`), recipe diffs on update (done 2026-12-04), on-device signature checks (gpgv: done; signed checksum
   files too since 2026-11-03; signed tags need git on the device and stay pinned; later
-  minisign/signify: done 2026-12-04, checked with openssl),
+  minisign/signify: done 2026-12-04, checked with openssl; SSH-signed git tags: done 2026-12-04,
+  checked on the host with ssh-keygen),
   ~~optional glibc compatibility for prebuilt upstream binaries~~ (decided 2026-12-04: none)
 - ~~`sudo` compatibility command that calls doas~~ (done 2026-12-04: optional component
   `doas-sudo`; other sudo options stop with a message)
