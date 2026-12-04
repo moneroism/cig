@@ -9,6 +9,7 @@ set -euo pipefail
 # CIG_IMG:    disk to boot (default ~/cig.img; none when CIG_CDROM is set)
 # CIG_CDROM:  an ISO in a CD drive, booted first (the install medium)
 # CIG_TARGET: optional second, empty disk, e.g. to test the installer
+# CIG_IMG_SNAPSHOT=1: the first disk's changes are thrown away at exit (the target's are kept)
 # CIG_VM_EXTRA:  more QEMU options, e.g. "-rtc base=2024-03-01T12:00:00" (a wrong clock)
 # CIG_VM_MONITOR: a QEMU monitor on this unix socket (screendump, sendkey: tests without a
 #             person at the VM window)
@@ -61,7 +62,8 @@ SERIAL=(-serial mon:stdio)
 [ -n "${CIG_VM_SERIAL:-}" ] && SERIAL=(-serial "unix:$CIG_VM_SERIAL,server,nowait")
 
 DISKS=(-device ahci,id=ahci)
-[ -n "$IMG" ] && DISKS+=(-drive "file=$IMG,format=raw,if=none,id=disk" -device ide-hd,drive=disk,bus=ahci.0,bootindex=0)
+SNAP=; [ "${CIG_IMG_SNAPSHOT:-}" != 1 ] || SNAP=",snapshot=on"
+[ -n "$IMG" ] && DISKS+=(-drive "file=$IMG,format=raw,if=none,id=disk$SNAP" -device ide-hd,drive=disk,bus=ahci.0,bootindex=0)
 [ -n "$TARGET" ] && DISKS+=(-drive "file=$TARGET,format=raw,if=none,id=target" -device ide-hd,drive=target,bus=ahci.1)
 [ -n "$CDROM" ] && DISKS+=(-drive "file=$CDROM,format=raw,if=none,id=cd,media=cdrom,readonly=on" -device ide-cd,drive=cd,bus=ahci.2,bootindex=0)
 
