@@ -158,8 +158,12 @@ A source signed by a key the recipe does not list stops with
 Check pinned sources against upstream signatures, then record the signature URLs.
 .It Cm keys Ar package ...
 Check pinned sources again and record their signing keys.
-.It Cm trust Ar package fingerprint
-Accept one more signing key, only after checking it on the project's own site.
+.It Cm trust Ar package key
+Accept one more signing key, only after checking it on the project's own site: a GPG
+fingerprint, or
+.Sy minisign: Ns Ar key
+/
+.Sy signify: Ns Ar key .
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width Ds

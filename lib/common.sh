@@ -101,6 +101,80 @@ get_local() {
     [ -s "$f" ]
 }
 
+# ed_verify <file> <minisign=<url> | signify=<url>>: an Ed25519 signature (minisign's or
+# OpenBSD's signify), checked with openssl against the recipe's own keys= entries of that kind
+# (minisign:<public key> / signify:<public key>, the base64 line of the project's .pub file).
+# There is no keyserver for these: a key comes only from cigbuild trust, after the developer
+# checked it on the project's site. minisign: legacy (Ed) and prehashed (ED, BLAKE2b-512)
+# signatures, and the trusted comment's global signature. signify: detached, or embedded
+# (signify -e: a signed checksum list after the two signature lines, e.g. SHA256.sig).
+# Sets SIGNER (the keys= entry) and HOW; on failure returns 1 with ED_ERR. Needs openssl.
+ed_verify() {
+    local f=$1 e=$2 kind url sigf d k alg msg n want have
+    kind=${e%%=*}; url=${e#*=}; SIGNER=; ED_ERR=
+    command -v openssl >/dev/null || { ED_ERR="$kind signatures are checked with openssl (smoke add openssl)"; return 1; }
+    sigf="$CIG_VAR/sources/${url##*/}"
+    get_local "$sigf" || fetch "$url" "$sigf" || { ED_ERR="signature download failed: $url"; return 1; }
+    d=$(mktemp -d)
+    # line 2 of both formats: base64 of the algorithm (2 bytes), the key id (8), the signature (64)
+    sed -n 2p "$sigf" | base64 -d > "$d/sig" 2>/dev/null || true
+    if [ "$(wc -c < "$d/sig")" -ne 74 ]; then rm -rf "$d"; ED_ERR="${sigf##*/} is not a $kind signature"; return 1; fi
+    alg=$(head -c 2 "$d/sig")
+    tail -c +3 "$d/sig" | head -c 8 > "$d/id"
+    tail -c 64 "$d/sig" > "$d/ed"
+    for k in ${keys:-}; do   # the key with that id
+        case "$k" in "$kind":*) ;; *) continue ;; esac
+        echo "${k#*:}" | base64 -d > "$d/pub" 2>/dev/null || continue
+        [ "$(wc -c < "$d/pub")" -eq 42 ] && [ "$(head -c 2 "$d/pub")" = Ed ] || continue
+        tail -c +3 "$d/pub" | head -c 8 > "$d/kid"
+        if cmp -s "$d/id" "$d/kid"; then SIGNER=$k; break; fi
+    done
+    if [ -z "$SIGNER" ]; then
+        ED_ERR="${sigf##*/} is signed by $kind key id $(od -An -tx1 "$d/id" | tr -d ' \n'), which is not in keys= (${keys:-none}). Check the project's public key on its own site, then: cigbuild trust $name $kind:<the key's base64 line>"
+        rm -rf "$d"; return 1
+    fi
+    # the public key as an Ed25519 SubjectPublicKeyInfo: a fixed 12-byte prefix, then the key
+    { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; tail -c 32 "$d/pub"; } > "$d/pub.der"
+    openssl pkey -pubin -inform DER -in "$d/pub.der" -out "$d/pub.pem" 2>/dev/null \
+        || { rm -rf "$d"; ED_ERR="cannot read the $kind key"; return 1; }
+    msg=$f
+    case "$kind:$alg" in
+        minisign:ED) openssl dgst -blake2b512 -binary "$f" > "$d/hash"; msg="$d/hash" ;;
+        minisign:Ed) ;;
+        signify:Ed)
+            n=$(wc -l < "$sigf")
+            if [ "$n" -gt 2 ]; then tail -n +3 "$sigf" > "$d/plain"; msg="$d/plain"; fi ;;
+        *) rm -rf "$d"; ED_ERR="${sigf##*/}: unknown $kind signature type"; return 1 ;;
+    esac
+    if ! openssl pkeyutl -verify -pubin -inkey "$d/pub.pem" -rawin -in "$msg" -sigfile "$d/ed" > /dev/null 2>&1; then
+        rm -rf "$d"; ED_ERR="${sigf##*/}: BAD $kind signature (tampered, or not for this file)"; return 1
+    fi
+    if [ "$kind" = minisign ]; then
+        # the trusted comment is signed too: the signature, then the comment's text
+        sed -n 3p "$sigf" | grep -q '^trusted comment: ' \
+            || { rm -rf "$d"; ED_ERR="${sigf##*/}: no trusted comment"; return 1; }
+        { cat "$d/ed"; sed -n 3p "$sigf" | sed 's/^trusted comment: //' | tr -d '\n'; } > "$d/global"
+        sed -n 4p "$sigf" | base64 -d > "$d/gsig" 2>/dev/null || true
+        openssl pkeyutl -verify -pubin -inkey "$d/pub.pem" -rawin -in "$d/global" -sigfile "$d/gsig" > /dev/null 2>&1 \
+            || { rm -rf "$d"; ED_ERR="${sigf##*/}: BAD signature on its trusted comment"; return 1; }
+    fi
+    if [ "$msg" = "$d/plain" ]; then   # a signed checksum list: it must list this file
+        want=$(awk -v n="${f##*/}" '$2 == n || $2 == "*" n { print $1; exit }
+                  ($1 == "SHA256" || $1 == "SHA512") && $2 == "(" n ")" && $3 == "=" { print $4; exit }' "$d/plain")
+        case ${#want} in
+            64)  have=$(sha256sum "$f" | cut -d' ' -f1) ;;
+            128) have=$(sha512sum "$f" | cut -d' ' -f1) ;;
+            *)   rm -rf "$d"; ED_ERR="the signed ${sigf##*/} lists no checksum for ${f##*/}"; return 1 ;;
+        esac
+        [ "$want" = "$have" ] || { rm -rf "$d"; ED_ERR="CHECKSUM MISMATCH: ${f##*/} does not match the signed ${sigf##*/}"; return 1; }
+        HOW="signed checksum list ($kind)"
+    else
+        HOW="$kind signature"
+    fi
+    rm -rf "$d"
+    return 0
+}
+
 # gpgv_verify <file> <signature entry>: the upstream signature, checked on this device with
 # gpgv against the recipe's own keys (keys/<fingerprint>.gpg in the repository) and no
 # others: a detached signature of the file, or a signed checksum file (sums=) that lists it.
@@ -113,10 +187,17 @@ get_local() {
 sig_drop() { rm -rf "$d"; rm -f "$sigf" "$sigf.asc"; [ -n "$pinned" ] || rm -f "$f"; }
 gpgv_verify() {   # gpgv_verify <file> <signature entry> [<pinned sha256>]
     local f=$1 e=$2 pinned=${3:-} d sigf url out signer k want have
+    case "$e" in
+        minisign=*|signify=*)   # Ed25519: openssl, not gpgv
+            sigf="$CIG_VAR/sources/${e##*/}"; d=
+            ed_verify "$f" "$e" && return 0
+            sig_drop; die "$name: $ED_ERR" ;;
+    esac
     command -v gpgv >/dev/null && [ -n "${keys:-}" ] || return 2
     case "$e" in tag=*) return 2 ;; esac
     d=$(mktemp -d)
     for k in $keys; do
+        case "$k" in *:*) continue ;; esac   # minisign:/signify: keys are for ed_verify
         [ -s "$CIG_REPO/keys/$k.gpg" ] || { rm -rf "$d"; die "$name: key $k is not in keys/ (on the host: cigbuild keys $name)"; }
         cat "$CIG_REPO/keys/$k.gpg" >> "$d/keyring.gpg"
     done
@@ -428,6 +509,8 @@ verify_sig() {   # verify_sig <file> <detached signature>
 #                         listing the file's SHA-256 or SHA-512
 #   tag=<git url>#<tag>   a GPG-signed git tag: the archive must hold exactly the tag's tree
 #                         (for archives a forge generates from a tag)
+#   minisign=<url>        a minisign signature; signify=<url> an OpenBSD signify signature or a
+#                         signify-signed checksum list (ed_verify; keys= must hold the key first)
 # Sets SIGNER and HOW.
 verify_source() {
     local f=$1 e=$2 url sumf plain want have tag t top
@@ -452,6 +535,9 @@ verify_source() {
             esac
             [ "$want" = "$have" ] || die "CHECKSUM MISMATCH: $(basename "$f") does not match the signed $(basename "$url")"
             HOW="signed checksum file" ;;
+        minisign=*|signify=*)
+            host_ok "${e#*=}"
+            ed_verify "$f" "$e" || die "$ED_ERR" ;;
         tag=*)
             url=${e#tag=}; tag=${url##*#}; url=${url%#*}
             command -v git >/dev/null || die "git not found (needed to check a signed tag)"
@@ -502,6 +588,7 @@ check_signer() {   # check_signer <pkg> <what was verified>
 # export_key <fingerprint>: the public key into keys/ (what gpgv on a device checks against)
 export_key() {
     local k=$1 out="$CIG_REPO/keys/$1.gpg"
+    case "$k" in *:*) return 0 ;; esac   # minisign:/signify: keys live in keys= itself
     [ ! -s "$out" ] || return 0
     [ -w "$CIG_REPO" ] || return 0
     mkdir -p "$CIG_REPO/keys"
@@ -526,7 +613,14 @@ record_keys() {   # after pin/sig/keys: write the keys seen on first use
 }
 pkg_trust() {   # pkg_trust <pkg> <fingerprint>: accept one more signing key
     local p=$1 fp=${2^^} r
-    [[ "$fp" =~ ^[0-9A-F]{40}$ ]] || die "a key fingerprint is 40 hex digits (gpg --fingerprint)"
+    case "$2" in
+        minisign:*|signify:*)   # the base64 line of the project's public key file
+            fp=$2
+            [ "$(echo "${fp#*:}" | base64 -d 2>/dev/null | head -c 2)" = Ed ] \
+                && [ "$(echo "${fp#*:}" | base64 -d 2>/dev/null | wc -c)" -eq 42 ] \
+                || die "a $2 key is the base64 line of its .pub file (RW...)" ;;
+        *) [[ "$fp" =~ ^[0-9A-F]{40}$ ]] || die "a key fingerprint is 40 hex digits (gpg --fingerprint), or minisign:<key> / signify:<key>" ;;
+    esac
     load_recipe "$p"
     r=$(recipe_path "$p")
     case " ${keys:-} " in *" $fp "*) info "$p: $fp is already trusted"; return 0 ;; esac

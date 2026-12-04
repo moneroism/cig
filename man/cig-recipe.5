@@ -74,6 +74,10 @@ a detached upstream GPG signature of the file;
 a GPG-signed checksum file that lists it;
 .It Sy tag= Ns Ar git-url Ns # Ns Ar tag
 a signed git tag whose tree the archive must hold exactly;
+.It Sy minisign= Ns Ar url
+a minisign signature;
+.It Sy signify= Ns Ar url
+an OpenBSD signify signature, or a signify-signed checksum list that names the file;
 .It Sy -
 no signature (the source is flagged as unsigned).
 .El
@@ -86,6 +90,12 @@ The fingerprints allowed to sign, recorded on first use by
 or
 .Ql keys ;
 one more is accepted only with
+.Ql cigbuild trust .
+minisign and signify keys are written
+.Sy minisign: Ns Ar key
+and
+.Sy signify: Ns Ar key
+(the base64 line of the project's public key file) and come only from
 .Ql cigbuild trust .
 .El
 .Pp

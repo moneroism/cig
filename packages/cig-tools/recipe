@@ -5,7 +5,7 @@
 # (src/pledge: OpenBSD-style pledge and unveil, docs/pledge.md).
 name=cig-tools
 version=$(cat "$CIG_REPO/VERSION")
-rel=32
+rel=33
 # smoke signs for Layer 3 (IMA) with OpenSSL's libcrypto (developer, 2026-12-02); pledge -i is
 # an ncurses TUI (pledge-ui, developer 2026-12-04)
 depends="openssl ncurses"

@@ -29,6 +29,8 @@ for r in packages/*/recipe; do
             -)       how="**UNVERIFIED** (pinned SHA256 only, trusted on first use)" ;;
             sums=*)  how="signed checksum file" ;;
             tag=*)   how="signed git tag (archive = tag tree)" ;;
+            minisign=*) how="minisign signature" ;;
+            signify=*)  how="signify signature (or signed checksum list)" ;;
             *)       how="upstream GPG signature" ;;
         esac
         # without keys= nothing checks the signature: the pin decides

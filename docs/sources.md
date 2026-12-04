@@ -11,13 +11,19 @@ upstream project's own cryptographic statement:
 | upstream GPG signature | `<url>` | a detached signature of the file itself |
 | signed checksum file | `sums=<url>` | a GPG-signed list of checksums (inline, or with `<url>.asc`) that names the file |
 | signed git tag | `tag=<git url>#<tag>` | the tag's GPG signature (`git verify-tag`), and the archive holds exactly the tag's tree, file for file |
+| minisign signature | `minisign=<url>` | a minisign signature of the file (legacy or prehashed) and of its trusted comment, checked with openssl (Ed25519, BLAKE2b-512) |
+| signify signature | `signify=<url>` | OpenBSD's signify: a detached signature of the file, or a signed checksum list (`signify -e`, e.g. `SHA256.sig`) that names it |
 
 Where sources may come from at all is listed in `lib/hosts` (decided 2026-10-07): the forges
 (GitHub, GitLab, Codeberg, sourcehut) and each project's own official release site, named
 there. cigbuild refuses any other host, plain HTTP, SourceForge, generic download sites and
 third-party mirrors.
 
-In every method the signer must be one of the recipe's `keys=` (primary key fingerprints).
+In every method the signer must be one of the recipe's `keys=` (primary key fingerprints; for
+minisign and signify `minisign:<key>` / `signify:<key>`, the base64 line of the project's `.pub`
+file. There is no keyserver for those: such a key is added only with `cigbuild trust <pkg>
+minisign:<key>` after checking it on the project's own site, and `pin` refuses a signature by
+any key not listed).
 A keyserver returns whatever key carries the signature's key ID, so a valid signature alone
 does not say who signed: `pin` records the keys on first use and refuses any other key
 afterwards. A new key is added only with `cigbuild trust <pkg> <fingerprint>`, after the

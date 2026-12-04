@@ -469,9 +469,9 @@ Also in this phase:
   checked on the device; ticked by default; unticking warns), optional signed
   prebuilt packages with reproducible builds, no mirrors
 - smoke: `update`, name-file recipes, generated recipe drafts, builds as an unprivileged
-  user, recipe diffs on update, on-device signature checks (gpgv: done; signed checksum
+  user, recipe diffs on update (done 2026-12-04), on-device signature checks (gpgv: done; signed checksum
   files too since 2026-11-03; signed tags need git on the device and stay pinned; later
-  minisign/signify),
+  minisign/signify: done 2026-12-04, checked with openssl),
   optional glibc compatibility for prebuilt upstream binaries
 - ~~`sudo` compatibility command that calls doas~~ (done 2026-12-04: optional component
   `doas-sudo`; other sudo options stop with a message)
