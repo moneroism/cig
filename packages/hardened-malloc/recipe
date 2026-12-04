@@ -13,7 +13,8 @@ upstream="https://github.com/GrapheneOS/hardened_malloc.git"
 stable='^[0-9]{10}$'   # GrapheneOS also tags Android builds (TQ3A.230605.012.2023061400)
 source="hardened_malloc-$version.tar.gz::https://github.com/GrapheneOS/hardened_malloc/archive/refs/tags/$version.tar.gz"
 signature="tag=https://github.com/GrapheneOS/hardened_malloc.git#$version"
-sha256=""
+keys="ssh:AAAAC3NzaC1lZDI1NTE5AAAAIIUg/m5CoP83b0rfSCzYSVA4cw4ir49io5GPoxbgxdJE"
+sha256="9a9454b489b0e83194bd2dfb8e6f392804d3ee9c62b309ae13f7a9a8796a533c"
 style=custom
 # CONFIG_NATIVE=false: no -march=native (the package must run on other machines);
 # CONFIG_CXX_ALLOCATOR=false: C++'s new and delete reach it through malloc anyway, and the C++
