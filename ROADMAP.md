@@ -465,8 +465,9 @@ Also in this phase:
 - hardened_malloc (2026-12-04: optional component `hardened-malloc`, on by default; musl's
   dynamic linker loads what `/etc/ld-musl-x86_64.preload` lists (cig's patch, like glibc's
   `/etc/ld.so.preload`), so every dynamically linked program uses it, setuid ones and services
-  too; static programs keep musl's allocator. Both upstream variants installed; source from the
-  SSH-signed tag)
+  too; static programs keep musl's allocator. Upstream's light variant is preloaded (the default
+  variant costs ~40 MB and ~70% build time), the default one installed beside it; source from
+  the SSH-signed tag)
 - sandboxing and privilege separation
 - smoke over the network (see docs/smoke.md): `smoke sync` against a separate recipe
   repository, `gpgv` on the device (done 2026-10-07 for cigbuild: every signed source is

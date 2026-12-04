@@ -84,7 +84,10 @@ allocates memory with GrapheneOS's hardened_malloc: musl loads the libraries
 lists.
 A double free, an overflow into its metadata or a corrupted canary stops the program.
 .Pa /usr/lib/libhardened_malloc-light.so
-has fewer checks and uses less memory; an empty file turns it off.
+is preloaded;
+.Pa /usr/lib/libhardened_malloc.so
+has every check (quarantines, random placement, more guard pages) and uses more memory and
+time; an empty file turns it off.
 The file must stay readable by everyone, as boot makes it.
 .It Kernel
 Signed modules, lockdown, hardening options built in, no unprivileged user namespaces or

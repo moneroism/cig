@@ -1,10 +1,13 @@
 # hardened-malloc - GrapheneOS's hardened memory allocator, in place of musl's for every
 # dynamically linked program: musl's dynamic linker loads what /etc/ld-musl-<arch>.preload lists
-# (cig's patch, see musl). Heap bugs (double free, overflow into metadata, use after free) stop
+# (cig's patch, see musl). Heap bugs (double free, invalid free, an overflow that hits a canary) stop
 # the program instead of being exploitable; guard slabs need vm.max_map_count raised.
-# Two builds: libhardened_malloc.so (upstream's default: all checks) is preloaded,
-# libhardened_malloc-light.so (fewer checks, less memory) is there to switch to. An empty
-# preload file switches it off; removing the package does too.
+# Two builds: libhardened_malloc-light.so is preloaded (upstream's light variant: canaries, zeroing,
+# metadata apart from the data, a guard slab every 8; measured 2026-12-04: about 7 MB more after
+# boot, builds about 12% slower). libhardened_malloc.so is upstream's default with every check
+# (quarantines, random slots, a guard slab after each: about 40 MB more with dwl and foot,
+# builds about 70% slower): put it in the preload file to switch. An empty preload file switches
+# it off; removing the package does too.
 name=hardened-malloc
 version=2026113000
 rel=1
@@ -30,7 +33,7 @@ do_install() {
     install -Dm755 out/libhardened_malloc.so "$DEST/usr/lib/libhardened_malloc.so"
     install -Dm755 out-light/libhardened_malloc-light.so "$DEST/usr/lib/libhardened_malloc-light.so"
     mkdir -p "$DEST/etc/sysctl.d"
-    echo /usr/lib/libhardened_malloc.so > "$DEST/etc/ld-musl-$arch.preload"
+    echo /usr/lib/libhardened_malloc-light.so > "$DEST/etc/ld-musl-$arch.preload"
     printf '%s\n' '# hardened-malloc: guard slabs between allocations need many more memory mappings' \
         'vm.max_map_count = 1048576' > "$DEST/etc/sysctl.d/hardened-malloc.conf"
 }
