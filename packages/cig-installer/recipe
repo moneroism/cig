@@ -3,13 +3,14 @@
 # The installer is C with ncurses (src/installer), compiled in the build folder.
 name=cig-installer
 version=$(cat "$CIG_REPO/VERSION")
-rel=22
+rel=23
 license="GPL-3.0-or-later"
 source=""
 sha256=""
 depends="cig-tools util-linux e2fsprogs ncurses"
 makedepends="make ncurses"
 style=custom
+keep_man=1   # cig-install(8)
 do_build() {
     [ -f "$CIG_REPO/src/installer/main.c" ] \
         || { echo "cig-installer is built from the cig repository (with src/installer), not from an installed system"; exit 1; }
@@ -24,4 +25,5 @@ do_install() {
     mkdir -p "$s" "$DEST/usr/bin"
     install -m 755 "$WORK/src/installer/cig-install" "$s/cig-install"
     ln -s ../share/cig/installer/cig-install "$DEST/usr/bin/cig-install"
+    install -D -m 644 "$CIG_REPO/man/cig-install.8" "$DEST/usr/share/man/man8/cig-install.8"
 }

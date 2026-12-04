@@ -165,7 +165,7 @@ src/clock/          clock, the time in large digits for the terminal (C; package
 src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools)
 packages/<name>/    one recipe per package (+ files/ for extra files)
 man/                cig's manual pages (mdoc): cig(7), smoke(8), cigbuild(8), cig-recipe(5),
-                    pledge(1), pledge(5); shipped by cig-tools
+                    pledge(1), pledge(5) (cig-tools) and cig-install(8) (cig-installer)
 assets/             logos and banners (ASCII and braille), with their size and colour rules
 scripts/            bootstrap, the install media (build-media.sh), release signing and VM helpers
 VERSION             the cig release (see "Versions")

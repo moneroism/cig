@@ -1,0 +1,208 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" Copyright (C) 2026 moneroism
+.Dd December 4, 2026
+.Dt CIG-INSTALL 8
+.Os cig
+.Sh NAME
+.Nm cig-install
+.Nd install cig from the install medium
+.Sh SYNOPSIS
+.Nm
+.Nm
+.Fl -answers Ar file
+.Sh DESCRIPTION
+.Nm
+installs cig on a disk.
+It runs as root on the install medium's live system, on a machine booted in UEFI mode.
+.Pp
+It walks through its sections in order: finishing one opens the next.
+Esc goes to the main menu, which shows every section and its current value.
+Install is at the bottom and never starts by itself.
+.Bl -tag -width Ds
+.It Disk
+The target disk.
+The running system's disk is not offered.
+.Sy auto
+erases it and makes the default layout: an EFI partition of 512M, the system, and
+optional swap and
+.Pa /home .
+.Sy custom
+keeps, deletes, adds and formats partitions and sets mount points.
+.It Identity
+The hostname; a user (in
+.Sy wheel , audio , video , users ;
+not in
+.Sy input ,
+whose members can read every key typed); root locked or with a password.
+.It Components
+Optional packages by category, with their installed size and whether their upstream
+signs releases; then the desktop that starts after logging in on tty1.
+.It Alpine packages
+Programs cig has no recipe for, built by Alpine Linux, found in Alpine's signed index;
+see
+.Xr smoke 8 .
+.It Hardware, network
+The detected GPU and network, firmware per driver, an optional WiFi network, and DNS:
+encrypted (DNS over TLS), unbound as its own resolver, or the network's.
+.It Security
+Layer 1, only installed programs run (on); Layer 2, only services from packages start
+(on); Layer 3, only files signed by this machine's key run (off); the module lock (off).
+See
+.Xr cig 7 .
+.It Build
+Packages compiled here or prebuilt from cig's package pool; the kernel compiled for this
+machine or the medium's generic one.
+.It Libre-meter
+How much of the chosen system is free software.
+.El
+.Pp
+Nothing is written before the summary, which lists every partition that is deleted or
+formatted, and typing the disk's name.
+Then
+.Nm
+writes the partition table in one step (GPT:
+.Sy cig-root
+and optional
+.Sy cig-swap
+and
+.Sy cig-home
+next to the EFI partition), formats, writes
+.Pa /etc/fstab
+by UUID, installs the packages with
+.Xr smoke 8 ,
+compiles the kernel with its own module signing key, runs the packages' setup, makes the
+users and enables networking.
+It ends with
+.Ql smoke audit
+against the new system.
+An optional component that fails is skipped and named at the end; a base package that
+fails stops the install.
+.Pp
+The kernel goes to
+.Pa EFI/BOOT/BOOTX64.EFI ,
+with a firmware boot entry
+.Dq cig
+for it.
+The previous kernel stays as
+.Pa EFI/cig/vmlinuz-old.efi .
+.Ss Answers file
+.Fl -answers Ar file
+installs without screens or keys and writes its progress as plain text.
+The file holds
+.Dq Ar key No = Ar value
+lines;
+.Ql #
+starts a comment line.
+It holds passwords: keep it mode 600.
+.Bl -tag -width Ds
+.It Sy disk , erase
+The disk's name as in
+.Pa /sys/block
+.Pq Sy sda ,
+twice: both are required and must agree.
+The disk is erased (auto layout).
+.It Sy home
+.Sy yes
+(default) or
+.Sy no :
+a separate
+.Pa /home .
+.It Sy root_size
+The system's size in G, with
+.Sy home
+(default 40).
+.It Sy swap
+Swap in G (default 0).
+.It Sy hostname
+.It Sy user , password
+Required.
+.It Sy root_password
+Without it, root is locked.
+.It Sy components
+Changes to the default selection:
+.Sy + Ns Ar name
+and
+.Sy - Ns Ar name .
+.It Sy session
+The desktop started after login on tty1, or
+.Sy none .
+.It Sy alpine
+Alpine Linux packages, by name.
+.It Sy firmware
+.Sy detected
+or
+.Sy none .
+.It Sy wifi_ssid , wifi_psk
+Together, or neither.
+.It Sy dns
+.Sy tls , recursive
+or
+.Sy dhcp .
+.It Sy compile
+.Sy yes
+or
+.Sy no
+(prebuilt packages).
+.It Sy kernel
+.Sy local
+or
+.Sy generic .
+.It Sy noexec , listed_services , lock_modules
+Layer 1, Layer 2, the module lock:
+.Sy yes
+or
+.Sy no .
+.It Sy layer3
+.Sy yes
+needs
+.Sy kernel = local .
+.It Sy layer3_key
+When the key's passphrase is asked:
+.Sy always
+(default),
+.Sy boot
+or
+.Sy none .
+.It Sy layer3_passphrase
+Required unless
+.Sy layer3_key = none .
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev CIG_INSTALL_FROM_SYSTEM
+.Sy 1
+lets
+.Nm
+run outside the install medium (development only: it can erase any disk the system
+sees).
+.It Ev CIG_INSTALL_DEMO
+Walk through the screens without root and without writing anything.
+.It Ev CIG_TUI_TRACE
+A file the screens are written to as text (testing).
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /etc/cig/live
+Marks the install medium.
+.It Pa /var/log/cig-install.log
+The log, on the system that ran the installer (root only).
+.It Pa /tmp/cig-install
+Working files.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+.Bd -literal
+# cat answers
+disk = sda
+erase = sda
+user = alice
+password = correct horse
+components = +labwc -openssh
+# cig-install --answers answers
+.Ed
+.Sh SEE ALSO
+.Xr cig 7 ,
+.Xr smoke 8
+.Sh AUTHORS
+.An moneroism
