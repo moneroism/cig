@@ -442,6 +442,10 @@ pkg_build() {
         "$SMOKE" _as-builder "$bu" -- env HOME="$WORK/home" TMPDIR=/tmp CIG_STAGE=1 $STAGE_ENV \
             bash "$CIG_REPO/cigbuild" _stage "$p" > "$log" 2>&1
         rc=$?
+        # the build folder is root's again, finished or failed: the next build runs as the same
+        # user and must not read or change this one (a failed kernel build keeps its module
+        # signing key there)
+        chown root:root "$WORK" && chmod 700 "$WORK"
         if [ $rc -eq 0 ]; then
             ( set -euo pipefail; pack_package ) >> "$log" 2>&1
             rc=$?
@@ -587,9 +591,16 @@ ssh_tag_verify() {
     SIGNER=; ED_ERR=
     command -v ssh-keygen >/dev/null || { ED_ERR="SSH-signed tags are checked with ssh-keygen (OpenSSH)"; return 1; }
     d=$(mktemp -d)
-    # the signer's key, from the signature (SSHSIG: magic 6, version 4, key length 4, key)
-    git -C "$repo" cat-file tag "$tag" | sed -n '/^-----BEGIN SSH SIGNATURE/,/^-----END SSH SIGNATURE/p' \
-        | sed '1d;$d' | base64 -d > "$d/sig" 2>/dev/null || true
+    # git checks the signature at the very end of the tag: that one must be SSH (a copy of an
+    # SSH block in the message text, above a GPG signature, must not pick the key)
+    git -C "$repo" cat-file tag "$tag" > "$d/tag"
+    [ "$(tail -n 1 "$d/tag")" = "-----END SSH SIGNATURE-----" ] \
+        || { rm -rf "$d"; ED_ERR="tag $tag: its signature is not an SSH signature"; return 1; }
+    # the signer's key, from the signature (SSHSIG: magic 6, version 4, key length 4, key): the
+    # last block
+    awk '/^-----BEGIN SSH SIGNATURE-----$/ { b = ""; on = 1; next }
+         /^-----END SSH SIGNATURE-----$/ { on = 0; last = b; next }
+         on { b = b $0 "\n" } END { printf "%s", last }' "$d/tag" | base64 -d > "$d/sig" 2>/dev/null || true
     [ "$(head -c 6 "$d/sig")" = SSHSIG ] || { rm -rf "$d"; ED_ERR="tag $tag: no readable SSH signature"; return 1; }
     n=$(tail -c +11 "$d/sig" | head -c 4 | od -An -tu1 | awk '{ print (($1*256+$2)*256+$3)*256+$4 }')
     key=$(tail -c +15 "$d/sig" | head -c "$n" | base64 | tr -d '\n')
@@ -602,7 +613,10 @@ ssh_tag_verify() {
            return 1 ;;
     esac
     echo "signer $type $key" > "$d/allowed"
-    if ! GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c gpg.ssh.allowedSignersFile="$d/allowed" \
+    # an empty GnuPG home: whatever git verifies here, it is never against the host's keyring
+    mkdir -m 700 "$d/gnupg"
+    if ! GNUPGHOME="$d/gnupg" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" \
+            -c gpg.ssh.allowedSignersFile="$d/allowed" -c gpg.ssh.program=ssh-keygen \
             verify-tag "$tag" > "$d/out" 2>&1; then
         sed 's/^/   /' "$d/out" >&2; rm -rf "$d"
         ED_ERR="tag $tag: BAD SSH signature"; return 1

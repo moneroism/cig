@@ -15,8 +15,10 @@
 # draft_pc_owner <pkg-config name>: the cig package that provides it: the installed one whose
 # .pc file it is, or a recipe named like it (wayland-client -> wayland, gtk+-3.0 -> gtk+)
 # draft_pc_installed <pkg-config name>: the installed package whose .pc file it is
+# Names come from the repository: only plain ones (no glob, path or shell characters).
 draft_pc_installed() {
     local f t
+    [[ "$1" =~ ^[A-Za-z0-9_.+-]+$ ]] || return 1
     for f in /usr/lib/pkgconfig/$1.pc /usr/share/pkgconfig/$1.pc; do
         t=$(readlink "$f" 2>/dev/null) || continue
         case "$t" in /usr/pkg/*) t=${t#/usr/pkg/}; echo "${t%%/*}"; return 0 ;; esac
@@ -25,6 +27,7 @@ draft_pc_installed() {
 }
 draft_pc_owner() {
     local pc=$1 n
+    [[ "$pc" =~ ^[A-Za-z0-9_.+-]+$ ]] || return 1
     draft_pc_installed "$pc" && return 0
     for n in "$pc" "${pc%-[0-9]*}" "${pc%%-*}" "lib$pc" "${pc#lib}" "${pc%w}"; do
         [ -n "$n" ] && [ -f "$CIG_REPO/packages/$n/recipe" ] && { echo "$n"; return 0; }
@@ -60,6 +63,7 @@ draft_license() {
 draft_main() {
     local url=$1 want=${2:-} repo host owner proj tags line tag version top archive file style
     local deps="" mk="" unres="" n o="" f pcs="" body="" lic name wr d list left=""
+    local -; set -f   # names from the repository are split into words below, never globbed
     command -v git > /dev/null || die "cigbuild draft reads the repository's tags with git (smoke add git)"
     url=${url%/}; url=${url%.git}
     host_ok "$url"
@@ -68,6 +72,9 @@ draft_main() {
     host=${url#https://}; host=${host%%/*}
     owner=$(echo "$url" | cut -d/ -f4); proj=$(echo "$url" | cut -d/ -f5)
     [ -n "$owner" ] && [ -n "$proj" ] || die "$url: expected https://<forge>/<owner>/<project>"
+    # everything the repository or its link decides goes into a recipe that cigbuild sources as
+    # root: only characters that mean nothing to the shell (a tag "v1$(...)" is a valid git ref)
+    [[ "$owner/$proj" =~ ^[A-Za-z0-9._~-]+/[A-Za-z0-9._-]+$ ]] || die "$url: unexpected characters in the owner or project name"
     name=${want:-$(tr 'A-Z_' 'a-z-' <<< "$proj")}
     [[ "$name" =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || die "$name: not a usable package name (give one: cigbuild draft <url> <name>)"
     # a reviewed recipe of cig's for this repository (its source or upstream there) wins
@@ -87,6 +94,7 @@ draft_main() {
         || die "cannot read the tags of $repo"
     line=$(while read -r tag; do
                [ -n "$tag" ] || continue
+               [[ "$tag" =~ ^[A-Za-z0-9._+/-]+$ ]] || continue   # shell characters: see above
                grep -qiE 'rc|alpha|beta|pre|dev|test|snap|nightly' <<< "$tag" && continue
                version=$(grep -oE '[0-9]+([._][0-9]+)*' <<< "$tag" | sed -n 1p)
                [ -n "$version" ] && echo "${version//_/.} $tag"
@@ -110,6 +118,7 @@ draft_main() {
     list=$(tar -tzf "$f") || die "$file: not a gzip tar archive"
     top=$(sed -n '1s#/.*##p' <<< "$list")
     [ -n "$top" ] || die "$file: an empty archive"
+    [[ "$top" =~ ^[A-Za-z0-9._+-]+$ ]] || die "$file: unexpected characters in its top folder's name"
     has() { grep -qx "$top/$1" <<< "$list"; }
     cat_in() { tar -xzOf "$f" "$top/$1" 2> /dev/null; }
 
@@ -177,6 +186,7 @@ do_install() { install -d "$DEST/usr/bin"; install -m 755 "$WORK"/bin/* "$DEST/u
         die "$file: no build system cigbuild knows (meson, CMake, autotools, make, cargo, go): write the recipe by hand"
     fi
     for n in $pcs; do
+        [[ "$n" =~ ^[A-Za-z0-9_.+-]+$ ]] || { unres="$unres <a name with unexpected characters>"; continue; }
         case "$n" in threads|dl|m|libm|libdl|libpthread) continue ;; esac
         # what cig never has (no systemd, logind or X11): a build that insists stops later, with
         # its own message

@@ -153,6 +153,9 @@ alpine_import() {
     L=$(field L "$rec"); T=$(field T "$rec")
     [ "$(field A "$rec")" = x86_64 ] || [ "$(field A "$rec")" = noarch ] || die "$P: not for x86_64"
     case "$P$V" in *[!A-Za-z0-9+._-]*) die "$P $V: odd characters" ;; esac
+    # these go into a recipe that cigbuild sources as root: nothing the shell would act on
+    case "$L" in *[!A-Za-z0-9\ +._:\(\)-]*) L="LicenseRef-unknown (Alpine's text had odd characters)" ;; esac
+    [[ "$C" =~ ^Q1[A-Za-z0-9+/]+=*$ ]] || die "$P: odd checksum field in Alpine's index"
     n="alpine-$(tr 'A-Z' 'a-z' <<< "$P")"
 
     # dependencies: cig's own where this system has them, Alpine's otherwise (the system is
