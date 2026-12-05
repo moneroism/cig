@@ -37,8 +37,9 @@ into `/usr/lib/os-release` of every installed system.
 | 0.2.1 | partition editor and swap, signature URLs, fixes |
 | 0.3.0 | Phase 3: install media (ISO) and first bare-metal install |
 | 0.4.0 | Phase 4: optional components (built and installed on the laptop; not published) |
-| 0.4.1 | netinstall medium and the signed package pool; the first signed release ← current |
+| 0.4.1 | netinstall medium and the signed package pool; the first signed release |
 | 0.5.0 | Phase 5: security layers |
+| 0.6.0 | Phase 6 work: pledge for every user program, hardened_malloc, unprivileged builds ← current |
 | 1.0.0 | stable on real hardware |
 
 ## Names
