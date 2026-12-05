@@ -7,13 +7,15 @@
 # programs gain nothing under it, so anything that needs them is skipped).
 promises stdio rpath wpath cpath dpath fattr chown flock unix inet dns getpw proc exec id tty prot_exec drm route
 # shells, terminals, compositors and launchers: everything started from them would inherit it
+# (also the scripts that start a compositor or services: startdwl ran dwl under it, and dwl
+# was killed for its device hotplug socket)
 skip sh bash dash zsh fish ksh mksh oksh busybox
 skip foot alacritty kitty st xterm
-skip dwl sway labwc river Hyprland
+skip dwl startdwl sway labwc river Hyprland
 skip fuzzel rofi wmenu bemenu dmenu
 # privileges, cig's own tools (they ask doas), debuggers, sandboxes of their own, services
 skip doas su sudo login passwd poweroff reboot
 skip smoke cigbuild cig-* pledge rc.*
 skip gdb strace ltrace valgrind unshare nsenter bwrap
 skip chromium chromium-browser firefox
-skip seatd pipewire wireplumber pipewire-pulse dbus-daemon
+skip seatd pipewire pipewire-launcher wireplumber pipewire-pulse dbus-daemon
