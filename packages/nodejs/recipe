@@ -3,13 +3,15 @@
 # OpenSSL and zlib.
 name=nodejs
 version=26.14.0
+rel=2
 license="MIT"
 source="https://nodejs.org/dist/v$version/node-v$version.tar.xz"
 signature="sums=https://nodejs.org/dist/v$version/SHASUMS256.txt.asc"
 sha256="41986f2c0cca26730f1861865b4f2ef51b15abc16865f564ca20f87010aad622"
 keys="5BE8A3F6C8A5C01D106C0AD820B1A390B168D356"
 wrksrc="node-v$version"
-depends="openssl zlib"
+# node links libstdc++ and libgcc_s (gcc)
+depends="gcc openssl zlib"
 makedepends="python"
 style=custom
 pre_build() {
