@@ -1,0 +1,26 @@
+# cig-mono: the lock screen. ~/.config/swaylock/config replaces this file.
+color=000000
+image=/usr/share/cig-mono/wallpaper.png
+scaling=fill
+font=monospace
+indicator-radius=60
+indicator-thickness=5
+inside-color=000000
+inside-clear-color=000000
+inside-ver-color=000000
+inside-wrong-color=ffffff
+ring-color=6e6e6e
+ring-clear-color=8c8c8c
+ring-ver-color=8c8c8c
+ring-wrong-color=ffffff
+key-hl-color=ffffff
+bs-hl-color=2c2c2c
+line-color=000000
+line-clear-color=000000
+line-ver-color=000000
+line-wrong-color=000000
+separator-color=000000
+text-color=d8d8d8
+text-clear-color=d8d8d8
+text-ver-color=d8d8d8
+text-wrong-color=000000

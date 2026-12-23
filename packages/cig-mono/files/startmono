@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# startmono - dwl in black and white: startdwl with cig-mono's dwl, wallpaper, bar and themes.
+# Your own files in ~/.config always win; nothing is written there.
+share=/usr/share/cig-mono
+conf=${XDG_CONFIG_HOME:-$HOME/.config}
+run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+# it becomes part of dwl's startup command and of a sed expression
+case $run in *[!A-Za-z0-9/._-]*) echo "startmono: XDG_RUNTIME_DIR has unusual characters: $run" >&2; exit 1 ;; esac
+
+# foot, fuzzel and fastfetch look here after ~/.config
+export XDG_CONFIG_DIRS="$share/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
+# dwl's colours are compiled in: cig-mono's build of it; programs it starts by name stay yours
+PATH=/usr/lib/cig-mono:$PATH
+
+# dwl's status lines, for the bar's tags. The file starts again after a while (it is in RAM)
+status=$run/cig-mono.status
+: > "$status"
+
+s="swaybg -c 000000 -m fill -i $share/wallpaper.png & "
+if [ -f "$conf/yambar/config.yml" ]; then
+    s="$s yambar & "
+else
+    sed "s#@STATUS@#$status#" "$share/xdg/yambar/config.yml" > "$run/cig-mono.yambar.yml"
+    s="$s yambar -c $run/cig-mono.yambar.yml & "
+fi
+if command -v mako >/dev/null; then
+    if [ -f "$conf/mako/config" ]; then s="$s mako & "; else s="$s mako -c $share/xdg/mako/config & "; fi
+fi
+if command -v swayidle >/dev/null && command -v swaylock >/dev/null; then
+    lock="cig-bar awake swaylock -f"
+    [ -f "$conf/swaylock/config" ] || lock="$lock -C $share/xdg/swaylock/config"
+    s="$s swayidle -w timeout 300 '$lock' & "
+fi
+exec startdwl -s "$s exec $share/status $status"

@@ -6,7 +6,7 @@
 # bluetoothctl, alsamixer in foot. The manual pages need scdoc, which cig has not: not built.
 name=yambar
 version=1.11.0
-rel=2
+rel=3
 license="MIT"
 source="https://codeberg.org/dnkl/yambar/releases/download/$version/yambar-$version.tar.gz"
 sha256="9859ef16ba16069c3442283d76607712c0b7bc602b6fadf41b2c3d97a754d5f9"

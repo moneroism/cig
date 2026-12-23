@@ -8,6 +8,7 @@
 #   cig-bar awake <cmd>...    run <cmd> only while caffeine is off (swayidle's idle commands)
 #   cig-bar open wifi|bluetooth|sound   the matching tool in a terminal (clicks in the bar)
 flag=${XDG_RUNTIME_DIR:-/tmp}/cig-caffeine
+pipe=$flag.pipe   # tells the running bar that caffeine was switched
 
 case $1 in
 battery)
@@ -23,10 +24,17 @@ battery)
 caffeine)
     if [ "$2" = toggle ]; then
         if [ -e "$flag" ]; then rm -f "$flag"; else : > "$flag"; fi
+        [ ! -p "$pipe" ] || echo 1<> "$pipe"
         exit 0
     fi
-    if [ -e "$flag" ]; then s=on; else s=off; fi
-    printf 'caffeine|string|caffeine %s\n\n' "$s"
+    # stays and waits for a switch: checking every second started 60 processes a minute
+    [ -p "$pipe" ] || { rm -f "$pipe"; mkfifo -m 600 "$pipe" || exit 1; }
+    exec 3<> "$pipe"
+    while :; do
+        if [ -e "$flag" ]; then s=on; else s=off; fi
+        printf 'caffeine|string|caffeine %s\n\n' "$s"
+        read -r _ <&3 || exit 1
+    done
     ;;
 awake)
     shift

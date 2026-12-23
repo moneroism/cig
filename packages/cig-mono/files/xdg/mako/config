@@ -1,0 +1,15 @@
+# cig-mono: notifications. ~/.config/mako/config replaces this file.
+font=monospace 11
+background-color=#000000
+text-color=#d8d8d8
+border-color=#8c8c8c
+border-size=1
+border-radius=0
+progress-color=over #2c2c2c
+default-timeout=6000
+
+[urgency=high]
+border-color=#ffffff
+border-size=2
+text-color=#ffffff
+default-timeout=0

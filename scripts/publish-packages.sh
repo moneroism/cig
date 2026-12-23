@@ -24,7 +24,7 @@ DEV=${1:-/mnt/cig/var/cig}
 POOL=${CIG_POOL_REPO:-moneroism/pool}
 TAG=packages
 MEDIA_PKGS="$REPO/media-build/pkgs"
-OWN="cig-base cig-tools cig-check pixel clock"
+OWN="cig-base cig-tools cig-check cig-mono pixel clock"
 SKIP="linux linux-firmware cig-installer cig-live"
 
 [ -d "$DEV/pkgs" ] || die "$DEV/pkgs: no such folder (mount the dev image first, or name its /var/cig)"

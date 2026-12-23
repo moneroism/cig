@@ -86,7 +86,7 @@ done
 stale=
 for r in "$REPO"/packages/*/recipe; do
     p=${r%/recipe}; p=${p##*/}
-    case " linux linux-firmware cig-base cig-tools cig-installer cig-live cig-check pixel clock " in *" $p "*) continue ;; esac
+    case " linux linux-firmware cig-base cig-tools cig-installer cig-live cig-check cig-mono pixel clock " in *" $p "*) continue ;; esac
     if ! grep -q '^group=' "$r" && ! ls "$DEV_VAR/pkgs/$p"-[0-9]*.tar.gz >/dev/null 2>&1; then continue; fi
     [ -f "$("$CIGBUILD" pkgfile "$p")" ] || stale="$stale $p"
 done
@@ -136,7 +136,7 @@ touch "$STAGE/etc/cig/efi-fallback"     # the kernel also goes to EFI/BOOT/BOOTX
 step "Building the media's cig packages"
 # always fresh: they are built from this repository, and their version does not change
 # with every edit (an existing package file would otherwise be reused)
-REPO_PKGS="cig-base cig-tools cig-installer cig-live cig-check pixel clock"
+REPO_PKGS="cig-base cig-tools cig-installer cig-live cig-check cig-mono pixel clock"
 for p in $REPO_PKGS; do
     rm -f "$(CIG_VAR=$MEDIA_VAR "$CIGBUILD" pkgfile "$p")"
     CIG_VAR=$MEDIA_VAR CIG_SOURCE_MIRROR=$DEV_VAR/sources "$CIGBUILD" build "$p"
@@ -210,7 +210,9 @@ mkdir -p "$STAGE"/var/cig/{sources,pkgs,build,db,logs}
 # the archive's file sizes, as in publish-packages.sh)
 for r in "$REPO"/packages/*/recipe; do
     p=${r%/recipe}; p=${p##*/}
-    f=$("$CIGBUILD" pkgfile "$p" 2>/dev/null) && [ -f "$f" ] || continue
+    var=$DEV_VAR
+    case " $REPO_PKGS " in *" $p "*) var=$MEDIA_VAR ;; esac   # built above, only there
+    f=$(CIG_VAR=$var "$CIGBUILD" pkgfile "$p" 2>/dev/null) && [ -f "$f" ] || continue
     sz=$(tar -xzOf "$f" ./.PKGINFO 2>/dev/null | sed -n 's/^size=//p')
     [ -n "$sz" ] || sz=$(tar -tzvf "$f" | awk '{ s += $3 } END { printf "%d", (s + 1023) / 1024 }')
     echo "$p $sz"

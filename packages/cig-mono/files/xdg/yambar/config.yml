@@ -1,0 +1,46 @@
+# cig-mono: the bar. dwl's tags on the left (white: shown, grey: has windows), then what
+# cig's own bar shows (cig-bar). ~/.config/yambar/config.yml replaces this file.
+# startmono fills in the path of dwl's status lines.
+bar:
+  height: 26
+  location: top
+  spacing: 0
+  margin: 8
+  font: monospace:pixelsize=13
+  foreground: b4b4b4ff
+  background: 000000ff
+  border: {bottom-width: 1, color: 2c2c2cff}
+  left:
+    - dwl:
+        number-of-tags: 9
+        dwl-info-filename: "@STATUS@"
+        content:
+          list:
+            items:
+              - map:
+                  conditions:
+                    id == 0: {string: {text: "{title}", max: 80, left-margin: 12, foreground: d8d8d8ff}}
+                    selected: {string: {text: " {id} ", foreground: 000000ff, deco: {background: {color: ffffffff}}}}
+                    urgent: {string: {text: " {id} ", foreground: ffffffff, deco: {underline: {size: 2, color: ffffffff}}}}
+                    ~empty: {string: {text: " {id} ", foreground: 8c8c8cff}}
+  right:
+    - label: {content: {string: {text: "wifi", right-margin: 14, on-click: "cig-bar open wifi"}}}
+    - label: {content: {string: {text: "sound", right-margin: 14, on-click: "cig-bar open sound"}}}
+    - script:
+        path: /usr/bin/cig-bar
+        args: [caffeine]
+        content: {string: {text: "{caffeine}", right-margin: 14, on-click: "cig-bar caffeine toggle"}}
+    - script:
+        path: /usr/bin/cig-bar
+        args: [battery]
+        poll-interval: 30000
+        content:
+          map:
+            default: {string: {text: "{battery}", right-margin: 14}}
+            conditions:
+              battery == "": {empty: {}}
+    - mem: {poll-interval: 5000, content: {string: {text: "mem {percent_used}%", right-margin: 14}}}
+    - clock:
+        time-format: "%H:%M"
+        date-format: "%a %d %b"
+        content: {string: {text: "{date}  {time}", foreground: ffffffff}}

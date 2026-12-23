@@ -1,0 +1,46 @@
+# cig-mono - a black and white desktop: dwl, foot, bar, menu, lock screen and wallpaper to match
+# Optional, off by default: cig's desktops keep their upstream look. It is a session of its own
+# (startmono, next to startdwl) and changes nothing else: its themes are read after the
+# user's ~/.config, never copied there. dwl's colours and menu are compiled in, so it has its
+# own build of dwl (the same source as the dwl package), outside PATH.
+# The wallpaper: assets/mono/wallpaper.py.
+name=cig-mono
+version=$(cat "$CIG_REPO/VERSION")
+_dwl=0.9
+license="GPL-3.0-or-later AND MIT AND CC0-1.0"
+source="https://codeberg.org/dwl/dwl/releases/download/v$_dwl/dwl-v$_dwl.tar.gz"
+sha256="51ed5da49942ca3272b6f2c4f1d7641b0b947a6eb1c264dce8a65b4d245596af"
+wrksrc="dwl-v$_dwl"
+depends="dwl foot yambar swaybg wmenu wlroots libinput libxkbcommon wayland"
+makedepends="wayland-protocols pkgconf"
+style=make
+group="desktop"
+# "newest upstream" is the dwl recipe's business: this version is cig's
+upstream_version() { echo "$version"; }
+# the command the installer may start after login on tty1 (/etc/cig/session)
+session=startmono
+
+_set() {   # _set <sed expression>: a change of dwl's config that must match
+    cp config.h config.h.old
+    sed -i "$1" config.h
+    ! cmp -s config.h config.h.old || { echo "cig-mono: dwl's config has changed: $1" >&2; return 1; }
+}
+pre_build() {
+    cp config.def.h config.h
+    _set 's/^\(static const float rootcolor.*COLOR(\)0x[0-9a-f]\{8\})/\10x000000ff)/'
+    _set 's/^\(static const float bordercolor.*COLOR(\)0x[0-9a-f]\{8\})/\10x2c2c2cff)/'
+    _set 's/^\(static const float focuscolor.*COLOR(\)0x[0-9a-f]\{8\})/\10xffffffff)/'
+    _set 's/^\(static const float urgentcolor.*COLOR(\)0x[0-9a-f]\{8\})/\10x8c8c8cff)/'
+    _set 's/^\(static const char \*menucmd\[\] = {\).*/\1 "wmenu-run", "-f", "monospace 11", "-N", "000000", "-n", "8c8c8c", "-M", "ffffff", "-m", "000000", "-S", "ffffff", "-s", "000000", NULL };/'
+}
+do_install() {
+    local s="$DEST/usr/share/cig-mono"
+    install -D -m 755 dwl "$DEST/usr/lib/cig-mono/dwl"
+    install -D -m 755 "$PKGDIR/files/startmono" "$DEST/usr/bin/startmono"
+    mkdir -p "$s"
+    cp -R "$PKGDIR/files/xdg" "$s/"
+    find "$s" -type d -exec chmod 755 {} +
+    find "$s" -type f -exec chmod 644 {} +
+    install -m 755 "$PKGDIR/files/status" "$s/status"
+    install -m 644 "$PKGDIR/files/wallpaper.png" "$s/wallpaper.png"
+}
