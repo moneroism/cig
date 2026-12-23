@@ -26,18 +26,22 @@ ALPINE_KEYS=${CIG_ALPINE_KEYS:-$CIG_REPO/keys/alpine}
 # starts: the first "1f 8b 08" after which the bytes so far form one whole gzip stream. (The
 # boundaries are within the first MiB: the signature and control parts are small.)
 gz_split() {
-    local f=$1 n=$2 pre=$3 c prev=0 i=0 size
+    local f=$1 n=$2 pre=$3 c prev i=0 size bytes
     size=$(wc -c < "$f")
     local -a at=()
-    while read -r c; do
+    for bytes in 16384 131072 1048576; do   # nearly always within the first few KB
+        at=(); prev=0
+        while read -r c; do
+            [ "${#at[@]}" -lt $((n - 1)) ] || break
+            [ "$c" -gt "$prev" ] || continue
+            if (set +o pipefail; tail -c +$((prev + 1)) "$f" | head -c $((c - prev)) | gzip -dc > /dev/null 2>&1); then
+                at+=("$c"); prev=$c
+            fi
+        done < <(od -An -v -tx1 -N "$bytes" "$f" | tr -s ' \n' '\n\n' | awk 'NF {
+                     b[n++] = $1 } END { for (j = 1; j + 2 < n; j++)
+                     if (b[j] == "1f" && b[j+1] == "8b" && b[j+2] == "08") print j }')
         [ "${#at[@]}" -lt $((n - 1)) ] || break
-        [ "$c" -gt "$prev" ] || continue
-        if (set +o pipefail; tail -c +$((prev + 1)) "$f" | head -c $((c - prev)) | gzip -dc > /dev/null 2>&1); then
-            at+=("$c"); prev=$c
-        fi
-    done < <(od -An -v -tx1 -N 1048576 "$f" | tr -s ' \n' '\n\n' | awk 'NF {
-                 b[n++] = $1 } END { for (j = 1; j + 2 < n; j++)
-                 if (b[j] == "1f" && b[j+1] == "8b" && b[j+2] == "08") print j }')
+    done
     [ "${#at[@]}" -eq $((n - 1)) ] || return 1
     at+=("$size")
     prev=0
