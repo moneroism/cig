@@ -101,6 +101,9 @@ starts by name or from a launcher that has no profile of its own:
   to root too.
 - Its `skip` lines (names or `*` patterns) name programs it never applies to: shells,
   terminals, compositors and launchers (everything started from them would inherit it),
+  programs that start one of those or a setuid program (`dbus-run-session`, `yambar`,
+  `swayidle`: up to 0.6.0 the idle lock never locked, because `swaylock` could not check the
+  password under it),
   doas, su and cig's own tools (they need doas), debuggers, and programs with a sandbox of
   their own (Chromium).
 - A line `off` in a profile turns it off; an own profile that is off falls back to the default.
@@ -260,7 +263,7 @@ These run under the pledge command (their `run` scripts):
 
 | Service | Promises | Unveiled |
 |---|---|---|
-| `udhcpc-eth0`, `udhcpc-wlan0` | `stdio rpath wpath cpath inet proc exec route bpf` | `rw:/dev/null`, `rwc:/etc` (resolv.conf) |
+| `udhcpc-eth0`, `udhcpc-wlan0`, `udhcpc-usb0` | `stdio rpath wpath cpath inet proc exec route bpf` | `rw:/dev/null`, `rwc:/etc` (resolv.conf) |
 | `seatd` | `stdio rpath wpath cpath fattr chown unix tty getpw drm vt` | `rw:/dev`, `rwc:/run`, `r:/etc` |
 | `dbus` | `stdio rpath wpath cpath fattr unix getpw id` | `rw:/dev/null`, `r:/etc`, `rwc:/run/dbus`, `r:/var/lib/dbus` |
 
@@ -286,5 +289,5 @@ changed this way is asked about at boot, like any other change.
 
 `make -C src/pledge test` builds the command, `pledge.so` and a test program in the folder, then
 runs 72 cases (`test/run.sh`): promises, the argument checks, unveil, scoping, inheritance,
-learning and debugging. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-04; the
+learning and debugging; `test/default.sh` checks the default profile's skip list. They pass with glibc on Void and with musl/BusyBox/bash on cig (2026-12-04; the
 unveil x cases are skipped where /tmp is noexec).

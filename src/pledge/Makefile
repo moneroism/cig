@@ -32,6 +32,7 @@ test/api: test/api.c pledge.c pledge.h
 
 # needs Landlock and seccomp in the running kernel; the preload from this folder
 test:
+	sh test/default.sh
 	$(MAKE) clean
 	$(MAKE) PRELOAD=$(CURDIR)/pledge.so all test/api
 	sh test/run.sh $(CURDIR)
