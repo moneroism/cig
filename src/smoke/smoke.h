@@ -110,6 +110,7 @@ const char *plan_file(const char *name);
 bool plan_runtime(const char *top, const char *name);
 
 /* remove.c */
+void rmdir_up(const char *rel);       /* an emptied folder and its emptied parents */
 void orphans(struct strv *out);       /* dependencies nothing installed needs */
 void remove_pkg(const char *name, bool force);
 void autoremove(struct strv *only);   /* NULL: every orphaned dependency */

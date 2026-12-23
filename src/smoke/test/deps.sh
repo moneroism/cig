@@ -139,6 +139,12 @@ for p in a b; do s add -p -y $p; done
 pkg a 'version=2'; pkg b 'version=2' 'broken=1'; s update -p -y; st=$?
 ok "update: a failed one leaves no fetched packages behind for a later -c" '[ $st = 1 ] && ! ls "$T"/var/pkgs/*-2-1.tar.gz > /dev/null 2>&1'
 
+new; pkg a 'files="usr/share/x/old/deep/f usr/share/x/keep"'; pkg b 'files="usr/share/x/old/b"'
+s add -p -y a; s add -p -y b; pkg a 'version=2' 'files="usr/share/x/keep"'; s update -p -y a
+ok "update: folders it emptied go, shared ones stay" '[ ! -e "$T/r/usr/share/x/old/deep" ] && [ -e "$T/r/usr/share/x/old/b" ] && [ -e "$T/r/usr/share/x/keep" ]'
+s remove b
+ok "remove: the same" '[ ! -e "$T/r/usr/share/x/old" ] && [ -d "$T/r/usr/share/x" ]'
+
 new; s update --check; st=$?
 ok "update with nothing installed" '[ $st = 0 ]'
 

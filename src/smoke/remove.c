@@ -36,11 +36,11 @@ static void unlink_owned(const char *dir, const char *name)
 	free(pkg);
 }
 
-/* like rmdir -p, but never above $ROOT */
-static void rmdir_up(const char *rel)
+/* like rmdir -p, but never above $ROOT, and /usr, /etc and /var stay */
+void rmdir_up(const char *rel)
 {
 	char *p = xstrdup(rel);
-	while (*p && strcmp(p, ".")) {
+	while (*p && strcmp(p, ".") && strcmp(p, "usr") && strcmp(p, "etc") && strcmp(p, "var")) {
 		char *full = xasprintf("%s/%s", ROOT, p);
 		int r = rmdir(full);
 		free(full);
@@ -118,10 +118,7 @@ void remove_pkg(const char *name, bool force)
 		}
 		sv_sort(&dirs);
 		for (size_t i = dirs.n; i-- > 0; ) {
-			const char *d = dirs.v[i];
-			if (!strcmp(d, "usr") || !strcmp(d, "etc") || !strcmp(d, "var") || !strcmp(d, "."))
-				continue;
-			rmdir_up(d);
+			rmdir_up(dirs.v[i]);
 		}
 		free(layout);
 		free(lp);

@@ -559,6 +559,10 @@ void install_pkg(const char *name, const char *reason_in)
 				free(prist);
 			}
 			free(dst);
+			/* its folder too, once the last file is gone */
+			char *dir = dir_name(p);
+			rmdir_up(dir);
+			free(dir);
 		}
 		rm_rf(prevD);
 		sv_free(&old);
