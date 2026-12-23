@@ -13,7 +13,7 @@ function split_name(f) {   # sets base and ver; false for other files
     ver = ver ~ /^c/ ? 1000 + substr(ver, 2) : ver + 0
     return 1
 }
-NR == FNR { have[$0] = 1; if (split_name($0)) { n[base]++; v[base, n[base]] = ver; name[base, n[base]] = $0 }; next }
+FILENAME == ARGV[1] { have[$0] = 1; if (split_name($0)) { n[base]++; v[base, n[base]] = ver; name[base, n[base]] = $0 }; next }
 ($0 in have) || !split_name($0) { print; next }
 {
     best = 0; pick = $0; b = base; max = ver

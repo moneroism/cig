@@ -542,29 +542,61 @@ bool needs_network(void)
 	return !medium_has_packages() && !getenv("CIG_INSTALL_DEMO");
 }
 
-/* a DHCP lease on the first wired interface that gives one */
-static bool wired_dhcp(const char *tries)
+/* what the packages come from can be reached: a lease alone may be a network without internet.
+ * Prebuilt packages: cig's package pool must answer with an index signed by a cig release key
+ * (cigbuild pool). Compiled ones: a site many sources come from */
+static bool sources_answer(const struct state *s)
+{
+	if (!s->compile_pkgs) {
+		char *argv[] = { "env", "CIG_VAR=/run/cig-pool", (char *)s->cigbuild, "pool", NULL };
+		return run(argv) == 0;
+	}
+	const char *const urls[] = { "https://cdn.kernel.org/pub/", "https://github.com/" };
+	for (size_t i = 0; i < sizeof(urls) / sizeof(*urls); i++) {
+		char *argv[] = { "curl", "-fsSI", "--proto", "=https", "-m", "20", "-o", "/dev/null", (char *)urls[i], NULL };
+		if (run(argv) == 0)
+			return true;
+	}
+	return false;
+}
+
+static char used_if[32];   /* the wired interface the packages came through */
+
+/* a DHCP lease on the first wired interface that gives one; with s: the first one through which
+ * the sources answer, *lease = there was an address at all */
+static bool wired_dhcp(const struct state *s, const char *tries, bool *lease)
 {
 	char *ifs = wired_interfaces("/sys/class/net"), *sv = NULL;
 	bool up = false;
-	for (char *i = strtok_r(ifs, " ", &sv); i && !up; i = strtok_r(NULL, " ", &sv))
-		up = dhcp(i, tries);
+	for (char *i = strtok_r(ifs, " ", &sv); i && !up; i = strtok_r(NULL, " ", &sv)) {
+		if (!dhcp(i, tries))
+			continue;
+		*lease = true;
+		up = !s || sources_answer(s);
+		if (up) {
+			snprintf(used_if, sizeof(used_if), "%s", i);
+		} else {   /* its route would stay the default one */
+			logf_("    ! %s has an address, but the packages cannot be reached through it\n", i);
+			char *fl[] = { "ip", "addr", "flush", "dev", i, NULL };
+			run(fl);
+		}
+	}
 	free(ifs);
 	return up;
 }
 
 bool cable_network(void)
 {
-	return wired_dhcp("2");
+	bool lease = false;
+	return wired_dhcp(NULL, "2", &lease);
 }
 
 /* the live system online: a network cable (or a phone's USB tethering) first, then the WiFi network chosen for the new
- * system. With prebuilt packages, cig's package pool must answer with an index signed by a cig
- * release key (cigbuild pool). Before anything on the disk changes */
+ * system, until the packages can be reached. Before anything on the disk changes */
 static void live_network(struct state *s)
 {
 	step("Connecting to the network");
-	bool up = wired_dhcp("4");
+	bool lease = false, up = wired_dhcp(s, "4", &lease);
 	if (!up && *s->ssid && file_exists("/sys/class/net/wlan0")) {
 		const char *conf = "/run/cig-install-wpa.conf";
 		char *net = wifi_block(s, false);
@@ -591,21 +623,23 @@ static void live_network(struct state *s)
 		if (ok) {
 			char *up_[] = { "ip", "link", "set", "wlan0", "up", NULL };
 			run(up_);
-			up = run(ws) == 0 && dhcp("wlan0", "10");
+			if (run(ws) == 0 && dhcp("wlan0", "10")) {
+				lease = true;
+				up = sources_answer(s);
+			}
 		}
 		unlink(conf);   /* wpa_supplicant has read it */
 	}
+	if (!up && lease)
+		fail(s->compile_pkgs ? "the network gave an address, but the sources' sites do not answer (see the log).\n"
+		                       "Check the connection, or use another network."
+		                     : "cig's package pool did not answer with a verified index (see the log).\n"
+		                       "Try again later, use another network, or choose to compile the packages here.");
 	if (!up)
 		fail(*s->ssid ? "no network: neither a network cable nor the WiFi network gave an address.\n"
 		                "Packages come from the network (this medium carries none)."
 		              : "no network: plug in a network cable or a phone with USB tethering on, or\n"
 		                "choose a WiFi network (restart cig-install). Packages come from the network (this medium carries none).");
-	if (!s->compile_pkgs) {
-		char *argv[] = { "env", "CIG_VAR=/run/cig-pool", (char *)s->cigbuild, "pool", NULL };
-		if (run(argv) != 0)
-			fail("cig's package pool did not answer with a verified index (see the log).\n"
-			     "Try again later, or choose to compile the packages here.");
-	}
 }
 
 /* ---------------- the install ---------------- */
@@ -817,7 +851,9 @@ void do_install(struct state *s)
 			for (char *f = strtok_r(copy, " ", &sv); f; f = strtok_r(NULL, " ", &sv)) {
 				char *needle = xasprintf("\n%s\n", f), *hay = xasprintf("\n%s", list);
 				if (!strstr(hay, needle)) {
-					list = xasprintf("%s%s\n", list, f);
+					char *longer = xasprintf("%s%s\n", list, f);
+					free(list);
+					list = longer;
 					count++;
 				}
 				free(needle);
@@ -1110,12 +1146,28 @@ void do_install(struct state *s)
 	}
 	if (file_exists("/sys/class/net/eth0") && file_exists(TARGET "/etc/sv/udhcpc-eth0"))
 		RUN("ln", "-sfn", "/etc/sv/udhcpc-eth0", TARGET "/etc/service/udhcpc-eth0");
-	/* installed through a phone's USB tethering: the new system uses it too */
+	/* a phone's USB tethering: the new system uses it too */
 	if (file_exists("/sys/class/net/usb0") && file_exists(TARGET "/etc/sv/udhcpc-usb0"))
 		RUN("ln", "-sfn", "/etc/sv/udhcpc-usb0", TARGET "/etc/service/udhcpc-usb0");
-	if (file_exists("/sys/class/net/wlan0") && target_has("/usr/sbin/wpa_supplicant")) {
-		RUN("ln", "-sfn", "/etc/sv/wpa_supplicant", TARGET "/etc/service/wpa_supplicant");
+	if (*used_if) {   /* the one the packages came through (a second card, a phone unplugged since) */
+		char *sv = xasprintf("/etc/sv/udhcpc-%s", used_if), *in = xasprintf(TARGET "%s", sv);
+		char *ln = xasprintf(TARGET "/etc/service/udhcpc-%s", used_if);
+		if (file_exists(in))
+			RUN("ln", "-sfn", sv, ln);
+		else
+			logf_("    ! no DHCP service for %s: the new system will not use it by itself\n", used_if);
+		free(ln);
+		free(in);
+		free(sv);
+	}
+	/* iwd replaces wpa_supplicant (its setup switched that off): two would fight for the card */
+	bool iwd = target_has("/usr/lib/iwd/iwd");
+	if (file_exists("/sys/class/net/wlan0") && (iwd || target_has("/usr/sbin/wpa_supplicant")))
 		RUN("ln", "-sfn", "/etc/sv/udhcpc-wlan0", TARGET "/etc/service/udhcpc-wlan0");
+	if (iwd && *s->ssid)
+		logf_("    ! iwd is installed: join the WiFi network with iwctl after booting\n");
+	if (file_exists("/sys/class/net/wlan0") && !iwd && target_has("/usr/sbin/wpa_supplicant")) {
+		RUN("ln", "-sfn", "/etc/sv/wpa_supplicant", TARGET "/etc/service/wpa_supplicant");
 		if (*s->ssid) {
 			const char *conf = TARGET "/etc/wpa_supplicant/wpa_supplicant.conf";
 			char *net = wifi_block(s, true);

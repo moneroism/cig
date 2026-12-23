@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/lib/cig/udhcpc-service eth1

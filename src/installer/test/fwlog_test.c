@@ -53,6 +53,7 @@ int main(void)
 		{ "xhci_pci", "renesas_usb_fw.mem" },
 	};
 	const char *log =
+		"[    0.000000] Linux version 6.18.69\n"
 		"[    2.100000] i915 0000:00:02.0: Loaded FW: i915/glk_dmc_ver1_04.bin, sha256: 00\n"
 		"[    3.200000] iwlwifi 0000:01:00.0: Direct firmware load for iwlwifi-ty-a0-gf-a0-100.ucode failed with error -2\n"
 		"[    3.300000] iwlwifi 0000:01:00.0: Loaded FW: iwlwifi-ty-a0-gf-a0-89.ucode, sha256: 01\n"
@@ -72,14 +73,14 @@ int main(void)
 	/* the only file loaded is one the module does not name (it was switched off before) */
 	n = 1;
 	v = drivers(n, intel);
-	fwlog_keep(&v, &n, "[    3.3] iwlwifi 0000:01:00.0: Loaded FW: iwlwifi-so-a0-gf4-a0-89.ucode, sha256: 01", module_of);
+	fwlog_keep(&v, &n, "Linux version 6\n[    3.3] iwlwifi 0000:01:00.0: Loaded FW: iwlwifi-so-a0-gf4-a0-89.ucode, sha256: 01", module_of);
 	CHECK(n == 1 && v[0].on && !strcmp(v[0].files, "iwlwifi-so-a0-gf4-a0-89.ucode"));
 
 	/* a driver under another name than its module; one that names no files; no time stamps */
 	const char *const rtw[][2] = { { "rtw88_8821ce", "rtw88/other.bin" } };
 	n = 1;
 	v = drivers(n, rtw);
-	fwlog_keep(&v, &n, "rtw_8821ce 0000:01:00.0: Loaded FW: rtw88/rtw8821c_fw.bin, sha256: 03\n"
+	fwlog_keep(&v, &n, "Linux version 6\nrtw_8821ce 0000:01:00.0: Loaded FW: rtw88/rtw8821c_fw.bin, sha256: 03\n"
 	                   "quiet-drv 1-1:1.0: Loaded FW: quiet.fw, sha256: 04\n"
 	                   "microcode microcode: Loaded FW: intel-ucode/06-7a-08, sha256: 05\n"
 	                   "(NULL device *): Loaded FW: nobody.fw, sha256: 06\n", module_of);
@@ -95,6 +96,14 @@ int main(void)
 	CHECK(n == 3 && v[0].on && v[0].loaded == -1 && !strcmp(v[0].files, intel[0][1]) && v[0].nreq == 3);
 	fwlog_keep(&v, &n, NULL, module_of);
 	CHECK(v[2].on && v[2].loaded == -1);
+
+	/* the start of the log is gone: nothing is left out for not being in it */
+	n = 3;
+	v = drivers(n, intel);
+	fwlog_keep(&v, &n, "[    3.4] iwlwifi 0000:01:00.0: Loaded FW: iwlwifi-ty-a0-gf-a0.pnvm, sha256: 02\n", module_of);
+	CHECK(n == 3 && word_in(v[0].files, "iwlwifi-ty-a0-gf-a0-100.ucode") && word_in(v[0].files, "iwlwifi-ty-a0-gf-a0.pnvm"));
+	CHECK(v[0].loaded == 1 && v[0].nreq == 3);
+	CHECK(v[1].on && v[1].loaded == -1 && !strcmp(v[1].files, intel[1][1]));
 
 	/* whole names, not parts of longer ones */
 	CHECK(!word_in("ath9k_htc/htc_9271.fw", "htc_9271.fw"));

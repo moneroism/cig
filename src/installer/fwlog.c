@@ -67,6 +67,9 @@ void fwlog_keep(struct drv **dvp, int *np, const char *log, char *(*module_of)(c
 	if (!m)
 		return;
 
+	/* the kernel's buffer is a ring: without its first line, lines are missing, and a file that
+	 * is not in the log may still have been loaded */
+	bool whole = strstr(log, "Linux version ") != NULL;
 	char **kept = xmalloc((size_t)(n0 + 1) * sizeof(*kept));
 	for (int i = 0; i < n0; i++)
 		kept[i] = xstrdup("");
@@ -119,8 +122,16 @@ void fwlog_keep(struct drv **dvp, int *np, const char *log, char *(*module_of)(c
 				d->loaded++;
 				p += strcspn(p, " ");
 			}
+			if (!whole) {   /* the files it names stay too */
+				char *sv = NULL;
+				for (char *f = strtok_r(d->files, " ", &sv); f; f = strtok_r(NULL, " ", &sv))
+					add_word(&kept[i], f);
+			}
 			free(d->files);
 			d->files = kept[i];
+		} else if (!whole) {
+			free(kept[i]);
+			d->loaded = -1;
 		} else {   /* a driver that loaded nothing needs nothing: off (it can be checked) */
 			free(kept[i]);
 			d->on = false;
