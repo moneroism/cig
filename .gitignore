@@ -44,6 +44,8 @@ wpa_supplicant-*.conf
 CLAUDE*.md
 CLAUDE.local.md
 HANDOFF.md
+PROGRESS.md
+AGENTS.md
 .claude/
 .mcp.json
 AGENTS.md
@@ -86,3 +88,4 @@ src/libre/libre-test
 
 # Chromium built in the dev chroot on the host disk (CIG_VAR=/cig/chromium-build)
 /chromium-build/
+/src/modload/cig-modload

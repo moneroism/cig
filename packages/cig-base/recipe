@@ -1,22 +1,31 @@
 # cig-base - system configuration: init scripts, services, hardening, /etc defaults.
-# No upstream source: everything is in files/ next to this recipe.
+# No upstream source: everything is in files/ next to this recipe, and src/modload (cig-modload,
+# the driver loader), compiled in the build folder.
 # version = the cig release (VERSION in the repository root).
 name=cig-base
 version=$(cat "$CIG_REPO/VERSION")
-rel=28
+rel=29
 license="GPL-3.0-or-later"
 source=""
 sha256=""
 style=custom
 group="base"
+makedepends="make"
 
 # files the user may edit: kept on reinstall, new version saved as *.new
 config_files="etc/sysctl.conf etc/mdev.conf etc/profile etc/shells etc/issue
     etc/wpa_supplicant/wpa_supplicant.conf etc/pledge/default"
 
-do_build() { :; }
+do_build() {
+    rm -rf "$WORK/src"
+    mkdir -p "$WORK/src"
+    cp -R "$CIG_REPO/src/modload" "$WORK/src/"
+    make -C "$WORK/src/modload" clean   # copied from the checkout: drop any host build first
+    make -C "$WORK/src/modload"
+}
 do_install() {
     cp -R "$PKGDIR/files/." "$DEST/"
+    cp "$WORK/src/modload/cig-modload" "$DEST/usr/bin/"
     # permissions are set here, never taken from the repo checkout
     find "$DEST" -type d -exec chmod 755 {} +
     find "$DEST" -type f -exec chmod 644 {} +
@@ -38,7 +47,7 @@ post_install() {
         grep -q "^${g%%:*}:" /etc/group || echo "${g%%:*}:x:${g#*:}:" >> /etc/group
     done
     install -d -m 750 /var/log
-    for s in seatd wpa_supplicant udhcpc-eth0 udhcpc-usb0 udhcpc-wlan0; do install -d -m 750 "/var/log/$s"; done
+    for s in seatd wpa_supplicant udhcpc-eth0 udhcpc-eth1 udhcpc-usb0 udhcpc-wlan0; do install -d -m 750 "/var/log/$s"; done
     mkdir -p /etc/service
     # default services; network ones are enabled by the installer
     for s in getty-tty1 getty-tty2; do
