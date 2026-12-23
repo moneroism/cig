@@ -1,0 +1,82 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+#
+# run.sh - what cigbuild must refuse: tampered, unsigned, wrongly signed and older sources,
+# packages, pool indexes and cig releases. Offline, with throwaway keys in a temporary folder
+# (never the real ones); needs gpg, gpgv.
+set -uo pipefail
+REPO=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export GNUPGHOME=$T/gnupg CIG_VAR=$T/var CIG_REPO=$T/cig
+mkdir -m 700 "$GNUPGHOME"; mkdir -p "$CIG_REPO"/{packages/hello,keys} "$T"/{pool,rel,src} "$CIG_VAR"
+cp -r "$REPO/cigbuild" "$REPO/lib" "$CIG_REPO/"
+printf '#!/bin/sh\nexit 1\n' > "$CIG_REPO/smoke"; chmod +x "$CIG_REPO/smoke"
+echo 5.0.0 > "$CIG_REPO/VERSION"
+key() { gpg --batch --quiet --passphrase '' --quick-gen-key "$1" ed25519 sign never 2>/dev/null
+        gpg --with-colons --list-keys "$1" | awk -F: '$1 == "fpr" { print $10; exit }'; }
+GOOD=$(key good@test) EVIL=$(key evil@test)
+gpg --export "$GOOD" > "$CIG_REPO/keys/$GOOD.gpg"; echo "$GOOD" > "$CIG_REPO/release-key"
+sign() { gpg --batch --quiet --yes --local-user "$1" --detach-sign --output "$3" "$2"; }   # <key> <file> <sig>
+n=0 bad=0
+t() { local want=$1 what=$2; shift 2; n=$((n + 1)); "$@" > "$T/out" 2>&1 < /dev/null; local rc=$?
+      if { [ "$want" = accept ] && [ $rc = 0 ]; } || { [ "$want" = refuse ] && [ $rc != 0 ]; }; then echo "ok   $want: $what"
+      else echo "FAIL $want: $what (exit $rc)"; sed 's/^/     | /' "$T/out" | tail -4; bad=$((bad + 1)); fi; }
+cb() { "$CIG_REPO/cigbuild" "$@"; }
+
+# ---- the package pool
+export CIG_PKG_MIRROR=$T/none CIG_POOL_DIR=$T/pool
+F=hello-1-1.tar.gz
+recipe() { printf 'name=hello\nversion=1\nstyle=custom\nlicense=MIT\nsource="%s"\nsignature="%s"\nsha256="%s"\nkeys="%s"\n' "$@" > "$CIG_REPO/packages/hello/recipe"; }
+recipe "" "" "" ""
+pool() {   # pool <date> <signing key>
+    echo "package" > "$T/pool/$F"
+    { echo "date $1"; echo "$F $(sha256sum "$T/pool/$F" | cut -d' ' -f1) hello 1"; } > "$T/pool/INDEX"
+    sign "$2" "$T/pool/INDEX" "$T/pool/INDEX.sig"; }
+fresh() { rm -rf "$CIG_VAR/pkgs" "$CIG_VAR/sources"; mkdir -p "$CIG_VAR"/{pkgs,sources,build,logs}; }
+got() { cb prebuilt hello; [ -f "$CIG_VAR/pkgs/$F" ]; }
+new_pool() { fresh; rm -rf "$CIG_VAR/pool"; }
+aged() { fresh; touch -d '1 hour ago' "$CIG_VAR/pool/INDEX"; }   # the kept index is looked at again
+new_pool; pool 1000 "$GOOD"; t accept "a package the signed index lists" got
+new_pool; pool 1000 "$EVIL"; t refuse "an index signed by another key" got
+new_pool; pool 1000 "$GOOD"; sed -i 's/^date 1000/date 1001/' "$T/pool/INDEX"; t refuse "an index changed after signing" got
+new_pool; pool 1000 "$GOOD"; rm "$T/pool/INDEX.sig"; t refuse "an index without a signature" got
+new_pool; pool 1000 "$GOOD"; : > "$T/pool/INDEX.sig"; t refuse "an index with an empty signature" got
+new_pool; pool 1000 "$GOOD"; echo changed > "$T/pool/$F"; t refuse "a package that is not the one in the index" got
+new_pool; pool 1000 "$GOOD"; got > /dev/null 2>&1; pool 999 "$GOOD"; aged; t refuse "an older index, validly signed (replay)" cb pool
+new_pool; pool 1000 "$GOOD"; mv "$CIG_REPO/release-key" "$T/rk"; t refuse "a pool when cig has no release key" got; mv "$T/rk" "$CIG_REPO/release-key"
+
+# ---- cig's own releases
+export CIG_SYNC_DIR=$T/rel
+rel() {   # rel <version> <signing key> [<folder>]
+    rm -rf "$T/x"; mkdir -p "$T/x/${3:-cig-$1}/packages"; echo "$1" > "$T/x/${3:-cig-$1}/VERSION"
+    tar -C "$T/x" -czf "$T/rel/cig-release.tar.gz" "${3:-cig-$1}"
+    sign "$2" "$T/rel/cig-release.tar.gz" "$T/rel/cig-release.tar.gz.sig"; }
+rel 5.0.1 "$GOOD"; t accept "a newer release" cb sync --check
+rel 5.0.1 "$EVIL"; t refuse "a release signed by another key" cb sync --check
+rel 5.0.1 "$GOOD"; cp "$T/rel/cig-release.tar.gz.sig" "$T/old.sig"; rel 5.0.2 "$GOOD"; cp "$T/old.sig" "$T/rel/cig-release.tar.gz.sig"
+t refuse "a release with another release's signature" cb sync --check
+rel 4.9.9 "$GOOD"; t refuse "an older release, validly signed (replay)" cb sync --check
+rel 5.0.1 "$GOOD" "../cig-5.0.1" 2>/dev/null; rel 5.0.1 "$GOOD" other; t refuse "a release whose folder is not its version" cb sync --check
+
+# ---- upstream sources
+export CIG_SOURCE_MIRROR=$T/src
+U=https://github.com/x/y/hello.tar.gz
+echo source > "$T/src/hello.tar.gz"; H=$(sha256sum "$T/src/hello.tar.gz" | cut -d' ' -f1)
+sign "$GOOD" "$T/src/hello.tar.gz" "$T/src/hello.tar.gz.sig"
+Z=0000000000000000000000000000000000000000000000000000000000000000
+fresh; recipe $U $U.sig "$H" "$GOOD"; t accept "a pinned source with its key's signature" cb fetch hello
+fresh; recipe $U - $Z ""; t refuse "a source that is not the pinned one" cb fetch hello
+fresh; recipe $U $U.sig "" "$GOOD"; t refuse "a signed source without a pin" cb fetch hello
+fresh; recipe $U $U.sig - "$GOOD"; t refuse 'a signed source with "-" for its pin' cb fetch hello
+sign "$EVIL" "$T/src/hello.tar.gz" "$T/src/hello.tar.gz.sig"
+fresh; recipe $U $U.sig "$H" "$GOOD"; t refuse "a pinned source signed by another key" cb fetch hello
+echo other > "$T/other"; sign "$GOOD" "$T/other" "$T/src/hello.tar.gz.sig"
+fresh; t refuse "a pinned source with the signature of another file" cb fetch hello
+fresh; recipe http://github.com/x/y/no.tar.gz - "$H" ""; t refuse "a source over plain HTTP" cb fetch hello
+fresh; recipe https://github.com:x@evil.example/no.tar.gz - "$H" ""; t refuse "a host hidden behind a user name" cb fetch hello
+fresh; recipe https://sourceforge.net/no.tar.gz - "$H" ""; t refuse "a host that is not on the list" cb fetch hello
+
+echo "$((n - bad)) of $n passed"
+gpgconf --kill all 2>/dev/null
+[ $bad = 0 ]
