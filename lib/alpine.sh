@@ -192,7 +192,13 @@ alpine_import() {
             /*) [ -e "${SMOKE_ROOT:-}$dn" ] || warn "$P wants $dn, which this system does not have" ;;
             *)
                 if [ -f "$CIG_REPO/packages/$dn/recipe" ]; then deps="$deps $dn"
-                else alpine_import "$dn"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$dn")"; fi ;;
+                else   # a package, or a name some package provides (pkgconfig: pkgconf)
+                    if alpine_find P "$dn"; then prov=$dn
+                    elif alpine_find p "$dn"; then prov=$(field P "$FOUND_REC")
+                    else die "$P needs $dn: no such package in Alpine $ALPINE_BRANCH, and none provides it"; fi
+                    if [ -f "$CIG_REPO/packages/$prov/recipe" ]; then deps="$deps $prov"
+                    else alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")"; fi
+                fi ;;
         esac
     done
     deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
