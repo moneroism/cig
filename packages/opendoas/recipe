@@ -1,4 +1,4 @@
-# opendoas - run commands as root (members of wheel). The only setuid program.
+# opendoas - run commands as root (members of wheel). The only setuid program (optional swaylock aside).
 name=opendoas
 version=6.8.2
 rel=4

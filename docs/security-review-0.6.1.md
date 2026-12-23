@@ -9,7 +9,7 @@ recommendations of the Kernel Self-Protection Project and the usual CIS-style ch
 |---|---|---|
 | Known CVEs | `scripts/check-cves.sh`: every recipe against Alpine's security database | nothing open in the base system or the desktop; see "Open" for build tools |
 | Compiler hardening | every ELF file of 163 packages (894 files): PIE, RELRO, executable stack, writable+executable segments, text relocations, stack protector | no executable stack, no W+X segment, no text relocation. Fixed: sinit is now static-PIE; git and mandoc full RELRO |
-| File permissions | the same packages, and the installed system | the only setuid file is `doas`; nothing world-writable; everything owned by root |
+| File permissions | the same packages, and the installed system | the only setuid file is `doas` (and `swaylock`, if chosen); nothing world-writable; everything owned by root |
 | Mounts | `/proc/mounts` | `/home /var /tmp /run /dev/shm`: nosuid, nodev, noexec; `/proc` hidepid; `/var/cig` may execute (builds run there) |
 | Kernel settings | 33 sysctls | as wanted; fixed: `secure_redirects` off |
 | Kernel options | about 50 options | see "Open" |

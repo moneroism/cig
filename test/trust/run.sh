@@ -19,9 +19,12 @@ GOOD=$(key good@test) EVIL=$(key evil@test)
 gpg --export "$GOOD" > "$CIG_REPO/keys/$GOOD.gpg"; echo "$GOOD" > "$CIG_REPO/release-key"
 sign() { gpg --batch --quiet --yes --local-user "$1" --detach-sign --output "$3" "$2"; }   # <key> <file> <sig>
 n=0 bad=0
-t() { local want=$1 what=$2; shift 2; n=$((n + 1)); "$@" > "$T/out" 2>&1 < /dev/null; local rc=$?
-      if { [ "$want" = accept ] && [ $rc = 0 ]; } || { [ "$want" = refuse ] && [ $rc != 0 ]; }; then echo "ok   $want: $what"
-      else echo "FAIL $want: $what (exit $rc)"; sed 's/^/     | /' "$T/out" | tail -4; bad=$((bad + 1)); fi; }
+# t accept|<text a refusal must print> <what> <command>...: any other failure is a failed test
+t() { local want=$1 what=$2 rc res=FAIL; shift 2; n=$((n + 1)); "$@" > "$T/out" 2>&1 < /dev/null; rc=$?
+      if [ "$want" = accept ]; then [ $rc != 0 ] || res=ok
+      elif [ $rc = 1 ] && grep -q -- "$want" "$T/out"; then res=ok; fi
+      if [ $res = ok ]; then echo "ok   $([ "$want" = accept ] && echo accepted || echo refused): $what"
+      else echo "FAIL $what (exit $rc, wanted: $want)"; sed 's/^/     | /' "$T/out" | tail -4; bad=$((bad + 1)); fi; }
 cb() { "$CIG_REPO/cigbuild" "$@"; }
 
 # ---- the package pool
@@ -34,17 +37,17 @@ pool() {   # pool <date> <signing key>
     { echo "date $1"; echo "$F $(sha256sum "$T/pool/$F" | cut -d' ' -f1) hello 1"; } > "$T/pool/INDEX"
     sign "$2" "$T/pool/INDEX" "$T/pool/INDEX.sig"; }
 fresh() { rm -rf "$CIG_VAR/pkgs" "$CIG_VAR/sources"; mkdir -p "$CIG_VAR"/{pkgs,sources,build,logs}; }
-got() { cb prebuilt hello; [ -f "$CIG_VAR/pkgs/$F" ]; }
+got() { cb prebuilt hello; [ -f "$CIG_VAR/pkgs/$F" ] || return 1; }
 new_pool() { fresh; rm -rf "$CIG_VAR/pool"; }
 aged() { fresh; touch -d '1 hour ago' "$CIG_VAR/pool/INDEX"; }   # the kept index is looked at again
 new_pool; pool 1000 "$GOOD"; t accept "a package the signed index lists" got
-new_pool; pool 1000 "$EVIL"; t refuse "an index signed by another key" got
-new_pool; pool 1000 "$GOOD"; sed -i 's/^date 1000/date 1001/' "$T/pool/INDEX"; t refuse "an index changed after signing" got
-new_pool; pool 1000 "$GOOD"; rm "$T/pool/INDEX.sig"; t refuse "an index without a signature" got
-new_pool; pool 1000 "$GOOD"; : > "$T/pool/INDEX.sig"; t refuse "an index with an empty signature" got
-new_pool; pool 1000 "$GOOD"; echo changed > "$T/pool/$F"; t refuse "a package that is not the one in the index" got
-new_pool; pool 1000 "$GOOD"; got > /dev/null 2>&1; pool 999 "$GOOD"; aged; t refuse "an older index, validly signed (replay)" cb pool
-new_pool; pool 1000 "$GOOD"; mv "$CIG_REPO/release-key" "$T/rk"; t refuse "a pool when cig has no release key" got; mv "$T/rk" "$CIG_REPO/release-key"
+new_pool; pool 1000 "$EVIL"; t "INDEX DID NOT VERIFY" "an index signed by another key" got
+new_pool; pool 1000 "$GOOD"; sed -i 's/^date 1000/date 1001/' "$T/pool/INDEX"; t "INDEX DID NOT VERIFY" "an index changed after signing" got
+new_pool; pool 1000 "$GOOD"; rm "$T/pool/INDEX.sig"; t "cannot be reached" "an index without a signature" got
+new_pool; pool 1000 "$GOOD"; : > "$T/pool/INDEX.sig"; t "INDEX DID NOT VERIFY" "an index with an empty signature" got
+new_pool; pool 1000 "$GOOD"; echo changed > "$T/pool/$F"; t "does not match its SHA256 in the signed index" "a package that is not the one in the index" got
+new_pool; pool 1000 "$GOOD"; got > /dev/null 2>&1; pool 999 "$GOOD"; aged; t "offers an older index" "an older index, validly signed (replay)" cb pool
+new_pool; pool 1000 "$GOOD"; mv "$CIG_REPO/release-key" "$T/rk"; t "nothing can be checked against cig's release key" "a pool when cig has no release key" got; mv "$T/rk" "$CIG_REPO/release-key"
 
 # ---- cig's own releases
 export CIG_SYNC_DIR=$T/rel
@@ -53,11 +56,11 @@ rel() {   # rel <version> <signing key> [<folder>]
     tar -C "$T/x" -czf "$T/rel/cig-release.tar.gz" "${3:-cig-$1}"
     sign "$2" "$T/rel/cig-release.tar.gz" "$T/rel/cig-release.tar.gz.sig"; }
 rel 5.0.1 "$GOOD"; t accept "a newer release" cb sync --check
-rel 5.0.1 "$EVIL"; t refuse "a release signed by another key" cb sync --check
+rel 5.0.1 "$EVIL"; t "RELEASE DID NOT VERIFY" "a release signed by another key" cb sync --check
 rel 5.0.1 "$GOOD"; cp "$T/rel/cig-release.tar.gz.sig" "$T/old.sig"; rel 5.0.2 "$GOOD"; cp "$T/old.sig" "$T/rel/cig-release.tar.gz.sig"
-t refuse "a release with another release's signature" cb sync --check
-rel 4.9.9 "$GOOD"; t refuse "an older release, validly signed (replay)" cb sync --check
-rel 5.0.1 "$GOOD" "../cig-5.0.1" 2>/dev/null; rel 5.0.1 "$GOOD" other; t refuse "a release whose folder is not its version" cb sync --check
+t "RELEASE DID NOT VERIFY" "a release with another release's signature" cb sync --check
+rel 4.9.9 "$GOOD"; t "is older than the installed" "an older release, validly signed (replay)" cb sync --check
+rel 5.0.1 "$GOOD" other; t "archive is malformed" "a release whose folder is not its version" cb sync --check
 
 # ---- upstream sources
 export CIG_SOURCE_MIRROR=$T/src
@@ -66,16 +69,16 @@ echo source > "$T/src/hello.tar.gz"; H=$(sha256sum "$T/src/hello.tar.gz" | cut -
 sign "$GOOD" "$T/src/hello.tar.gz" "$T/src/hello.tar.gz.sig"
 Z=0000000000000000000000000000000000000000000000000000000000000000
 fresh; recipe $U $U.sig "$H" "$GOOD"; t accept "a pinned source with its key's signature" cb fetch hello
-fresh; recipe $U - $Z ""; t refuse "a source that is not the pinned one" cb fetch hello
-fresh; recipe $U $U.sig "" "$GOOD"; t refuse "a signed source without a pin" cb fetch hello
-fresh; recipe $U $U.sig - "$GOOD"; t refuse 'a signed source with "-" for its pin' cb fetch hello
+fresh; recipe $U - $Z ""; t "CHECKSUM MISMATCH" "a source that is not the pinned one" cb fetch hello
+fresh; recipe $U $U.sig "" "$GOOD"; t "signed but not pinned" "a signed source without a pin" cb fetch hello
+fresh; recipe $U $U.sig - "$GOOD"; t "signed but not pinned" 'a signed source with "-" for its pin' cb fetch hello
 sign "$EVIL" "$T/src/hello.tar.gz" "$T/src/hello.tar.gz.sig"
-fresh; recipe $U $U.sig "$H" "$GOOD"; t refuse "a pinned source signed by another key" cb fetch hello
+fresh; recipe $U $U.sig "$H" "$GOOD"; t "no valid signature on" "a pinned source signed by another key" cb fetch hello
 echo other > "$T/other"; sign "$GOOD" "$T/other" "$T/src/hello.tar.gz.sig"
-fresh; t refuse "a pinned source with the signature of another file" cb fetch hello
-fresh; recipe http://github.com/x/y/no.tar.gz - "$H" ""; t refuse "a source over plain HTTP" cb fetch hello
-fresh; recipe https://github.com:x@evil.example/no.tar.gz - "$H" ""; t refuse "a host hidden behind a user name" cb fetch hello
-fresh; recipe https://sourceforge.net/no.tar.gz - "$H" ""; t refuse "a host that is not on the list" cb fetch hello
+fresh; t "no valid signature on" "a pinned source with the signature of another file" cb fetch hello
+fresh; recipe http://github.com/x/y/no.tar.gz - "$H" ""; t "not an HTTPS URL" "a source over plain HTTP" cb fetch hello
+fresh; recipe https://github.com:x@evil.example/no.tar.gz - "$H" ""; t "not a plain host name" "a host hidden behind a user name" cb fetch hello
+fresh; recipe https://sourceforge.net/no.tar.gz - "$H" ""; t "is not an allowed source host" "a host that is not on the list" cb fetch hello
 
 echo "$((n - bad)) of $n passed"
 gpgconf --kill all 2>/dev/null
