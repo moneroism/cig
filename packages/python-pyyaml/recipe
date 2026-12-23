@@ -1,9 +1,9 @@
 # python-pyyaml - YAML parser (needed to build Mesa; pure Python, no libyaml) (Python module, a build tool: installed as plain files, no pip)
 name=python-pyyaml
-version=6.0.4
+version=6.0.5
 license="MIT"
-source="https://files.pythonhosted.org/packages/76/b8/c0b780928e2fb1c87e9e375818c6f121da2398b071012d1747be300b83f4/pyyaml-$version.tar.gz"
-sha256="e24bf71af8a432d7808fabff134d38dfe16d3cbb41f2873bb4b1e42422de0a1a"
+source="https://files.pythonhosted.org/packages/e8/84/61687654a726c5a28b92f74c70745ee9bf769167e0222135399fe183abbe/pyyaml-$version.tar.gz"
+sha256="0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4"
 depends="python"
 style=custom
 do_build() { :; }

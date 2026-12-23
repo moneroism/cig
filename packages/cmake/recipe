@@ -1,11 +1,11 @@
 # cmake - build system generator (a build tool; built with its own bundled libraries)
 name=cmake
-version=4.5.1
+version=4.5.2
 license="BSD-3-Clause"
 source="https://github.com/Kitware/CMake/releases/download/v$version/cmake-$version.tar.gz"
 signature="sums=https://github.com/Kitware/CMake/releases/download/v$version/cmake-$version-SHA-256.txt"
 keys="CBA23971357C2E6590D9EFD3EC8FEF3A7BFB4EDA"
-sha256="a79bf33cbe05686fdf79c2bbbcfe5e8e62ad16d3d540fa737cbedfeed41fb69e"
+sha256="643d30d1e939eaf827a9a8c4f1ec3ff67c2f6df9f8b90dc523f2c37eb545a2a7"
 depends="gcc"
 makedepends="make"
 style=custom

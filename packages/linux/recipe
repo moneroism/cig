@@ -16,7 +16,7 @@
 #
 # The module signing key is generated during the build and deleted after.
 name=linux
-_kver=6.18.66
+_kver=6.18.69
 _hardened=hardened1
 version=$_kver.$_hardened
 rel=1
@@ -33,7 +33,7 @@ signature="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$_kver.tar.sign
     https://github.com/anthraxx/linux-hardened/releases/download/$_tag/linux-hardened-$_tag.patch.sig
     -"
 keys="647F28654894E3BD457199BE38DBBDC86092693E E240B57E2C4630BA768E2F26FC1B547C8D8172C8"
-sha256="ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9 79793d6e52ad54f11c2287cd41c20b6673a48ac420a7b39e05286c112355dcaf 39e09418cd8e0142ac49f1ffe21256e9cd94363bb0a6b05bce312e345a5d51cd"
+sha256="c69bc4aeda5eb41d8b150b2a019b9fdddffb6286c772ff6631a88c1f42c93a04 10527204c8f0235e796a8e0bd9603087650e08539c74149dc11a9b4389380ad7 39e09418cd8e0142ac49f1ffe21256e9cd94363bb0a6b05bce312e345a5d51cd"
 wrksrc="linux-$_kver"
 makedepends="elfutils openssl perl bison flex gmp mpfr mpc"
 style=custom

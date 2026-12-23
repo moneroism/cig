@@ -1,11 +1,11 @@
 # libjpeg-turbo - JPEG images (no SIMD assembly: no nasm needed)
 name=libjpeg-turbo
-version=3.2.1
+version=3.2.2
 license="IJG AND BSD-3-Clause AND Zlib"
 source="https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$version/libjpeg-turbo-$version.tar.gz"
 signature="https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$version/libjpeg-turbo-$version.tar.gz.sig"
 keys="0338C8D8D9FDA62CF9C421BD7EC2DBB6F4DBF434"
-sha256="c27ad72a68da151177929aa969ae773a2da5ac2af9ce946079314fdac8cece7f"
+sha256="6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a"
 makedepends="cmake make"
 style=custom
 do_build() {

@@ -1,11 +1,11 @@
 # hwdata - hardware ID tables (data only)
 name=hwdata
-version=0.413
+version=0.414
 license="GPL-2.0-or-later OR XFree86-1.1"
 source="hwdata-$version.tar.gz::https://github.com/vcrhonek/hwdata/archive/refs/tags/v$version.tar.gz"
 signature="tag=https://github.com/vcrhonek/hwdata.git#v$version"
 keys="3C40194FB79138CE0F78FD4919C2F062574F5403"
-sha256="5a71ab7a48c668ef912fcfdbec046949087019f8dd7fb967445d36fbeb778350"
+sha256="553944a95d4ffedab13745a16a9fa552394f05b273b4a8318b11b0d456b23159"
 style=custom
 do_build()   { ./configure --prefix=/usr --disable-blacklist; }
 do_install() { make DESTDIR="$DEST" install; }

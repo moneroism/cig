@@ -2,13 +2,12 @@
 # through Vulkan (Zink); for Intel OpenGL/GLES (Iris) and Vulkan (ANV); EGL and GBM for Wayland
 # compositors. (no software renderer: without a GPU driver, wlroots uses pixman)
 name=mesa
-version=26.3.1
-rel=2
+version=26.3.3
 license="MIT"
 source="https://archive.mesa3d.org/mesa-$version.tar.xz"
 signature="https://archive.mesa3d.org/mesa-$version.tar.xz.sig"
 keys="57551DE15B968F6341C248F68D8E31AFC32428A6 71C4B75620BC75708B4BDB254C95FAAB3EB073EC"
-sha256="4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961"
+sha256="36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025"
 depends="libdrm expat zlib wayland libudev-zero elfutils vulkan-loader libdisplay-info"
 makedepends="meson pkgconf python-mako python-packaging python-pyyaml wayland-protocols bison flex glslang"
 style=meson

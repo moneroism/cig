@@ -3,12 +3,12 @@
 # (-Dmesa-clc=system), so the drivers are built without LLVM and installed systems never carry
 # it. Always the same version as mesa (its pre_build checks).
 name=mesa-clc
-version=26.3.1
+version=26.3.3
 license="MIT"
 source="https://archive.mesa3d.org/mesa-$version.tar.xz"
 signature="https://archive.mesa3d.org/mesa-$version.tar.xz.sig"
 keys="57551DE15B968F6341C248F68D8E31AFC32428A6 71C4B75620BC75708B4BDB254C95FAAB3EB073EC"
-sha256="4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961"
+sha256="36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025"
 depends="llvm spirv-tools spirv-llvm-translator zlib expat gcc"
 makedepends="meson pkgconf python-mako python-packaging python-pyyaml bison flex"
 style=custom

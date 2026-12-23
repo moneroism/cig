@@ -2,13 +2,12 @@
 # compositors: dwl, sway, labwc). Lists the installed programs' .desktop files; also a dmenu
 # replacement (--dmenu)
 name=fuzzel
-version=1.15.0
-rel=2
+version=1.15.1
 license="MIT"
 source="fuzzel-$version.tar.gz::https://codeberg.org/dnkl/fuzzel/archive/$version.tar.gz"
 signature="tag=https://codeberg.org/dnkl/fuzzel.git#$version"
 keys="B19964FBBA09664CC81027ED5BBD4992C116573F"
-sha256="95b6c022fc1f1c7ab586d47c1594417cc311bf41ea8f5f8b5641478da7b5cf3b"
+sha256="c3ac956fc8dc1056d3db3a670efa2bbd9cb6be229f43fa3ca64d52f7445072af"
 depends="fcft wayland pixman libxkbcommon fontconfig libpng"
 makedepends="tllist wayland-protocols meson pkgconf"
 style=meson

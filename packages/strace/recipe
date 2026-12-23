@@ -1,11 +1,11 @@
 # strace - trace system calls
 name=strace
-version=7.3
+version=7.4
 license="LGPL-2.1-or-later"
 source="https://github.com/strace/strace/releases/download/v$version/strace-$version.tar.xz"
 signature="https://github.com/strace/strace/releases/download/v$version/strace-$version.tar.xz.asc"
 keys="7BECFE3AF7B280BB52FF77F104BA4521C996DDE1"
-sha256="529634c40910895a9a1f3c5c1e65da2ca9ed72fb158dfc4bcc89efdf05e39b72"
+sha256="0f25f761009ddf1da342570ee30ebcda48306a30a88c3689aa99f7ee8f4ec2b4"
 depends="elfutils"
 style=gnu
 group="development"
