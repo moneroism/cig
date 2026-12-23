@@ -11,7 +11,7 @@ case $run in *[!A-Za-z0-9/._-]*) echo "startmono: XDG_RUNTIME_DIR has unusual ch
 
 # foot, fuzzel and fastfetch look here after ~/.config
 export XDG_CONFIG_DIRS="$share/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
-# dwl's colours are compiled in: cig-mono's build of it; programs it starts by name stay yours
+# cig-mono's own dwl (its colours are compiled in) and swaylock (with the theme)
 PATH=/usr/lib/cig-mono:$PATH
 
 # dwl's status lines, for the bar's tags. The file starts again after a while (it is in RAM)
@@ -29,8 +29,6 @@ if command -v mako >/dev/null; then
     if [ -f "$conf/mako/config" ]; then s="$s mako & "; else s="$s mako -c $share/xdg/mako/config & "; fi
 fi
 if command -v swayidle >/dev/null && command -v swaylock >/dev/null; then
-    lock="cig-bar awake swaylock -f"
-    [ -f "$conf/swaylock/config" ] || lock="$lock -C $share/xdg/swaylock/config"
-    s="$s swayidle -w timeout 300 '$lock' & "
+    s="$s swayidle -w timeout 300 'cig-bar awake swaylock -f' & "
 fi
 exec startdwl -s "$s exec $share/status $status"

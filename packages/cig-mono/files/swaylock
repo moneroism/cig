@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# swaylock in cig-mono's session (first in its PATH): with the theme, unless you have your own
+[ -f "$HOME/.swaylock/config" ] || [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/swaylock/config" ] ||
+    set -- -C /usr/share/cig-mono/xdg/swaylock/config "$@"
+exec /usr/bin/swaylock "$@"

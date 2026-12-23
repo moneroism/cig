@@ -36,6 +36,7 @@ pre_build() {
 do_install() {
     local s="$DEST/usr/share/cig-mono"
     install -D -m 755 dwl "$DEST/usr/lib/cig-mono/dwl"
+    install -m 755 "$PKGDIR/files/swaylock" "$DEST/usr/lib/cig-mono/swaylock"
     install -D -m 755 "$PKGDIR/files/startmono" "$DEST/usr/bin/startmono"
     mkdir -p "$s"
     cp -R "$PKGDIR/files/xdg" "$s/"

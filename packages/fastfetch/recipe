@@ -27,6 +27,7 @@ do_install() {
     "logo": { "type": "file", "source": "/usr/share/fastfetch/logos/cig/cig.txt",
               "color": { "1": "38;5;255", "2": "38;5;202", "3": "38;5;245",
                          "4": "38;5;180", "5": "38;5;240", "6": "38;5;220" } },
+    "display": { "disableLinewrap": true },
     "modules": ["title", "separator", "os", "kernel", "uptime", "packages", "shell", "wm",
                 "terminal", "cpu", "gpu",
                 { "type": "command", "key": "Memory",
