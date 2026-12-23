@@ -11,7 +11,7 @@ promises stdio rpath wpath cpath dpath fattr chown flock unix inet dns getpw pro
 # was killed for its device hotplug socket)
 skip sh bash dash zsh fish ksh mksh oksh busybox
 skip foot alacritty kitty st xterm tmux screen nnn
-skip dwl startdwl startmono sway labwc river Hyprland
+skip dwl startdwl sway labwc river Hyprland
 skip fuzzel rofi wmenu wmenu-run bemenu dmenu
 # programs that start others: a compositor (dbus-run-session, for mako), swaylock (setuid, to
 # check the password: under the filter it could not lock), a terminal for doas (clicks in the bar)

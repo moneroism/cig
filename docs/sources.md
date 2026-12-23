@@ -102,7 +102,6 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | chromium | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | chromium | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | chrony | chrony-project.org | upstream GPG signature |
-| cig-mono | codeberg.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | cmake | github.com | signed checksum file |
 | compiler-rt | github.com | upstream GPG signature |
 | curl | curl.se | upstream GPG signature |

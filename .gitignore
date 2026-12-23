@@ -8,6 +8,9 @@
 # image snapshots, old ISOs and build/session logs kept on the development machine
 /backups/
 
+# the themed desktop for screenshots and videos: not part of the distribution
+/showcase/
+
 # disk images, VM state, build output
 *.img
 *.iso

@@ -16,8 +16,8 @@
 
 <p align="center">
   <img src="docs/images/desktop.png" alt="cig 0.6.1, the black and white session: fastfetch, htop and cava in foot, under a thin bar" width="900">
-  <br><sub>cig 0.6.1 with its optional black and white session (<code>cig-mono</code>): fastfetch, htop and cava in
-  foot. Without it cig ships upstream defaults (see the stock look below).</sub>
+  <br><sub>cig 0.6.1, themed by hand for the picture: fastfetch, htop and cava in foot, dwl. The theme is not part
+  of cig, which ships upstream defaults (see the stock look below).</sub>
 </p>
 
 In the spirit of GrapheneOS, but for the PC: as little code as possible, every source verified,
@@ -45,8 +45,8 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="cig-mono: menu, cava, htop, fastfetch, smoke libre and the lock screen" width="900">
-  <br><sub>25 seconds of the black and white session in a VM: menu, terminals, <code>smoke libre</code>, lock screen.</sub>
+  <img src="docs/images/demo.gif" alt="a themed desktop: menu, cava, htop, fastfetch, smoke libre and the lock screen" width="900">
+  <br><sub>25 seconds of the same desktop in a VM: menu, terminals, <code>smoke libre</code>, lock screen.</sub>
 </p>
 
 <table>
@@ -79,8 +79,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 - **Nothing hardcoded.** Hardware-dependent choices (GPU drivers, kernel
   drivers, firmware) are detected or chosen, never fixed to one machine.
   Every optional component can be deselected.
-- **Upstream defaults.** Nothing is themed unless you choose it: the one themed session, `cig-mono`
-  (black and white), is a component of its own, off by default, and leaves the others alone.
+- **Upstream defaults.** Nothing is themed: how it looks is up to you.
 - **Auditable.** One readable inventory says what is installed and why;
   `smoke audit` checks the whole system against it.
 

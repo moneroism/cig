@@ -8,7 +8,6 @@ ASCII art and static texts, kept apart from the code that uses them.
 | `live-issue.txt` | login banner of the install medium (`{VERSION}` is filled in, backslashes escaped) | `packages/cig-live` |
 | `logo-designs.txt` | logo designs: the large braille logo (needs a Unicode font: graphical terminals, e.g. fastfetch), the "cig" lettering, the cigarette logo | (design source) |
 | `live-banner-draft.txt` | the first banner draft | (design source) |
-| `mono/wallpaper.py` | draws the monochrome wallpaper (python, no other tools): run it again after changing it | `packages/cig-mono/files/wallpaper.png` |
 
 ## Logos
 
