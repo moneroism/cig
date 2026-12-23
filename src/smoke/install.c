@@ -309,6 +309,69 @@ static char *join_depends(const char *depends)
 	return out;
 }
 
+/* may name put its file p (usr/...) there? NULL, or why not: a link that belongs to a different
+ * package, or a real folder where the package has a file (replacing it would drop the other
+ * packages' links inside; a folder of only its own links, from an older build, is replaced).
+ * *owner: the other package, when it is one */
+static char *conflict(const char *name, const char *p, const char *linkdirs, char **owner)
+{
+	char *dst = xasprintf("%s/%s", ROOT, p), *o = link_owner(dst), *why = NULL;
+	char *top = link_dir_top(p, linkdirs);
+	*owner = NULL;
+	if (o && strcmp(o, name) && inv_get(o)) {
+		why = xasprintf("%s: /%s already belongs to %s", name, p, o);
+		*owner = xstrdup(o);
+	} else if (!top && is_real_dir(dst) && holds_others(dst, name)) {
+		why = xasprintf("%s: /%s is a folder of other packages' files, the package has a file there", name, p);
+	}
+	free(top); free(o); free(dst);
+	return why;
+}
+
+/* the prebuilt packages of order, all of them fetched: compares their files with /usr and with
+ * each other, so that a conflict stops everything before the first one goes in. A file of a
+ * package that is updated in the same go is left to install_pkg: its new version may not
+ * have it any more */
+void check_conflicts(const struct strv *order)
+{
+	struct strv all = { 0 };   /* "<path>\t<package>" */
+	size_t bad = 0;
+	for (size_t i = 0; i < order->n; i++) {
+		const char *name = order->v[i], *f = plan_file(name);
+		char *argv[] = { "tar", "-xzOf", (char *)f, "./.PKGINFO", "./.FILES", NULL };
+		char *text = f && is_file(f) ? capture(argv) : NULL;
+		struct meta m = { 0 };
+		if (!text)
+			continue;   /* install_pkg says what is wrong with it */
+		parse_assignments(text, &m, NULL);
+		for (char *l = strtok(text, "\n"); l; l = strtok(NULL, "\n")) {
+			char *owner, *why;
+			if (!starts_with(l, "usr/"))
+				continue;
+			why = conflict(name, l, m.linkdirs ? m.linkdirs : "", &owner);
+			if (why && !(owner && sv_has(order, owner)) && ++bad <= 5)
+				warn("%s", why);
+			free(why); free(owner);
+			char *e = xasprintf("%s\t%s", l, name);
+			sv_push(&all, e);
+			free(e);
+		}
+		free_meta(&m);
+		free(text);
+	}
+	sv_sort(&all);
+	for (size_t i = 1; i < all.n; i++) {
+		size_t n = strcspn(all.v[i], "\t") + 1;
+		if (!strncmp(all.v[i - 1], all.v[i], n) && ++bad <= 5)
+			warn("/%.*s is in both %s and %s", (int)n - 1, all.v[i], all.v[i - 1] + n, all.v[i] + n);
+	}
+	sv_free(&all);
+	if (bad > 5)
+		warn("... %zu files in all", bad);
+	if (bad)
+		die("nothing changed: two packages cannot have the same file");
+}
+
 void install_pkg(const char *name, const char *reason_in)
 {
 	char hex[65], *reason = xstrdup(reason_in), *f, *tmp, *D, *Dpart, *mypath, *id, *prevD = NULL;
@@ -444,23 +507,15 @@ void install_pkg(const char *name, const char *reason_in)
 		free(root); free(usr);
 	}
 
-	/* 2. conflicts: a link in /usr that belongs to a different package, or a real folder
-	 * where the package has a file (replacing it would drop the other packages' links inside;
-	 * a folder of only its own links, from an older build, is replaced) */
+	/* 2. conflicts */
 	for (size_t i = 0; i < files.n; i++) {
 		if (!starts_with(files.v[i], "usr/"))
 			continue;
-		char *dst = xasprintf("%s/%s", ROOT, files.v[i]), *o = link_owner(dst);
-		char *top = link_dir_top(files.v[i], m.linkdirs);
-		if (o && strcmp(o, name) && inv_get(o)) {
+		char *owner, *why = conflict(name, files.v[i], m.linkdirs, &owner);
+		if (why) {
 			drop_new(D);
-			die("%s: /%s already belongs to %s", name, files.v[i], o);
+			die("%s", why);
 		}
-		if (!top && is_real_dir(dst) && holds_others(dst, name)) {
-			drop_new(D);
-			die("%s: /%s is a folder of other packages' files, the package has a file there", name, files.v[i]);
-		}
-		free(top); free(o); free(dst);
 	}
 
 	/* 3. links (whole directories for link_dirs, real copies for copy_files) */

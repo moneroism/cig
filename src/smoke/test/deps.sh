@@ -153,6 +153,22 @@ ok "autoremove keeps what the system needs" '[ "$(have)" = "a bash musl" ]'
 s remove --essential musl; st=$?
 ok "remove --essential: the user decides" '[ $st = 0 ] && [ "$(have)" = "a bash" ]'
 
+new; pkg a 'files="usr/share/f"'; pkg b 'depends="c d"' 'files="usr/share/f usr/share/b"'; pkg c; pkg d
+s add -p -y a; s add -p -y b; st=$?
+ok "a file of another package: refused before its dependencies go in" '[ $st = 1 ] && grep -q "b: /usr/share/f already belongs to a" "$T/out" && [ "$(have)" = a ] && [ ! -e "$T/r/usr/pkg/b" ]'
+
+new; pkg a 'depends="b c"'; pkg b 'files="usr/share/f"'; pkg c 'files="usr/share/f"'
+s add -p -y a; st=$?
+ok "two new packages with the same file: refused, nothing installed" '[ $st = 1 ] && grep -q "/usr/share/f is in both b and c" "$T/out" && [ -z "$(have)" ]'
+
+new; pkg a 'files="usr/share/f usr/share/a"'; pkg b 'files="usr/share/b"'; s add -p -y a; s add -p -y b
+pkg a 'version=2' 'files="usr/share/a"'; pkg b 'version=2' 'files="usr/share/b usr/share/f"' 'depends=a'
+s update -p -y; st=$?
+ok "update: a file may move from one package to another" '[ $st = 0 ] && [ "$(readlink "$T/r/usr/share/f" | cut -d/ -f4)" = b ]'
+
+new; pkg a 'depends=b'; pkg b 'depends=c'; pkg c; s add -p -y a; s why c
+ok "why: one line per step, indented" 'grep -q "^    needed by a (explicit)" "$T/out" && ! grep -q "needed by .*needed by" "$T/out"'
+
 new; s update --check; st=$?
 ok "update with nothing installed" '[ $st = 0 ]'
 

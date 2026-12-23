@@ -332,7 +332,8 @@ static void why_pkg(const char *name, const char *indent)
 		die("%s is not installed", name);
 	printf("%s%s (%s)\n", indent, name, e->reason);
 	needed_by(name, &users);
-	char *sub = xasprintf("%s  needed by ", indent);
+	/* one "needed by" a line, two spaces deeper each time */
+	char *sub = xasprintf("%*sneeded by ", (int)(strspn(indent, " ") + 2), "");
 	for (size_t i = 0; i < users.n; i++)
 		why_pkg(users.v[i], sub);
 	free(sub);
@@ -816,6 +817,7 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	if (go && compile == NO) {   /* refused here, if the packages themselves are circular */
 		sv_free(&order);
 		plan_order(&me, false, false, &order);
+		check_conflicts(&order);
 	}
 	if (!go) {
 		puts("  skipped");
@@ -1032,6 +1034,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	if (compile == NO) {   /* again, with what the packages themselves say they need */
 		sv_free(&going);
 		update_order(&todo, false, &going);
+		check_conflicts(&going);
 	}
 	orphans(&left);
 	for (size_t i = 0; i < going.n; i++)

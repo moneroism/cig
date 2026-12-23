@@ -96,6 +96,7 @@ void needed_by(const char *name, struct strv *out);
 
 /* install.c */
 void install_pkg(const char *name, const char *reason);
+void check_conflicts(const struct strv *order);   /* before the first install */
 char *pkgfile_of(const char *name, bool build);
 char *link_owner(const char *path);
 
