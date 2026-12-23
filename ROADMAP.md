@@ -13,7 +13,7 @@ hardware waits until cig has booted on real hardware.
 | Every source verified | GPG signatures checked with gpgv on every device against the recipe's pinned keys (`keys=`, `keys/`); SHA256 pinned only where there is no detached signature or signed checksum file; sources only from forges and projects' own sites (`lib/hosts`); unsigned sources marked openly |
 | Compiled on the machine | Kernel and packages built for the machine they run on; every install gets its own module signing key |
 | Nothing hardcoded | Hardware choices are detected or chosen, every optional component can be deselected |
-| Upstream defaults | No theming; users configure their own system |
+| Upstream defaults | Nothing themed by default; users configure their own system (`cig-mono`, a black and white session, is an optional component) |
 | Auditable | One readable inventory says what is installed and why; the system can be checked against it |
 | For others, not one machine | Installer, install media and documentation are part of the project |
 | Minimal installed system | Everything beyond the base is the user's choice, at install time or later. The installer and install media may be large; the installed system may not |
@@ -39,7 +39,8 @@ into `/usr/lib/os-release` of every installed system.
 | 0.4.0 | Phase 4: optional components (built and installed on the laptop; not published) |
 | 0.4.1 | netinstall medium and the signed package pool; the first signed release |
 | 0.5.0 | Phase 5: security layers |
-| 0.6.0 | Phase 6 work: pledge for every user program, hardened_malloc, unprivileged builds ← current |
+| 0.6.0 | Phase 6 work: pledge for every user program, hardened_malloc, unprivileged builds |
+| 0.6.1 | fixes: Intel WiFi firmware and USB tethering (issue #3), security fixes for musl and BusyBox, the idle lock locks again (0.6.0's default pledge profile stopped it), a black and white desktop (`cig-mono`, optional), faster boot, updates ← current |
 | 1.0.0 | stable on real hardware |
 
 ## Names

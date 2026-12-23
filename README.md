@@ -32,8 +32,9 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
-> **Status:** 0.6.0 (beta): every user program under pledge, hardened_malloc, builds as an
-> unprivileged user, Python only while compiling. Signed releases since 0.4.1.
+> **Status:** 0.6.1 (beta): fixes for WiFi firmware, USB tethering and the idle lock, security
+> patches for musl and BusyBox. Since 0.6.0: every user program under pledge, hardened_malloc,
+> builds as an unprivileged user, Python only while compiling. Signed releases since 0.4.1.
 > The netinstall medium (hybrid ISO: CD/DVD or USB stick) runs a live system, and its installer
 > installs a system that boots on its own with its own linux-hardened kernel, signed modules and
 > lockdown, and a Wayland desktop with the components chosen (sway, labwc, PipeWire, Bluetooth,
@@ -74,7 +75,8 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 - **Nothing hardcoded.** Hardware-dependent choices (GPU drivers, kernel
   drivers, firmware) are detected or chosen, never fixed to one machine.
   Every optional component can be deselected.
-- **Upstream defaults.** No theming; users configure their own system.
+- **Upstream defaults.** Nothing is themed unless you choose it: the one themed session, `cig-mono`
+  (black and white), is a component of its own, off by default, and leaves the others alone.
 - **Auditable.** One readable inventory says what is installed and why;
   `smoke audit` checks the whole system against it.
 
@@ -144,10 +146,13 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   BPF or user namespaces, no kexec, no SysRq, IPv6 privacy addresses
   (`/etc/sysctl.conf`, additions in `/etc/sysctl.d/`).
 - Everything compiled with PIE and stack protector by default; full RELRO.
-- `/tmp` in RAM with `noexec`; `/home` with `nosuid,nodev`; the EFI partition
+- `/tmp`, `/run` and `/dev/shm` in RAM with `noexec`; `/home` with `nosuid,nodev`; the EFI partition
   is not mounted during normal use.
 - No CPU microcode is ever shipped. Firmware: only the files the machine's
   drivers load (installer), and never a non-free file that has a free replacement.
+- Known vulnerabilities: `scripts/check-cves.sh` compares every recipe with Alpine Linux's list of
+  security fixes, also those upstream has no release with yet; such fixes are in the recipe's
+  `files/security` (musl and BusyBox since 0.6.1).
 - curl: HTTP(S) and FILE only. wpa_supplicant: WPA2/WPA3-Personal only (no WPS,
   EAP or D-Bus), MAC randomization.
 
@@ -468,6 +473,31 @@ The bootstrap scripts will be replaced by building from the install medium.
 cig is an independent distribution built from scratch. The bootstrap method
 (cross toolchain → temporary tools → chroot → final system) was inspired by
 Linux From Scratch and Musl-LFS; cig does not follow either book.
+
+### No network after booting
+
+The installer sets up a network cable (`eth0`), WiFi (`wlan0`) and USB tethering (`usb0`: an Android
+phone with "USB tethering" switched on) when it finds them. By hand, as root (`doas sh`):
+
+```
+ip link                          # which interfaces there are
+ip link set usb0 up              # a phone; eth0 for a cable
+udhcpc -i usb0                   # address, route and DNS by DHCP (BusyBox; there is no dhcpcd)
+ln -s /etc/sv/udhcpc-usb0 /etc/service/     # do it at every boot
+```
+
+No `wlan0` usually means the WiFi chip's firmware is missing: `dmesg | grep -i firmware` (as root) names
+the file. Up to 0.6.0 Intel WiFi was installed without most of its firmware (issue #3). On such a
+system get online with a cable or a phone, update, and add the firmware the driver asks for:
+
+```
+smoke update
+dmesg | grep iwlwifi             # the names it could not load
+echo 'iwlwifi-<name>.ucode' >> /etc/cig/firmware.list     # each name exactly as printed there
+cigbuild rebuild linux-firmware && reboot
+```
+
+An iPhone's USB tethering needs a pairing daemon cig does not have: use its WiFi hotspot instead.
 
 ## Pinned versions and why
 
