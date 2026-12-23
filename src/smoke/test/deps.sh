@@ -141,7 +141,7 @@ ok "update: a failed one leaves no fetched packages behind for a later -c" '[ $s
 
 new; pkg a 'files="usr/share/x/old/deep/f usr/share/x/keep"'; pkg b 'files="usr/share/x/old/b"'
 s add -p -y a; s add -p -y b; pkg a 'version=2' 'files="usr/share/x/keep"'; s update -p -y a
-ok "update: folders it emptied go, shared ones stay" '[ ! -e "$T/r/usr/share/x/old/deep" ] && [ -e "$T/r/usr/share/x/old/b" ] && [ -e "$T/r/usr/share/x/keep" ]'
+ok "update: folders it emptied go, shared ones stay" '[ ! -e "$T/r/usr/share/x/old/deep" ] && [ -L "$T/r/usr/share/x/old/b" ] && [ -L "$T/r/usr/share/x/keep" ]'
 s remove b
 ok "remove: the same" '[ ! -e "$T/r/usr/share/x/old" ] && [ -d "$T/r/usr/share/x" ]'
 
