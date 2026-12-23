@@ -63,3 +63,10 @@ For 0.7.0, in this order:
    of what is updated, so it has to be a choice.
 4. **`depends` in the pool's signed index**, so the complete prebuilt plan is known before a download.
    A fifth field breaks 0.6's reader (`NF == 4`): a second signed file, `DEPENDS`.
+5. **gcc's runtime libraries are part of `gcc`.** An imported Alpine program brings Alpine's `libgcc`,
+   `libstdc++`, `libgomp` or `libltdl`; `smoke add build-tools` then stops at the same file (seen
+   2026-12-23). The same happens with Alpine's `libdrm` and `mesa` next to cig's, so games and
+   Firefox could not be imported. Plan: a package `gcc-libs` split from `gcc`, and a table in
+   `lib/alpine.sh` of the Alpine packages that cig's own replace, used only when the library versions fit.
+6. **Alpine 3.25 is out**, cig imports from 3.24. Changing the branch may need a new signing key, which
+   the developer has to check first.
