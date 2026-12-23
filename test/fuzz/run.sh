@@ -25,9 +25,9 @@ LDFLAGS="-Wl,--wrap=exit"
 build_one() {
     local t=$1 objs=() f
     case $t in
-        answers) objs=("$src"/installer/{ui,diskui,disk,install,sys,libreui,wifi}.c "$src/libre/libre.c") ;;
-        pkginfo) objs=("$src"/smoke/{util,sha256,inventory,remove,audit}.c "$src/libre/libre.c") ;;
-        elf)     objs=("$src"/smoke/{util,sha256,inventory,install,remove}.c "$src/libre/libre.c") ;;
+        answers) objs=("$src"/installer/{ui,diskui,disk,install,sys,libreui,wifi,fwlog,alpineui}.c "$src/libre/libre.c") ;;
+        pkginfo) objs=("$src"/smoke/{util,sha256,inventory,remove,audit,ima}.c "$src/libre/libre.c") ;;
+        elf)     objs=("$src"/smoke/{util,sha256,inventory,install,remove,ima}.c "$src/libre/libre.c") ;;
         license) objs=() ;;
         disk)    objs=("$src/installer/disk.c") ;;
         *) echo "run.sh: unknown target $t (one of: $targets)" >&2; exit 2 ;;
@@ -41,7 +41,7 @@ build_one() {
         cc $CFLAGS -c -o "$d/$(basename "$(dirname "$f")")-$(basename "$f" .c).o" "$f"
     done
     local libs=()
-    [ "$t" != answers ] || libs=(-lncursesw)
+    case $t in answers) libs=(-lncursesw) ;; pkginfo|elf) libs=(-lcrypto) ;; esac
     cc $CFLAGS $LDFLAGS -o "$bin/fuzz-$t" "$d"/*.o "${libs[@]}"
     echo "built $bin/fuzz-$t"
 }
