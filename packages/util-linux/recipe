@@ -1,4 +1,6 @@
 # util-linux - only sfdisk (GPT partitioning for the installer) and its libraries.
+# 2.41.6 has the fixes for CVE-2026-76642, CVE-2026-78410 and CVE-2026-78408; CVE-2026-78409 is in
+# libmount, which is not built.
 # Also provides libuuid and libblkid (used by e2fsprogs).
 name=util-linux
 version=2.41.6

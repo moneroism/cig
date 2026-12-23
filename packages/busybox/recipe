@@ -2,14 +2,25 @@
 # (no network servers, no su, no setuid, no BusyBox TLS).
 name=busybox
 version=1.38.0
-rel=3
+rel=4
 license="GPL-2.0-only"
 source="https://busybox.net/downloads/busybox-$version.tar.bz2"
 signature="https://busybox.net/downloads/busybox-$version.tar.bz2.sig"
 keys="C9E9416F76E610DBD09D040F47B70C55ACC9965B"
 sha256="34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2"
 style=custom
+# files/security: fixes for this release that upstream has no release with yet, from Alpine's
+# busybox package (each names its author and origin); numbers as there, applied in order.
+# Drop them when a release has them; scripts/check-cves.sh reads the names here:
+#   CVE-2026-38753 awk use after free, CVE-2026-38754 ash reads past the stack block,
+#   CVE-2026-38755 ash endless recursion, CVE-2025-60876 wget header injection,
+#   CVE-2026-124747 wget heap overflow (FTP resume), CVE-2023-42366 awk reads past a regexp,
+#   CVE-2024-58251 netstat prints escape sequences; also tar's symlink race and escape
+#   sequences in nslookup and resolved names.
+# Not for cig: CVE-2026-140044 (Alpine's httpd service; cig builds no servers)
 do_build() {
+    local p
+    for p in "$PKGDIR"/files/security/*.patch; do patch -p1 < "$p"; done
     cp "$PKGDIR/files/busybox.config" .config
     # options a new busybox version adds get upstream's default; they are listed in the
     # build log (grep NEW) to be reviewed and then written into files/busybox.config
