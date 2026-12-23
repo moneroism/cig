@@ -15,10 +15,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/desktop.png" alt="cig 0.3.0: dwl with foot running fastfetch, a clock and cava" width="900">
-  <br><sub>A riced dwl session on cig 0.3.0: fastfetch, cava and peaclock in foot. The gaps, colours,
-  wallpaper and the clock (peaclock, not a cig package) are user dotfiles; cig itself ships upstream
-  defaults (see the stock look below).</sub>
+  <img src="docs/images/desktop.png" alt="cig 0.6.1, the black and white session: fastfetch, htop and cava in foot, under a thin bar" width="900">
+  <br><sub>cig 0.6.1 with its optional black and white session (<code>cig-mono</code>): fastfetch, htop and cava in
+  foot. Without it cig ships upstream defaults (see the stock look below).</sub>
 </p>
 
 In the spirit of GrapheneOS, but for the PC: as little code as possible, every source verified,
@@ -45,19 +44,24 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 
 ## Screenshots
 
+<p align="center">
+  <img src="docs/images/demo.gif" alt="cig-mono: menu, cava, htop, fastfetch, smoke libre and the lock screen" width="900">
+  <br><sub>25 seconds of the black and white session in a VM: menu, terminals, <code>smoke libre</code>, lock screen.</sub>
+</p>
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/stock.png" alt="the stock look: dwl and foot with upstream defaults"></td>
+    <td width="50%"><img src="docs/images/stock.png" alt="the stock look: dwl and foot with upstream defaults, cig's plain bar"></td>
     <td width="50%"><img src="docs/images/smoke-add.png" alt="smoke list and smoke add showing a package's source and signature status before installing"></td>
   </tr>
   <tr>
-    <td><sub>The stock look: dwl and foot with their upstream defaults (smoke list, fastfetch).</sub></td>
+    <td><sub>The stock look: dwl and foot with their upstream defaults and cig's plain bar (fastfetch, smoke list).</sub></td>
     <td><sub><code>smoke add</code> shows the source, its signature status and how it will be built, then asks.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/smoke-libre.png" alt="smoke remove and smoke libre showing the libre-meter"></td>
+    <td><img src="docs/images/smoke-libre.png" alt="smoke libre showing the libre-meter"></td>
     <td valign="top"><sub><code>smoke libre</code>, the libre-meter: how much of the installed system is free software, and
-    what could change that. Short videos of the same session are attached to the releases.</sub></td>
+    what could change that.</sub></td>
   </tr>
 </table>
 
