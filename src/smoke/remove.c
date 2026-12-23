@@ -135,6 +135,17 @@ void remove_pkg(const char *name, bool force)
 	free(D); free(ff);
 }
 
+/* what the system cannot start, become root or change its packages without. Hardly any recipe
+ * names them (everything needs musl), so needed_by does not protect them */
+static bool essential(const char *name)
+{
+	static const char *const all[] = { "musl", "busybox", "sinit", "bash", "linux", "opendoas", "cig-base", "cig-tools" };
+	for (size_t i = 0; i < sizeof(all) / sizeof(*all); i++)
+		if (!strcmp(all[i], name))
+			return true;
+	return false;
+}
+
 /* add name's depends to s */
 static void push_depends(struct strv *s, const char *name)
 {
@@ -146,7 +157,7 @@ static void push_depends(struct strv *s, const char *name)
 	free(d);
 }
 
-void remove_with_depends(char **names, int n)
+void remove_with_depends(char **names, int n, bool essential_too)
 {
 	struct strv freed = { 0 }, going = { 0 };
 	bool refused = false;
@@ -154,9 +165,15 @@ void remove_with_depends(char **names, int n)
 	for (int i = 0; i < n; i++) {
 		if (!inv_get(names[i]))
 			die("%s is not installed (nothing removed)", names[i]);
+		if (essential(names[i]) && !essential_too) {
+			warn("%s: without it the system does not start, or can no longer be changed", names[i]);
+			refused = true;
+		}
 		if (!sv_has(&going, names[i]))
 			sv_push(&going, names[i]);
 	}
+	if (refused)
+		die("nothing removed (smoke remove --essential, if you mean it)");
 	for (size_t i = 0; i < going.n; i++) {
 		struct strv users = { 0 };
 		needed_by(going.v[i], &users);
@@ -197,7 +214,7 @@ void orphans(struct strv *out)
 {
 	for (size_t i = 0; i < inv_count(); i++) {
 		struct strv users = { 0 };
-		if (strcmp(inv_at(i)->reason, "dependency"))
+		if (strcmp(inv_at(i)->reason, "dependency") || essential(inv_at(i)->name))
 			continue;
 		needed_by(inv_at(i)->name, &users);
 		if (!users.n)
@@ -225,7 +242,7 @@ size_t remove_build_deps(void)
 		struct strv cand = { 0 };
 		changed = false;
 		for (size_t i = 0; i < inv_count(); i++)
-			if (!strcmp(inv_at(i)->reason, "build"))
+			if (!strcmp(inv_at(i)->reason, "build") && !essential(inv_at(i)->name))
 				sv_push(&cand, inv_at(i)->name);
 		for (size_t i = 0; i < cand.n; i++) {
 			struct strv users = { 0 };
@@ -256,7 +273,7 @@ void autoremove(struct strv *only)
 		struct strv cand = { 0 };
 		changed = false;
 		for (size_t i = 0; i < inv_count(); i++)
-			if (!strcmp(inv_at(i)->reason, "dependency") && (!only || sv_has(only, inv_at(i)->name)))
+			if (!strcmp(inv_at(i)->reason, "dependency") && !essential(inv_at(i)->name) && (!only || sv_has(only, inv_at(i)->name)))
 				sv_push(&cand, inv_at(i)->name);
 		for (size_t i = 0; i < cand.n; i++) {
 			struct strv users = { 0 };

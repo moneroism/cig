@@ -30,6 +30,7 @@ static const char usage_text[] =
 	"                                 (not reviewed: shown first)\n"
 	"  smoke install ...              the same as smoke add\n"
 	"  smoke remove  <pkg>...         remove, then its own dependencies nothing needs\n"
+	"                                 (--essential: also what the system cannot run without)\n"
 	"  smoke autoremove               remove every orphaned dependency\n"
 	"  smoke update [-c|-p] [-y] [-l] [<pkg>...]\n"
 	"                                 fetch the newest cig release (signature checked), rebuild what\n"
@@ -1367,9 +1368,10 @@ int main(int argc, char **argv)
 		for (int i = 0; i < n; i++)
 			install_pkg(args[i], reason);
 	} else if (!strcmp(cmd, "remove")) {
-		if (n < 1)
+		bool essential_too = n > 0 && !strcmp(args[0], "--essential");
+		if (n - essential_too < 1)
 			usage();
-		remove_with_depends(args, n);
+		remove_with_depends(args + essential_too, n - essential_too, essential_too);
 		busybox_links();
 	} else if (!strcmp(cmd, "autoremove")) {
 		size_t before = inv_count();

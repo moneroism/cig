@@ -145,6 +145,14 @@ ok "update: folders it emptied go, shared ones stay" '[ ! -e "$T/r/usr/share/x/o
 s remove b
 ok "remove: the same" '[ ! -e "$T/r/usr/share/x/old" ] && [ -d "$T/r/usr/share/x" ]'
 
+new; pkg musl; pkg bash; pkg a
+for p in musl bash a; do s add -p -y $p; done; s remove a musl; st=$?
+ok "remove musl: refused, nothing removed" '[ $st = 1 ] && grep -q "musl: without it" "$T/out" && [ "$(have)" = "a bash musl" ]'
+s mark dependency bash; s autoremove
+ok "autoremove keeps what the system needs" '[ "$(have)" = "a bash musl" ]'
+s remove --essential musl; st=$?
+ok "remove --essential: the user decides" '[ $st = 0 ] && [ "$(have)" = "a bash" ]'
+
 new; s update --check; st=$?
 ok "update with nothing installed" '[ $st = 0 ]'
 

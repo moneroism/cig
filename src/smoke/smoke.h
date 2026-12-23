@@ -115,7 +115,7 @@ void orphans(struct strv *out);       /* dependencies nothing installed needs */
 void remove_pkg(const char *name, bool force);
 void autoremove(struct strv *only);   /* NULL: every orphaned dependency */
 size_t remove_build_deps(void);       /* after add and update: what only compiling needed */
-void remove_with_depends(char **names, int n);   /* smoke remove: and their own orphaned dependencies */
+void remove_with_depends(char **names, int n, bool essential_too);   /* smoke remove: and their own orphaned dependencies */
 
 /* audit.c */
 int audit(bool quick);

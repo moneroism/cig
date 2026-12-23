@@ -7,7 +7,8 @@ why. The review found that the criticism was partly right. Every case below is a
 ## What was wrong up to 0.6.0
 
 smoke worked out dependencies *while* installing. Ordering, shared dependencies and long chains
-were right, but 11 of the first 20 test cases failed:
+were right, but 11 of the first 20 test cases failed (the last row
+was found later, on the installed release candidate):
 
 | Case | 0.6.0 | 0.6.1 |
 |---|---|---|
@@ -21,6 +22,8 @@ were right, but 11 of the first 20 test cases failed:
 | `update a`, which needs a newer b | b stayed old | b is updated too |
 | recipes became circular | noticed as "updating it anyway" | refused before anything changes |
 | a dependency is no longer needed after an update | silent (`smoke audit` showed it) | named, with `smoke autoremove` |
+
+| `remove musl` (or busybox, bash, linux, ...) | removed: the system was dead | refused; `--essential` if you mean it |
 
 Found by the second review of the new code: the order of an update followed the *old* dependencies;
 an installed build tool was not updated before what it compiles; a pool package built for every

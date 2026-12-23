@@ -69,6 +69,7 @@ Any mismatch stops with a message, and a package that fails is deleted.
 | `cmd:<command>` the system lacks | the same |
 | a package name with a cig recipe | cig's package |
 | any other package name | Alpine's, imported too |
+| a name another package provides (`pkgconfig`: `pkgconf`) | that package |
 | `pc:…` | ignored (only for building) |
 
 Alpine's install scripts (`.pre-install`, `.post-install`, …) are **not run**. cigbuild names

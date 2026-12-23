@@ -27,6 +27,7 @@ smoke add -c <name|url>...    compile on this device without asking    (done)
 smoke add -p <name|url>...    use a prebuilt package without asking    (done)
 smoke add -y ...              no questions (scripts, the installer)    (done)
 smoke remove <pkg>...         remove, and its orphaned dependencies    (done)
+                              (musl, busybox, linux, ...: only with --essential)
 smoke update [<pkg>...]       fetch cig's newest release (signed),      (done; applying
                               rebuild what its recipes changed, report   upstream releases on
                               new upstream releases (--check: report;    the device: planned)
