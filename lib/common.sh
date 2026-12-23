@@ -407,18 +407,19 @@ is_installed() { "$SMOKE" installed "$1"; }
 
 # ---------------- commands ----------------
 
-BUILDING=" "
+# exported: a build starts smoke, which may start another cigbuild for a dependency
+export CIG_BUILDING="${CIG_BUILDING:- }"
 
 pkg_build() {
     local p=$1 d
-    case "$BUILDING" in *" $p "*) die "dependency loop at $p";; esac
-    BUILDING="$BUILDING$p "
+    case "$CIG_BUILDING" in *" $p "*) die "circular dependencies:$CIG_BUILDING$p" ;; esac
+    CIG_BUILDING="$CIG_BUILDING$p "
     load_recipe "$p"
     # a prebuilt package (CIG_PKG_MIRROR, set only when the user chose prebuilt packages): the
     # local ones or cig's package pool (lib/pool.sh), fetched only when it is actually installed;
     # without one it is compiled
     prebuilt_get "$PKGFILE" || true
-    if [ -f "$PKGFILE" ]; then info "$name $version-$rel: package exists"; BUILDING=${BUILDING/ $p / }; return; fi
+    if [ -f "$PKGFILE" ]; then info "$name $version-$rel: package exists"; CIG_BUILDING="${CIG_BUILDING% "$p" } "; return; fi
     # dependencies must be installed before we can build
     # Building happens on THIS machine, so everything needed to build must be
     # installed here - even when installing into another root (SMOKE_ROOT, the
@@ -465,7 +466,7 @@ pkg_build() {
     fi
     rm -rf "$WORK"
     info "$name $version-$rel: packaged"
-    BUILDING=${BUILDING/ $p / }
+    CIG_BUILDING="${CIG_BUILDING% "$p" } "
 }
 
 # build_stage: unpack, compile, install into $DEST, tidy it, write the metadata. Run by the build
@@ -913,6 +914,26 @@ pkg_info() {
     for e in $signature; do [ "$e" = - ] || { sig=$e; break; }; done
     echo "signature: $sig"
     if is_installed "$1"; then echo "installed: yes (smoke why $1)"; else echo "installed: no"; fi
+}
+
+# pkg_depends [-m] <pkg>...: for smoke's plan (src/smoke/plan.c), one line for each of them and
+# for everything they need: "<name> <version-rel> <package file name> <depends>...", with -m also
+# "| <makedepends>..." (followed too); "<name> ?" without a working recipe
+pkg_depends() {
+    local m= p l seen=" "
+    if [ "${1:-}" = -m ]; then m=1; shift; fi
+    while [ $# -gt 0 ]; do
+        p=$1; shift
+        case "$seen" in *" $p "*) continue ;; esac
+        seen="$seen$p "
+        if l=$(load_recipe "$p" > /dev/null 2>&1
+               echo "$version-$rel ${PKGFILE##*/}" $depends ${m:+"|" $makedepends}); then
+            echo "$p $l"
+            set -- "$@" $(set -- $l; shift 2; for l in "$@"; do [ "$l" = "|" ] || echo "$l"; done)
+        else
+            echo "$p ?"
+        fi
+    done
 }
 
 pkg_list() { "$SMOKE" list; }

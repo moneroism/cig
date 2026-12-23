@@ -468,6 +468,89 @@ static void prebuilt_get(const char *name, const char *f)
 
 enum compile { ASK, YES, NO };
 
+/* what a package file itself depends on */
+static void file_depends(const char *f, struct strv *out)
+{
+	char *argv[] = { "tar", "-xzOf", (char *)f, "./.PKGINFO", NULL }, *info_out = capture(argv);
+	char *d = info_out ? strstr(info_out, "\ndepends=\"") : NULL;
+	if (!d)
+		die("%s: no package information in it", f);
+	d += strlen("\ndepends=\"");
+	d[strcspn(d, "\"")] = '\0';
+	sv_words(out, d);
+	free(info_out);
+}
+
+/* every prebuilt package of order, before the first one goes in: one that cannot be had stops
+ * here, with the system as it was. A package may need more than its recipe says on this
+ * machine (the pool's Mesa is built for every GPU): those are fetched too, shown, and asked
+ * about. false: not wanted */
+static bool fetch_all(struct strv *order, bool yes)
+{
+	size_t planned = order->n;
+	struct strv got = { 0 };
+	bool missing = false;
+	for (size_t i = 0; i < order->n; i++) {
+		const char *n = order->v[i], *f = plan_file(n);
+		struct strv deps = { 0 }, more = { 0 };
+		if (!f)
+			die("no recipe for %s, nothing changed", n);
+		if (!is_file(f)) {
+			prebuilt_get(n, f);
+			if (is_file(f))
+				sv_push(&got, f);
+		}
+		if (!is_file(f)) {
+			warn("%s %s: no prebuilt package (on this system or in cig's package pool)", n, plan_version(n));
+			missing = true;
+			continue;
+		}
+		file_depends(f, &deps);
+		for (size_t j = 0; j < deps.n; j++)
+			plan_need(n, deps.v[j]);
+		for (size_t j = 0; j < deps.n; j++)
+			if (!inv_get(deps.v[j]) && !sv_has(order, deps.v[j]))
+				sv_push(&more, deps.v[j]);
+		if (more.n) {
+			plan_more(&more, false);
+			for (size_t j = 0; j < more.n; j++)
+				sv_push(order, more.v[j]);
+		}
+		sv_free(&deps); sv_free(&more);
+	}
+	if (missing)   /* a later smoke update -c must compile them, not find these */
+		for (size_t i = 0; i < got.n; i++)
+			unlink(got.v[i]);
+	sv_free(&got);
+	if (missing)
+		die("nothing changed; compile instead (-c), or add the ones above with smoke add -c first");
+	if (order->n == planned)
+		return true;
+	printf("  the prebuilt packages also need:");
+	for (size_t i = planned; i < order->n; i++)
+		printf(" %s %s%s", order->v[i], plan_version(order->v[i]), i + 1 < order->n ? "," : "\n");
+	return yes || ask_yn("Install these too?", false);
+}
+
+/* "  <what>: b 1.2-1, c 3-1": the packages of order that come along with name, at run time or
+ * only to compile it */
+static void print_plan(const char *what, const char *name, const struct strv *order, bool runtime)
+{
+	bool any = false;
+	for (size_t i = 0; i < order->n; i++) {
+		const char *n = order->v[i];
+		if (!strcmp(n, name) || plan_runtime(name, n) != runtime)
+			continue;
+		if (any)
+			printf(", %s %s", n, plan_version(n));
+		else
+			printf("  %s: %s %s", what, n, plan_version(n));
+		any = true;
+	}
+	if (any)
+		putchar('\n');
+}
+
 /* a word in the name files: "<word> <target> [<key>]" lines, the user's /etc/smoke/names
  * first, then cig's own (next to its recipes). The target, or NULL; *from: which file */
 static char *name_lookup(const char *word, char **from)
@@ -689,7 +772,11 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 			die("%s: not compiled (no build tools)", name);
 	}
 
-	/* 2. what is about to be installed */
+	/* 2. what is about to be installed, and everything that comes with it */
+	struct strv me = { 0 }, order = { 0 };
+	sv_push(&me, name);
+	plan_load(&me, compile == YES);
+	plan_order(&me, false, compile == YES, &order);
 	{
 		char *argv[] = { (char *)CIGBUILD, "info", (char *)name, NULL };
 		if (!(out = capture(argv)))
@@ -716,11 +803,19 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	}   /* no source: cig's own or a meta package, nothing is downloaded */
 	printf("  build: %s\n", compile == YES ? "compile on this device (missing dependencies too)"
 	                                        : "prebuilt package");
+	print_plan("also installs", name, &order, true);
+	print_plan("only to compile, removed afterwards", name, &order, false);
 
 	/* 3. install? */
 	char *q = xasprintf("Install %s?", name);
 	bool go = yes || ask_yn(q, false);
 	free(q);
+	if (go && compile == NO)
+		go = fetch_all(&order, yes);
+	if (go && compile == NO) {   /* refused here, if the packages themselves are circular */
+		sv_free(&order);
+		plan_order(&me, false, false, &order);
+	}
 	if (!go) {
 		puts("  skipped");
 	} else {
@@ -733,37 +828,10 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 		install_pkg(name, "explicit");
 	}
 	free(out); free(version); free(src); free(sig); free(f);
+	sv_free(&me); sv_free(&order);
 }
 
 /* ---------------- update ---------------- */
-
-static char *recipe_version(const char *name)   /* version-rel, or NULL */
-{
-	char *argv[] = { (char *)CIGBUILD, "info", (char *)name, NULL }, *out = capture(argv), *v;
-	v = out ? info_field(out, "version") : NULL;
-	free(out);
-	return v;
-}
-
-/* does name need a package that is still waiting for its update? */
-static bool update_waits(const char *name, const struct strv *todo, const struct strv *done)
-{
-	const struct inv_ent *e = inv_get(name);
-	struct strv deps = { 0 };
-	bool wait = false;
-	if (e && strcmp(e->depends, "-")) {
-		char *d = xstrdup(e->depends);
-		for (char *c = d; *c; c++)
-			if (*c == ',')
-				*c = ' ';
-		sv_words(&deps, d);
-		free(d);
-	}
-	for (size_t j = 0; j < deps.n && !wait; j++)
-		wait = strcmp(deps.v[j], name) && sv_has(todo, deps.v[j]) && !sv_has(done, deps.v[j]);
-	sv_free(&deps);
-	return wait;
-}
 
 /*
  * sync_repo: cig's newest release (cigbuild sync: downloaded, checked with gpgv against the
@@ -824,6 +892,17 @@ static void recipe_diff(const char *name)
 	free(old); free(newr); free(newd);
 }
 
+/* the packages an update puts in, in order: changed ones, and ones new to this system */
+static void update_order(const struct strv *todo, bool compile, struct strv *going)
+{
+	struct strv order = { 0 };
+	plan_order(todo, true, compile, &order);
+	for (size_t i = 0; i < order.n; i++)
+		if (sv_has(todo, order.v[i]) || !inv_get(order.v[i]))
+			sv_push(going, order.v[i]);
+	sv_free(&order);
+}
+
 /*
  * update: first cig's newest release (sync_repo), unless the recipes come from a checkout
  * (CIG_REPO) or --local. Then packages whose recipe is newer than the installed build (another
@@ -844,20 +923,31 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	if (!argc)
 		for (size_t i = 0; i < inv_count(); i++)
 			sv_push(&names, inv_at(i)->name);
+	/* the recipes of these and of everything they need, at once */
+	plan_load(&names, compile != NO);
+	if (argc) {   /* what they need is updated with them: a newer build expects the newer library */
+		struct strv all = { 0 };
+		plan_names(&all);
+		for (size_t i = 0; i < all.n; i++)
+			if (inv_get(all.v[i]) && !sv_has(&names, all.v[i]))
+				sv_push(&names, all.v[i]);
+		sv_free(&all);
+	}
 
 	/* 1. recipes that changed since the build that is installed */
 	for (size_t i = 0; i < names.n; i++) {
-		char *recipe = recipe_path(names.v[i]), *v;
-		if (is_file(recipe) && (v = recipe_version(names.v[i]))) {
-			if (strcmp(v, inv_get(names.v[i])->version)) {
-				sv_push(&todo, names.v[i]);
-				sv_push(&from, inv_get(names.v[i])->version);
-				sv_push(&to, v);
-			}
-			free(v);
+		const char *v = plan_version(names.v[i]);
+		if (!v) {
+			warn("%s: no recipe (any more): it stays as it is and gets no updates", names.v[i]);
+		} else if (strcmp(v, inv_get(names.v[i])->version)) {
+			sv_push(&todo, names.v[i]);
+			sv_push(&from, inv_get(names.v[i])->version);
+			sv_push(&to, v);
 		}
-		free(recipe);
 	}
+	/* the order, from the new recipes: refused here if they are circular or incomplete */
+	struct strv going = { 0 };
+	update_order(&todo, compile != NO, &going);
 
 	/* 2. upstream: newest stable releases (cigbuild latest checks several at a time) */
 	info("checking upstream releases of %zu package(s)...", names.n);
@@ -906,6 +996,9 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	puts("Recipes newer than what is installed:");
 	for (size_t i = 0; i < todo.n; i++)
 		printf("  %-22s %s -> %s\n", todo.v[i], from.v[i], to.v[i]);
+	for (size_t i = 0; i < going.n; i++)
+		if (!sv_has(&todo, going.v[i]))
+			printf("  %-22s new, needed by them: %s\n", going.v[i], plan_version(going.v[i]));
 	puts("-- what changed in them");
 	for (size_t i = 0; i < todo.n; i++)
 		recipe_diff(todo.v[i]);
@@ -929,35 +1022,26 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		return 0;
 	}
 
-	/* 4. dependencies first: a package waits while something it needs is still pending */
-	struct strv done = { 0 };
-	while (done.n < todo.n) {
-		size_t pick = todo.n, first = todo.n;
-		for (size_t i = 0; i < todo.n && pick == todo.n; i++) {
-			if (sv_has(&done, todo.v[i]))
-				continue;
-			if (first == todo.n)
-				first = i;
-			if (!update_waits(todo.v[i], &todo, &done))
-				pick = i;
-		}
-		if (pick == todo.n) {   /* a dependency cycle: go ahead with the first one */
-			warn("%s: dependency cycle, updating it anyway", todo.v[first]);
-			pick = first;
-		}
-		char *f = pkgfile_of(todo.v[pick], false);
-		if (compile == NO) {
-			prebuilt_get(todo.v[pick], f);
-			if (!is_file(f))
-				die("%s: no prebuilt package for %s (on this system or in cig's package pool); update with -c to compile",
-				    todo.v[pick], to.v[pick]);
-		}
-		free(f);
-		install_pkg(todo.v[pick], "keep");
-		sv_push(&done, todo.v[pick]);
+	/* 4. everything fetched, then dependencies first */
+	struct strv left = { 0 }, unneeded = { 0 };
+	if (compile == NO && !fetch_all(&going, yes)) {
+		puts("  nothing changed");
+		return 0;
 	}
-	info("%zu package(s) updated", done.n);
-	sv_free(&done); sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
+	if (compile == NO) {   /* again, with what the packages themselves say they need */
+		sv_free(&going);
+		update_order(&todo, false, &going);
+	}
+	orphans(&left);
+	for (size_t i = 0; i < going.n; i++)
+		install_pkg(going.v[i], inv_get(going.v[i]) ? "keep" : "dependency");
+	info("%zu package(s) updated", todo.n);
+	orphans(&unneeded);
+	for (size_t i = 0; i < unneeded.n; i++)
+		if (!sv_has(&left, unneeded.v[i]))
+			info("%s is no longer needed by anything (smoke autoremove removes it)", unneeded.v[i]);
+	sv_free(&left); sv_free(&unneeded); sv_free(&going);
+	sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
 	/* a package that was not rebuilt may still need a library version an update replaced
 	 * (mesa needed libdisplay-info.so.2 after 0.4 brought .so.3): show it here, not at
 	 * install time. Fix: declare the dependency in its recipe and bump its rel */

@@ -77,6 +77,7 @@ draft_main() {
     [[ "$owner/$proj" =~ ^[A-Za-z0-9._~-]+/[A-Za-z0-9._-]+$ ]] || die "$url: unexpected characters in the owner or project name"
     name=${want:-$(tr 'A-Z_' 'a-z-' <<< "$proj")}
     [[ "$name" =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || die "$name: not a usable package name (give one: cigbuild draft <url> <name>)"
+    [[ "$name" != alpine-* ]] || die "$name: names with alpine- are for packages from Alpine's pool (give another: cigbuild draft <url> <name>)"
     # a reviewed recipe of cig's for this repository (its source or upstream there) wins
     o=$(grep -liE "^(source|upstream)=.*://$host/$owner/$proj([/.\"#]|$)" "$CIG_REPO"/packages/*/recipe 2> /dev/null \
         | sed -n 1p) || true

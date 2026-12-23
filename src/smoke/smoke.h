@@ -99,7 +99,18 @@ void install_pkg(const char *name, const char *reason);
 char *pkgfile_of(const char *name, bool build);
 char *link_owner(const char *path);
 
+/* plan.c: worked out from the recipes before anything changes */
+void plan_load(const struct strv *names, bool makedeps);
+void plan_more(const struct strv *names, bool makedeps);
+void plan_need(const char *name, const char *dep);
+void plan_order(const struct strv *names, bool installed_too, bool compile, struct strv *order);
+void plan_names(struct strv *out);
+const char *plan_version(const char *name);   /* version-rel; NULL: no recipe */
+const char *plan_file(const char *name);
+bool plan_runtime(const char *top, const char *name);
+
 /* remove.c */
+void orphans(struct strv *out);       /* dependencies nothing installed needs */
 void remove_pkg(const char *name, bool force);
 void autoremove(struct strv *only);   /* NULL: every orphaned dependency */
 size_t remove_build_deps(void);       /* after add and update: what only compiling needed */

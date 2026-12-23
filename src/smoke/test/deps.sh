@@ -1,0 +1,151 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+#
+# deps.sh <smoke> - dependency resolution against made-up packages in a throwaway root
+# (make -C src/smoke test). No root rights, no network; a stand-in for cigbuild packs a recipe
+# folder's few lines, so only smoke's own logic is tested.
+set -uo pipefail
+SMOKE=$(realpath "${1:?usage: deps.sh <smoke>}")
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+fails=0 count=0
+
+cat > "$T/cigbuild" <<'CB'
+#!/bin/bash
+# the few cigbuild commands smoke uses, for recipes made of version, depends, files, broken
+set -euo pipefail
+cmd=$1 p=${2:-}
+r=$CIG_REPO/packages/$p/recipe
+load() { version=1 rel=1 depends= files="usr/share/$p" broken= pkgdepends= makedepends=; [ -f "$r" ] || { echo "no recipe: $p" >&2; exit 1; }; . "$r"; f=$CIG_VAR/pkgs/$p-$version-$rel.tar.gz; }
+case $cmd in
+    pkgfile) load; echo "$f" ;;
+    info) load; printf 'name:     %s\nversion:  %s-%s\ndepends:  %s\nsource:   \nsignature: -\n' "$p" "$version" "$rel" "${depends:--}" ;;
+    depends)
+        shift; [ "$1" != -m ] || shift
+        seen=" "
+        while [ $# -gt 0 ]; do
+            p=$1; shift; r=$CIG_REPO/packages/$p/recipe
+            case "$seen" in *" $p "*) continue ;; esac
+            seen="$seen$p "
+            [ -f "$r" ] || { echo "$p ?"; continue; }
+            load; echo "$p $version-$rel ${f##*/} $depends | ${makedepends:-}"; set -- "$@" $depends ${makedepends:-}
+        done ;;
+    build|prebuilt)
+        load; [ -f "$f" ] && exit 0
+        echo "$cmd $p" >> "$CIG_VAR/log"
+        [ -z "$broken" ] || exit 1
+        d=$(mktemp -d); mkdir -p "$CIG_VAR/pkgs"
+        depends="$depends ${pkgdepends:-}"   # the package needs more than the recipe says here
+        for x in $files; do mkdir -p "$d/$(dirname "$x")"; echo "$p $version" > "$d/$x"; done
+        printf 'name=%s\nversion=%s\nrel=%s\ndepends="%s"\nconfig_files=""\nlink_dirs=""\ncopy_files=""\n' "$p" "$version" "$rel" "$depends" > "$d/.PKGINFO"
+        ( cd "$d" && find usr -type f | sort ) > "$d/.FILES"
+        tar -C "$d" -czf "$f" .; rm -rf "$d" ;;
+    latest) : ;;
+    *) exit 2 ;;
+esac
+CB
+chmod +x "$T/cigbuild"
+
+new() { rm -rf "$T/r" "$T/repo" "$T/var"; mkdir -p "$T/r/usr/pkg" "$T/repo/packages" "$T/var/pkgs" "$T/var/build"; }
+pkg() { mkdir -p "$T/repo/packages/$1"; printf '%s\n' "${@:2}" > "$T/repo/packages/$1/recipe"; }   # pkg <name> <line>...
+s() { ( ulimit -v 2000000; SMOKE_ROOT=$T/r CIG_REPO=$T/repo CIGBUILD=$T/cigbuild CIG_VAR=$T/var timeout 10 "$SMOKE" "$@" ) > "$T/out" 2>&1 < /dev/null; }
+have() { local n; n=$(grep -v '^#' "$T/r/usr/pkg/INVENTORY" 2>/dev/null | cut -d' ' -f1 | sort | tr '\n' ' '); echo "${n% }"; }
+ok() { count=$((count + 1)); if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     | /' "$T/out" | head -8; echo "     installed: $(have)"; fails=$((fails + 1)); fi; }
+
+new; pkg a 'depends="b c"'; pkg b 'depends="d"'; pkg c 'depends="d"'; pkg d
+s add -p -y a; st=$?
+ok "a diamond of dependencies is installed once each" '[ $st = 0 ] && [ "$(have)" = "a b c d" ]'
+ok "dependencies come before what needs them" '[ "$(grep -o "^==> [a-d] .*installed" "$T/out" | cut -d" " -f2 | tr -d "\n")" = dbca ]'
+
+new; pkg a 'depends="b"'; pkg b
+s add -p a
+ok "the packages that come along are shown before the question" 'grep -q "also.* b" "$T/out"'
+
+new; pkg a 'depends="b"'; pkg b 'depends="a"'
+s add -p -y a; st=$?
+ok "circular dependencies: refused with the circle named, nothing installed" '[ $st = 1 ] && grep -q "a -> b -> a" "$T/out" && [ -z "$(have)" ]'
+
+new; pkg a 'depends="b c"'; pkg b; pkg c 'depends="gone"'
+s add -p -y a; st=$?
+ok "a missing dependency: refused with the path to it, nothing installed" '[ $st = 1 ] && grep -q "a -> c -> gone" "$T/out" && [ -z "$(have)" ]'
+
+new; pkg a 'depends="b c"'; pkg b; pkg c 'broken=1'
+s add -p -y a; st=$?
+ok "a dependency that cannot be had: nothing installed" '[ $st = 1 ] && [ -z "$(have)" ]'
+
+new; pkg a 'depends="b"' 'pkgdepends="c"'; pkg b; pkg c 'depends="d"'; pkg d
+s add -p -y a; st=$?
+ok "a prebuilt package that needs more than its recipe: shown and installed" '[ $st = 0 ] && grep -q "also need: c 1-1, d 1-1" "$T/out" && [ "$(have)" = "a b c d" ]'
+new; pkg a 'depends="b"' 'pkgdepends="c"'; pkg b; pkg c 'broken=1'
+s add -p -y a; st=$?
+ok "the same, but it cannot be had: nothing installed" '[ $st = 1 ] && [ -z "$(have)" ]'
+
+new; pkg a 'depends="b"'; pkg b 'files="usr/share/x"'; pkg z 'files="usr/share/x"'
+s add -p -y z; s add -p -y a; st=$?
+ok "a file conflict names both packages and leaves the owner alone" '[ $st = 1 ] && grep -q "b: /usr/share/x already belongs to z" "$T/out" && [ "$(have)" = z ]'
+
+new; pkg a 'depends="b"'; pkg b 'depends="c"'; pkg c; pkg e 'depends="c"'
+s add -p -y a; s add -p -y e; s remove c; st=$?
+ok "a needed package is not removed" '[ $st = 1 ] && grep -q "c is needed by" "$T/out" && [ "$(have)" = "a b c e" ]'
+s remove a
+ok "removing takes its own orphans, not what others need" '[ "$(have)" = "c e" ]'
+
+new; pkg a 'depends="b"'; pkg b
+s add -p -y b; s add -p -y a; s remove b a; st=$?
+ok "remove b a: the order of the names does not matter" '[ $st = 0 ] && [ -z "$(have)" ]'
+
+new; pkg a 'depends="b"'; pkg b; pkg q
+for p in q a; do s add -p -y $p; done; s remove q b; st=$?
+ok "remove with one refused: nothing is removed" '[ $st = 1 ] && [ "$(have)" = "a b q" ]'
+s remove q nothere; st=$?
+ok "remove with an unknown name: nothing is removed" '[ $st = 1 ] && [ "$(have)" = "a b q" ]'
+
+new; pkg a 'depends="b"'; pkg b; pkg c
+s add -p -y a; pkg a 'version=2' 'depends="c"'; s update -p -y; st=$?
+ok "update: a new dependency comes in" '[ $st = 0 ] && have | grep -q c'
+ok "update: a dependency no longer needed is named" 'grep -q "b.*autoremove\|autoremove.*b\|no longer need.* b" "$T/out"'
+s autoremove
+ok "autoremove takes it" '[ "$(have)" = "a c" ]'
+
+new; pkg a 'depends="b"'; pkg b
+s add -p -y a; pkg a 'version=2' 'depends="b"'; pkg b 'version=2'; : > "$T/var/log"; s update -p -y; st=$?
+ok "update: dependencies first" '[ $st = 0 ] && [ "$(grep -o "^==> [ab] 2-1: installed" "$T/out" | cut -d" " -f2 | tr -d "\n")" = ba ]'
+
+new; pkg a 'depends="b"'; pkg b; pkg c
+s add -p -y c; s add -p -y a; pkg a 'version=2' 'depends="b"' 'broken=1'; pkg b 'version=2'; pkg c 'version=2'
+s update -p -y; st=$?
+ok "update: a package that cannot be had stops it before anything changes" '[ $st = 1 ] && ! grep -v "^#" "$T/r/usr/pkg/INVENTORY" | grep -q " 2-1 "'
+
+new; pkg a 'depends="b"'; pkg b
+s add -p -y a; pkg a 'version=2' 'depends="b"'; pkg b 'version=2'; s update -p -y a; st=$?
+ok "update a: the newer recipe of what it needs comes too" '[ $st = 0 ] && grep -q "^b 2-1 " "$T/r/usr/pkg/INVENTORY"'
+
+new; pkg a 'depends="b"'; pkg b 'depends="a2"'; pkg a2
+s add -p -y a; pkg a2 'depends="b"' 'version=2'; s update -p -y; st=$?
+ok "update: recipes that became circular are refused" '[ $st = 1 ] && grep -q "circular" "$T/out" && grep -q "^a2 1-1 " "$T/r/usr/pkg/INVENTORY"'
+
+new; pkg a 'depends="b"'; pkg b; pkg c
+for p in c a b; do s add -p -y $p; done
+pkg a 'version=2' 'depends="b"'; pkg b 'version=2' 'pkgdepends="c"'; pkg c 'version=2'; s update -p -y; st=$?
+ok "update: the order follows what the packages themselves need" '[ $st = 0 ] && [ "$(grep -o "^==> [abc] 2-1: installed" "$T/out" | cut -d" " -f2 | tr -d "\n")" = cba ]'
+
+new; pkg a; pkg b 'makedepends="z"'; pkg z
+for p in a b z; do s add -p -y $p; done
+pkg b 'version=2' 'makedepends="z"'; pkg z 'version=2'; mkdir -p "$T/bin"; ln -sf /bin/true "$T/bin/cc"; PATH=$PATH:$T/bin s update -c -y b; st=$?
+ok "update -c: an installed build tool is updated before what it compiles" '[ $st = 0 ] && [ "$(grep -o "^==> [bz] 2-1: installed" "$T/out" | cut -d" " -f2 | tr -d "\n")" = zb ]'
+
+new; pkg a; pkg b
+for p in a b; do s add -p -y $p; done
+pkg a 'version=2'; pkg b 'version=2' 'broken=1'; s update -p -y; st=$?
+ok "update: a failed one leaves no fetched packages behind for a later -c" '[ $st = 1 ] && ! ls "$T"/var/pkgs/*-2-1.tar.gz > /dev/null 2>&1'
+
+new; s update --check; st=$?
+ok "update with nothing installed" '[ $st = 0 ]'
+
+new; pkg p0
+for i in $(seq 1 60); do pkg p$i "depends=\"p$((i-1)) p$((i > 1 ? i-2 : 0))\""; done
+t=$(date +%s%N); s add -p -y p60; st=$?; t=$((($(date +%s%N) - t) / 1000000))
+ok "a chain of 61 packages, each needing the two before it (${t} ms)" '[ $st = 0 ] && [ "$(have | wc -w)" = 61 ]'
+
+echo "$((count - fails)) of $count passed"
+[ $fails = 0 ]

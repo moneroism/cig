@@ -315,9 +315,13 @@ void install_pkg(const char *name, const char *reason_in)
 	const struct inv_ent *e;
 	struct strv files = { 0 }, deps = { 0 }, done_dirs = { 0 };
 	struct meta m;
+	static struct strv active;   /* the installs this one is a dependency of */
 
 	if (!valid_name(name))
 		die("not a package name: %s", name);
+	/* plan.c refuses a circle among the recipes; a package's own metadata has the last word */
+	if (sv_has(&active, name))
+		die("%s needs itself, through %s: circular dependencies", name, active.v[active.n - 1]);
 	inv_init();
 	/* checked before anything changes: the write at the end would be refused, and the
 	 * package would be installed but not recorded */
@@ -358,9 +362,11 @@ void install_pkg(const char *name, const char *reason_in)
 
 	/* dependencies first */
 	sv_words(&deps, m.depends);
+	sv_push(&active, name);
 	for (size_t i = 0; i < deps.n; i++)
 		if (!inv_get(deps.v[i]))
 			install_pkg(deps.v[i], "dependency");
+	free(active.v[--active.n]);
 
 	/* keep the old reason on upgrade (explicit wins) */
 	if ((e = inv_get(name))) {

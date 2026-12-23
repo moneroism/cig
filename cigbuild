@@ -61,6 +61,7 @@ case "$cmd" in
     latest)  [ $# -gt 0 ] || usage   # several packages: 8 at a time, lines in any order
              if [ $# -eq 1 ]; then pkg_latest "$1"; else printf '%s\n' "$@" | xargs -P 8 -n 1 "$0" latest; fi ;;
     info)    [ $# -eq 1 ] || usage; pkg_info "$1" ;;
+    depends) [ $# -gt 0 ] || usage; pkg_depends "$@" ;;   # internal: smoke's plan
     list)    pkg_list ;;
     sync)    [ $# -le 1 ] && [ "${1:---check}" = --check ] || usage; cig_sync "${1:-}" ;;
     prebuilt) [ $# -eq 1 ] || usage; load_recipe "$1"; prebuilt_get "$PKGFILE" ;;

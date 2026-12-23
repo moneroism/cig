@@ -1,0 +1,62 @@
+# Dependencies: how smoke resolves them, and what it does not do
+
+Reviewed for 0.6.1 (2026-12-23), after someone called cig's dependency resolution bad without saying
+why. The review found that the criticism was partly right. Every case below is a test in
+`src/smoke/test/deps.sh` (`make -C src/smoke test`): made-up packages, a throwaway root.
+
+## What was wrong up to 0.6.0
+
+smoke worked out dependencies *while* installing. Ordering, shared dependencies and long chains
+were right, but 11 of the first 20 test cases failed:
+
+| Case | 0.6.0 | 0.6.1 |
+|---|---|---|
+| `add`: what comes along | not shown before the question | shown: runtime, and "only to compile" |
+| two packages that need each other | endless recursion | refused, the circle named |
+| a dependency has no recipe | found half-way, the first ones already installed | refused with the path (`a -> c -> gone`), nothing changed |
+| a prebuilt dependency cannot be had | the same | everything is fetched first; nothing changed |
+| `remove b a` (a needs b) | refused, `remove a b` worked | the order of the names does not matter |
+| `remove a b`, b refused | a was gone already | nothing removed |
+| `update`, one package cannot be had | the ones before it were updated | nothing changed |
+| `update a`, which needs a newer b | b stayed old | b is updated too |
+| recipes became circular | noticed as "updating it anyway" | refused before anything changes |
+| a dependency is no longer needed after an update | silent (`smoke audit` showed it) | named, with `smoke autoremove` |
+
+Found by the second review of the new code: the order of an update followed the *old* dependencies;
+an installed build tool was not updated before what it compiles; a pool package built for every
+GPU needs more than its recipe says on this machine (now fetched, shown and asked about).
+
+## How it works now
+
+`src/smoke/plan.c`: one `cigbuild depends` call returns the recipes of everything involved. The plan
+is checked (circles, missing recipes), printed, and asked about; prebuilt packages are then all
+fetched and their own dependency lists read; only then does the first package go in. An update
+looks up all installed packages with one process instead of one each.
+
+## By design
+
+- **No version constraints** (`depends="foo>=2"`). A cig release is one tested set of recipes, and a
+  prebuilt package is used only if its version and rel are the recipe's. What a constraint
+  would catch, a library whose version changed, is checked on the real files: `smoke update` ends with
+  the library check of `smoke audit`, and `scripts/check-deps.sh` runs before a release.
+- **No alternatives, no "provides", no solver.** Every name is one recipe. Two packages with the same
+  file: the second is refused, both are named, nothing is overwritten.
+- **Orphans are named, not removed**, after an update. `smoke remove` takes the ones it made itself.
+- **`smoke add a b`** is two requests, each complete in itself, each with its own question.
+
+## Known limits, and the plan
+
+For 0.7.0, in this order:
+
+1. **File conflicts are found per package**, after its dependencies went in. Plan: after the fetch, read
+   every package's `.FILES` and compare it with the links in `/usr` and with each other, before the
+   first install. Prebuilt only; a compiled package's files are not known before it is built.
+2. **A failed compile leaves the dependencies installed so far** (reason *dependency*, so `smoke autoremove`
+   takes them). Plan: a journal `/usr/pkg/PENDING` with the packages this command added; on failure
+   or at the next start smoke offers to remove them.
+3. **An update is not one transaction.** Each package switches atomically, the set does not. Plan: keep
+   the previous folder of each package until the whole update and its library check passed, then drop
+   them; `smoke rollback` switches the links and the inventory back. It needs disk space for one old copy
+   of what is updated, so it has to be a choice.
+4. **`depends` in the pool's signed index**, so the complete prebuilt plan is known before a download.
+   A fifth field breaks 0.6's reader (`NF == 4`): a second signed file, `DEPENDS`.

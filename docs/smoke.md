@@ -166,6 +166,9 @@ cig's own system packages are recipes in the cig repository.
 
 ## Updates
 
+- **Plan first:** what an add, remove or update does is worked out, shown and checked before the first
+  change; a circle, a missing recipe or a prebuilt package that cannot be had leaves the system as it was
+  (`docs/dependencies.md`: cases, tests, limits). (done, 0.6.1)
 - **Apps:** `smoke update` rebuilds every package whose recipe is newer than the
   installed build (version or rel), dependencies first, through the same questions as
   `add`, and lists newer upstream releases (`cigbuild latest`: git tags, download pages,

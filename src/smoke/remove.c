@@ -151,13 +151,62 @@ static void push_depends(struct strv *s, const char *name)
 
 void remove_with_depends(char **names, int n)
 {
-	struct strv freed = { 0 };
+	struct strv freed = { 0 }, going = { 0 };
+	bool refused = false;
+	/* all of them are checked first: one that is needed or unknown, and nothing is removed */
 	for (int i = 0; i < n; i++) {
-		push_depends(&freed, names[i]);   /* before the inventory forgets them */
-		remove_pkg(names[i], false);
+		if (!inv_get(names[i]))
+			die("%s is not installed (nothing removed)", names[i]);
+		if (!sv_has(&going, names[i]))
+			sv_push(&going, names[i]);
 	}
+	for (size_t i = 0; i < going.n; i++) {
+		struct strv users = { 0 };
+		needed_by(going.v[i], &users);
+		for (size_t j = 0; j < users.n; j++) {
+			if (sv_has(&going, users.v[j]))
+				continue;
+			warn("%s is needed by %s", going.v[i], users.v[j]);
+			refused = true;
+		}
+		sv_free(&users);
+	}
+	if (refused)
+		die("nothing removed");
+	/* what needs others goes before them, whatever the order of the names */
+	while (going.n) {
+		size_t pick = 0;
+		for (size_t i = 0; i < going.n; i++) {
+			struct strv users = { 0 };
+			needed_by(going.v[i], &users);
+			bool free_now = users.n == 0;
+			sv_free(&users);
+			if (free_now) {
+				pick = i;
+				break;
+			}
+		}
+		push_depends(&freed, going.v[pick]);   /* before the inventory forgets them */
+		remove_pkg(going.v[pick], true);
+		free(going.v[pick]);
+		going.v[pick] = going.v[--going.n];
+	}
+	sv_free(&going);
 	autoremove(&freed);
 	sv_free(&freed);
+}
+
+void orphans(struct strv *out)
+{
+	for (size_t i = 0; i < inv_count(); i++) {
+		struct strv users = { 0 };
+		if (strcmp(inv_at(i)->reason, "dependency"))
+			continue;
+		needed_by(inv_at(i)->name, &users);
+		if (!users.n)
+			sv_push(out, inv_at(i)->name);
+		sv_free(&users);
+	}
 }
 
 /* build dependencies (reason build) that nothing installed needs, then what only they needed:
