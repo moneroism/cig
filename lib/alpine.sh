@@ -90,24 +90,30 @@ alpine_index() {
     ALPINE_FRESH[$repo]=1
 }
 
+# alpine_map: next to a verified index, one line per name and per thing provided:
+# "P:<name> <first line> <last line>" and "p:<what> ...". Reading the whole index (28,000
+# packages) for every dependency took seconds each
+alpine_map() {
+    awk 'function out(k, i) { for (i = 1; i <= n; i++) print key[i], from, NR - 1; n = 0 }
+         BEGIN { from = 1 }
+         /^P:/ { key[++n] = $0 }
+         /^p:/ { m = split(substr($0, 3), q, " ")
+                 for (j = 1; j <= m; j++) { sub(/[=<>~].*/, "", q[j]); key[++n] = "p:" q[j] } }
+         /^$/  { out(); from = NR + 1 }
+         END   { NR++; out() }' "$1" > "$1.map.new" && mv "$1.map.new" "$1.map"
+}
+
 # alpine_find <field> <value>: FOUND_REPO and FOUND_REC, the record of the package whose P: is
 # <value> (field P) or which provides <value> (field p); the first repository that has it
 alpine_find() {
-    local field=$1 want=$2 repo
+    local key="$1:$2" repo at
     for repo in $ALPINE_REPOS; do
         alpine_index "$repo"
-        FOUND_REC=$(awk -v f="$field" -v w="$want" 'BEGIN { RS = "" } {
-                  n = split($0, l, "\n"); hit = 0
-                  for (i = 1; i <= n; i++) {
-                      if (f == "P" && l[i] == "P:" w) hit = 1
-                      if (f == "p" && substr(l[i], 1, 2) == "p:") {
-                          m = split(substr(l[i], 3), q, " ")
-                          for (j = 1; j <= m; j++) { sub(/[=<>~].*/, "", q[j]); if (q[j] == w) hit = 1 }
-                      }
-                  }
-                  if (hit) { print; exit }
-              }' "$ALPINE_IDX")
-        if [ -n "$FOUND_REC" ]; then FOUND_REPO=$repo; return 0; fi
+        [ "$ALPINE_IDX.map" -nt "$ALPINE_IDX" ] || alpine_map "$ALPINE_IDX"
+        at=$(awk -v k="$key" '$1 == k { print $2 "," $3; exit }' "$ALPINE_IDX.map")
+        if [ -n "$at" ]; then
+            FOUND_REC=$(sed -n "${at}p;${at#*,}q" "$ALPINE_IDX"); FOUND_REPO=$repo; return 0
+        fi
     done
     return 1
 }
