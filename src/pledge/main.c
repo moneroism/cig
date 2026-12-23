@@ -196,6 +196,7 @@ profile:
         unveils = profile_load(name, prom, sizeof prom, exe, &noauto, err, sizeof err);
         if (unveils == -1) die(err, NULL);
         program_for(name, argv[i], exe);
+        if (unveils >= 0 && profile_exempt(name, exe)) unveils = -2;
         /* its real path as argv[0]: programs that find their files from it (gcc's cc1,
          * interpreters' libraries) would look next to the link in /etc/pledge/bin */
         argv[i] = exe;

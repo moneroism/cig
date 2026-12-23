@@ -10,14 +10,14 @@ promises stdio rpath wpath cpath dpath fattr chown flock unix inet dns getpw pro
 # (also the scripts that start a compositor or services: startdwl ran dwl under it, and dwl
 # was killed for its device hotplug socket)
 skip sh bash dash zsh fish ksh mksh oksh busybox
-skip foot alacritty kitty st xterm
+skip foot alacritty kitty st xterm tmux screen nnn
 skip dwl startdwl startmono sway labwc river Hyprland
 skip fuzzel rofi wmenu wmenu-run bemenu dmenu
 # programs that start others: a compositor (dbus-run-session, for mako), swaylock (setuid, to
 # check the password: under the filter it could not lock), a terminal for doas (clicks in the bar)
 skip dbus-run-session dbus-launch seatd-launch swayidle yambar
 # privileges, cig's own tools (they ask doas), debuggers, sandboxes of their own, services
-skip doas su sudo login passwd poweroff reboot
+skip doas su sudo login passwd swaylock poweroff reboot
 skip smoke cigbuild cig-* pledge rc.*
 skip gdb strace ltrace valgrind unshare nsenter bwrap
 skip chromium chromium-browser firefox

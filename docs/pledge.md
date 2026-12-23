@@ -263,7 +263,7 @@ These run under the pledge command (their `run` scripts):
 
 | Service | Promises | Unveiled |
 |---|---|---|
-| `udhcpc-eth0`, `udhcpc-wlan0`, `udhcpc-usb0` | `stdio rpath wpath cpath inet proc exec route bpf` | `rw:/dev/null`, `rwc:/etc` (resolv.conf) |
+| `udhcpc-eth0`, `udhcpc-eth1`, `udhcpc-wlan0`, `udhcpc-usb0` | `stdio rpath wpath cpath inet proc exec route bpf` | `rw:/dev/null`, `rwc:/etc` (resolv.conf) |
 | `seatd` | `stdio rpath wpath cpath fattr chown unix tty getpw drm vt` | `rw:/dev`, `rwc:/run`, `r:/etc` |
 | `dbus` | `stdio rpath wpath cpath fattr unix getpw id` | `rw:/dev/null`, `r:/etc`, `rwc:/run/dbus`, `r:/var/lib/dbus` |
 

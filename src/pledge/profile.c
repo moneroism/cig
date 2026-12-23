@@ -148,6 +148,15 @@ static int set_id(const char *p)        /* setuid, setgid or file capabilities *
     return getxattr(p, "security.capability", NULL, 0) >= 0;
 }
 
+/* a setuid program gains nothing under a filter (no_new_privs): the default profile leaves it
+ * alone, by whatever name or launcher it is started. One of its own still applies */
+int profile_exempt(const char *name, const char *exe)
+{
+    char file[PATH_MAX];
+    snprintf(file, sizeof file, "%s/%s", PLEDGE_PROFILES, name);
+    return is_off(file) && set_id(exe);
+}
+
 static int in_skip(const char *skips, const char *name)
 {
     char w[128];

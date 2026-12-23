@@ -8,7 +8,7 @@ f=${1:-$(dirname "$0")/../../../packages/cig-base/files/etc/pledge/default}
 pats=$(sed -n 's/^skip //p' "$f" | tr '\n' ' ')
 [ -n "$pats" ] || { echo "FAIL no skip lines in $f"; exit 1; }
 bad=0
-for n in sh bash foot dwl startdwl startmono sway labwc fuzzel rofi wmenu wmenu-run \
+for n in sh bash foot tmux nnn swaylock dwl startdwl startmono sway labwc fuzzel rofi wmenu wmenu-run \
          dbus-run-session dbus-launch seatd-launch swayidle yambar \
          doas sudo smoke cigbuild cig-bar cig-check pledge pipewire-launcher; do
     ok=
