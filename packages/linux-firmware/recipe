@@ -13,6 +13,7 @@
 # WHENCE: free or non-free, for the libre-meter) in /usr/share/cig/firmware.licenses
 name=linux-firmware
 version=20261124
+rel=2
 # license: per file, listed in WHENCE; many files are not free (redistributable only)
 license="LicenseRef-linux-firmware"
 source="https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-$version.tar.xz"
@@ -26,6 +27,7 @@ if [ -n "${CIG_FIRMWARE_TREE:-}" ]; then source="" signature="" sha256="" keys="
 
 _tarball() { echo "$CIG_VAR/sources/linux-firmware-$version.tar.xz"; }
 _top="linux-firmware-$version"
+_treeinfo=/usr/share/cig   # the firmware tree's own firmware.list and firmware.licenses
 
 _detect() {
     # firmware= entries of the cig kernel's modules for every driver loaded now
@@ -59,6 +61,16 @@ _wanted() {
     fi | sed '/^$/d' | { grep -v -E '^(intel-ucode|amd-ucode)/' || true; } | _free_instead | sort -u
 }
 
+# every name linux-firmware has, links included
+_shipped() {
+    if [ -n "${CIG_FIRMWARE_TREE:-}" ]; then
+        cat "$_treeinfo/firmware.list" 2>/dev/null || true
+    else
+        tar -xOf "$(_tarball)" "$_top/WHENCE" | sed -n 's/^\(File\|RawFile\|Link\): *//p' |
+            sed 's/ *->.*//; s/"//g'
+    fi
+}
+
 do_build() {
     mkdir -p "$WORK/out"
     if [ "${CIG_FIRMWARE:-}" = all ]; then
@@ -75,6 +87,11 @@ do_build() {
 
     _wanted > "$WORK/wanted"
     if [ ! -s "$WORK/wanted" ]; then echo "no firmware selected"; return; fi
+    if grep -q '^iwlwifi-' "$WORK/wanted"; then   # Intel WiFi: the versions there are
+        _shipped > "$WORK/shipped"
+        awk -f "$PKGDIR/files/iwl-shipped.awk" "$WORK/shipped" "$WORK/wanted" | sort -u > "$WORK/wanted.new"
+        mv "$WORK/wanted.new" "$WORK/wanted"
+    fi
     echo "firmware requested: $(wc -l < "$WORK/wanted") file(s)"
 
     if [ -n "${CIG_FIRMWARE_TREE:-}" ]; then   # plain files, as from the archive
@@ -83,7 +100,7 @@ do_build() {
             # files there too, and one copied here would belong to two packages (laptop test
             # 2026-11-27: cfg80211's regulatory.db, from wireless-regdb; smoke then refused
             # wireless-regdb, and wpa_supplicant, which needs it, was not installed)
-            if [ -f /usr/share/cig/firmware.list ] && ! grep -qxF "$f" /usr/share/cig/firmware.list; then
+            if [ -f "$_treeinfo/firmware.list" ] && ! grep -qxF "$f" "$_treeinfo/firmware.list"; then
                 echo "not in linux-firmware $version: $f"
             elif [ -f "$CIG_FIRMWARE_TREE/$f" ]; then
                 install -D -m 644 "$CIG_FIRMWARE_TREE/$f" "$WORK/out/$f"
@@ -134,8 +151,10 @@ do_build() {
 do_install() {
     mkdir -p "$DEST/usr/lib/firmware" "$DEST/usr/share/cig"
     cp -R "$WORK/out/." "$DEST/usr/lib/firmware/"
-    # names without .zst (the kernel finds the compressed file by the plain name)
-    ( cd "$DEST/usr/lib/firmware" && find . -type f | sed 's#^\./##; s#\.zst$##' | sort ) > "$DEST/usr/share/cig/firmware.list"
+    # names without .zst (the kernel finds the compressed file by the plain name). Links too: they
+    # are the names drivers ask for (iwlwifi-*.ucode -> intel/iwlwifi/...); without them in
+    # the medium's list the installer left out every one (GitHub issue #3: no Intel WiFi)
+    ( cd "$DEST/usr/lib/firmware" && find . \( -type f -o -type l \) | sed 's#^\./##; s#\.zst$##' | sort ) > "$DEST/usr/share/cig/firmware.list"
     echo "firmware files installed: $(wc -l < "$DEST/usr/share/cig/firmware.list")"
     # the licence of each installed file (libre-meter): WHENCE, and libre/firmware for free
     # firmware whose source is kept outside linux-firmware
@@ -143,7 +162,7 @@ do_install() {
     if [ -s "$DEST/usr/share/cig/firmware.list" ] && [ -n "${CIG_FIRMWARE_TREE:-}" ]; then
         # the tree's own licence list (made from WHENCE when the tree was built)
         awk -F'\t' 'NR == FNR { want[$0] = 1; next } $1 in want' "$DEST/usr/share/cig/firmware.list" \
-            /usr/share/cig/firmware.licenses | sort > "$DEST/usr/share/cig/firmware.licenses"
+            "$_treeinfo/firmware.licenses" | sort > "$DEST/usr/share/cig/firmware.licenses"
         echo "free firmware files: $(awk -F'\t' '$2 == "free"' "$DEST/usr/share/cig/firmware.licenses" | wc -l)"
     elif [ -s "$DEST/usr/share/cig/firmware.list" ]; then
         awk -f "$PKGDIR/files/whence-index.awk" "$CIG_REPO/libre/firmware" "$WORK/$_top/WHENCE" \

@@ -542,18 +542,29 @@ bool needs_network(void)
 	return !medium_has_packages() && !getenv("CIG_INSTALL_DEMO");
 }
 
-bool cable_network(void)
+/* a DHCP lease on the first wired interface that gives one */
+static bool wired_dhcp(const char *tries)
 {
-	return file_exists("/sys/class/net/eth0") && dhcp("eth0", "2");
+	char *ifs = wired_interfaces("/sys/class/net"), *sv = NULL;
+	bool up = false;
+	for (char *i = strtok_r(ifs, " ", &sv); i && !up; i = strtok_r(NULL, " ", &sv))
+		up = dhcp(i, tries);
+	free(ifs);
+	return up;
 }
 
-/* the live system online: a network cable first, then the WiFi network chosen for the new
+bool cable_network(void)
+{
+	return wired_dhcp("2");
+}
+
+/* the live system online: a network cable (or a phone's USB tethering) first, then the WiFi network chosen for the new
  * system. With prebuilt packages, cig's package pool must answer with an index signed by a cig
  * release key (cigbuild pool). Before anything on the disk changes */
 static void live_network(struct state *s)
 {
 	step("Connecting to the network");
-	bool up = file_exists("/sys/class/net/eth0") && dhcp("eth0", "4");
+	bool up = wired_dhcp("4");
 	if (!up && *s->ssid && file_exists("/sys/class/net/wlan0")) {
 		const char *conf = "/run/cig-install-wpa.conf";
 		char *net = wifi_block(s, false);
@@ -587,8 +598,8 @@ static void live_network(struct state *s)
 	if (!up)
 		fail(*s->ssid ? "no network: neither a network cable nor the WiFi network gave an address.\n"
 		                "Packages come from the network (this medium carries none)."
-		              : "no network: plug in a network cable, or choose a WiFi network\n"
-		                "(restart cig-install). Packages come from the network (this medium carries none).");
+		              : "no network: plug in a network cable or a phone with USB tethering on, or\n"
+		                "choose a WiFi network (restart cig-install). Packages come from the network (this medium carries none).");
 	if (!s->compile_pkgs) {
 		char *argv[] = { "env", "CIG_VAR=/run/cig-pool", (char *)s->cigbuild, "pool", NULL };
 		if (run(argv) != 0)
@@ -1099,6 +1110,9 @@ void do_install(struct state *s)
 	}
 	if (file_exists("/sys/class/net/eth0") && file_exists(TARGET "/etc/sv/udhcpc-eth0"))
 		RUN("ln", "-sfn", "/etc/sv/udhcpc-eth0", TARGET "/etc/service/udhcpc-eth0");
+	/* installed through a phone's USB tethering: the new system uses it too */
+	if (file_exists("/sys/class/net/usb0") && file_exists(TARGET "/etc/sv/udhcpc-usb0"))
+		RUN("ln", "-sfn", "/etc/sv/udhcpc-usb0", TARGET "/etc/service/udhcpc-usb0");
 	if (file_exists("/sys/class/net/wlan0") && target_has("/usr/sbin/wpa_supplicant")) {
 		RUN("ln", "-sfn", "/etc/sv/wpa_supplicant", TARGET "/etc/service/wpa_supplicant");
 		RUN("ln", "-sfn", "/etc/sv/udhcpc-wlan0", TARGET "/etc/service/udhcpc-wlan0");

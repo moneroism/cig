@@ -887,14 +887,15 @@ int main(int argc, char **argv)
 	 * installer connects with it before the disk changes; the new system keeps it either way */
 	bool offline = false;
 	if (needs_network()) {
-		ui_wait("Network", "Looking for a network cable (a few seconds)...");
+		ui_wait("Network", "Looking for a network cable or USB tethering (a few seconds)...");
 		offline = !cable_network();
 	}
 	if (!file_exists("/sys/class/net/wlan0")) {
 		if (offline)
 			ui_msg("Network", "No network cable and no WiFi device found.\n"
 			                  "Packages come from the network (this medium carries none):\n"
-			                  "plug in a network cable before you choose Install.");
+			                  "plug in a network cable, or a phone with USB tethering on,\n"
+			                  "before you choose Install.");
 	} else if (offline ? ui_yesno("Network", "No network cable found. Packages come from the network (this medium "
 	                                         "carries none).\n\nChoose a WiFi network now? The new system keeps it.",
 	                              true)

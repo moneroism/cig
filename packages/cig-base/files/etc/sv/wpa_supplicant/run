@@ -1,2 +1,4 @@
 #!/bin/sh
+# no WiFi card yet (its driver or firmware missing): wait, instead of failing every second
+until [ -e /sys/class/net/wlan0 ]; do sleep 5; done
 exec wpa_supplicant -i wlan0 -D nl80211 -c /etc/wpa_supplicant/wpa_supplicant.conf 2>&1

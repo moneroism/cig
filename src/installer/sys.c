@@ -13,6 +13,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "fwlog.h"
 #include "sys.h"
 
 const char *LOG = "/var/log/cig-install.log";
@@ -438,7 +439,7 @@ static char *module_firmware(const char *ko)
 		if ((i == 0 || buf[i - 1] == '\0') && !memcmp(buf + i, "firmware=", 9)) {
 			const char *fw = buf + i + 9;
 			if (strncmp(fw, "intel-ucode/", 12) && strncmp(fw, "amd-ucode/", 10) && *fw &&
-			    !strstr(out, fw)) {   /* never CPU microcode */
+			    !word_in(out, fw)) {   /* never CPU microcode */
 				char *n = xasprintf("%s%s%s", out, *out ? " " : "", fw);
 				free(out);
 				out = n;
@@ -482,52 +483,53 @@ static char *find_module(const char *dir, const char *name)
 	return found;
 }
 
-/* the firmware files the kernel loaded since boot ("\n"-separated, starting with "\n"), or
- * NULL if it logs none: the firmware loader's debug messages are on only on the install medium */
-static char *loaded_firmware(void)
+/* the module of a driver: /sys/bus/<bus>/drivers/<driver>/module links to it (rtw_8821ce ->
+ * rtw88_8821ce); NULL when there is none (built in) */
+static char *driver_module(const char *driver)
 {
-	char *argv[] = { "dmesg", NULL }, *log = capture(argv), *list = NULL;
-	for (char *p = log ? strstr(log, "Loaded FW: ") : NULL; p; p = strstr(p, "Loaded FW: ")) {
-		p += 11;
-		size_t l = strcspn(p, ", \n");
-		char *old = list ? list : xstrdup("\n");
-		list = xasprintf("%s%.*s\n", old, (int)l, p);
-		free(old);
+	DIR *d = opendir("/sys/bus");
+	struct dirent *e;
+	char *mod = NULL;
+	while (d && !mod && (e = readdir(d))) {
+		if (e->d_name[0] == '.')
+			continue;
+		char *p = xasprintf("/sys/bus/%s/drivers/%s/module", e->d_name, driver), t[512];
+		ssize_t l = readlink(p, t, sizeof(t) - 1);
+		free(p);
+		if (l > 0) {
+			t[l] = '\0';
+			mod = xstrdup(strrchr(t, '/') ? strrchr(t, '/') + 1 : t);
+		}
 	}
-	free(log);
-	return list;
+	if (d)
+		closedir(d);
+	return mod;
 }
 
-static void keep_loaded(struct drv *dv, int n)
+/* the wired network interfaces, " eth0 usb0" by name (malloc): network cards with a cable and
+ * phones sharing their connection over USB (usb0); not WiFi, loopback or virtual ones */
+char *wired_interfaces(const char *sysnet)
 {
-	char *got = loaded_firmware();
+	struct dirent **e = NULL;
+	int n = scandir(sysnet, &e, NULL, alphasort);
+	char *out = xstrdup("");
 	for (int i = 0; i < n; i++) {
-		char *copy = xstrdup(dv[i].files), *kept = xstrdup(""), *sv = NULL;
-		dv[i].nreq = 0;
-		dv[i].loaded = got ? 0 : -1;
-		for (char *f = strtok_r(copy, " ", &sv); f; f = strtok_r(NULL, " ", &sv)) {
-			dv[i].nreq++;
-			char *needle = xasprintf("\n%s\n", f);
-			if (got && strstr(got, needle)) {
-				char *k = xasprintf("%s%s%s", kept, *kept ? " " : "", f);
-				free(kept);
-				kept = k;
-				dv[i].loaded++;
-			}
-			free(needle);
+		char *dev = xasprintf("%s/%s/device", sysnet, e[i]->d_name);
+		char *phy = xasprintf("%s/%s/phy80211", sysnet, e[i]->d_name);
+		char *tp = xasprintf("%s/%s/type", sysnet, e[i]->d_name), *type = read_text(tp);
+		if (e[i]->d_name[0] != '.' && file_exists(dev) && !file_exists(phy) && type && atoi(type) == 1) {
+			char *t = xasprintf("%s %s", out, e[i]->d_name);
+			free(out);
+			out = t;
 		}
-		if (dv[i].loaded > 0) {
-			free(dv[i].files);
-			dv[i].files = kept;
-		} else {
-			free(kept);
-		}
-		/* with the log, a driver that loaded nothing needs nothing: off (it can be checked) */
-		if (dv[i].loaded == 0)
-			dv[i].on = false;
-		free(copy);
+		free(type);
+		free(tp);
+		free(phy);
+		free(dev);
+		free(e[i]);
 	}
-	free(got);
+	free(e);
+	return out;
 }
 
 int detect_hardware(struct drv **out, const char *lsmod_out)
@@ -578,7 +580,10 @@ int detect_hardware(struct drv **out, const char *lsmod_out)
 		fclose(ls);
 	free(kdir);
 	free(mods);
-	keep_loaded(dv, n);
+	/* the firmware loader's debug messages are on only on the install medium */
+	char *argv[] = { "dmesg", NULL }, *log = capture(argv);
+	fwlog_keep(&dv, &n, log, driver_module);
+	free(log);
 	*out = dv;
 	return n;
 }

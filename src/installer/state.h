@@ -60,7 +60,7 @@ const struct comp *session_comp(const struct state *s);
 
 void do_install(struct state *s);   /* returns only on success */
 bool needs_network(void);           /* a netinstall medium on the live system */
-bool cable_network(void);           /* a DHCP lease on eth0 */
+bool cable_network(void);           /* a DHCP lease on a cable or a phone's USB tethering */
 void disk_screen(struct state *s);
 char *disk_auto(struct state *s);   /* --answers: auto layout, NULL or why not */
 char *size_h(unsigned long long bytes);   /* 512M / 40G / 1.8T */

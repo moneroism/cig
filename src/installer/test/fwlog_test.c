@@ -1,0 +1,106 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 moneroism */
+/* fwlog_test.c - which firmware is installed for a driver (fwlog.c), with kernel log lines of
+ * real cards: GitHub issue #3 (Intel WiFi without its microcode) */
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../fwlog.h"
+
+void *xmalloc(size_t n) { void *p = malloc(n); if (!p) abort(); return p; }
+char *xstrdup(const char *s) { return strcpy(xmalloc(strlen(s) + 1), s); }
+char *xasprintf(const char *fmt, ...)
+{
+	va_list a, b;
+	va_start(a, fmt);
+	va_copy(b, a);
+	size_t n = (size_t)vsnprintf(NULL, 0, fmt, a) + 1;
+	char *s = xmalloc(n);
+	vsnprintf(s, n, fmt, b);
+	va_end(a);
+	va_end(b);
+	return s;
+}
+
+static int fails;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+static char *module_of(const char *driver)
+{
+	return !strcmp(driver, "rtw_8821ce") ? xstrdup("rtw88_8821ce") : NULL;
+}
+
+static struct drv *drivers(int n, const char *const (*d)[2])
+{
+	struct drv *v = xmalloc((size_t)(n ? n : 1) * sizeof(*v));
+	for (int i = 0; i < n; i++) {
+		memset(&v[i], 0, sizeof(v[i]));
+		snprintf(v[i].name, sizeof(v[i].name), "%s", d[i][0]);
+		v[i].files = xstrdup(d[i][1]);
+		v[i].on = true;
+	}
+	return v;
+}
+
+int main(void)
+{
+	/* AX210: the module names API 100, the card's newest is 89; the files as loaded */
+	const char *const intel[][2] = {
+		{ "iwlwifi", "iwlwifi-cc-a0-77.ucode iwlwifi-ty-a0-gf-a0-100.ucode iwlwifi-ty-a0-gf-a0.pnvm" },
+		{ "i915", "i915/glk_dmc_ver1_04.bin i915/icl_dmc_ver1_09.bin" },
+		{ "xhci_pci", "renesas_usb_fw.mem" },
+	};
+	const char *log =
+		"[    2.100000] i915 0000:00:02.0: Loaded FW: i915/glk_dmc_ver1_04.bin, sha256: 00\n"
+		"[    3.200000] iwlwifi 0000:01:00.0: Direct firmware load for iwlwifi-ty-a0-gf-a0-100.ucode failed with error -2\n"
+		"[    3.300000] iwlwifi 0000:01:00.0: Loaded FW: iwlwifi-ty-a0-gf-a0-89.ucode, sha256: 01\n"
+		"[    3.400000] iwlwifi 0000:01:00.0: Loaded FW: iwlwifi-ty-a0-gf-a0.pnvm, sha256: 02\n"
+		"[    3.500000] iwlwifi 0000:01:00.0: Loaded FW: iwlwifi-ty-a0-gf-a0-89.ucode, sha256: 01\n";
+	int n = 3;
+	struct drv *v = drivers(n, intel);
+	fwlog_keep(&v, &n, log, module_of);
+	CHECK(n == 3);
+	CHECK(word_in(v[0].files, "iwlwifi-ty-a0-gf-a0-89.ucode"));
+	CHECK(word_in(v[0].files, "iwlwifi-ty-a0-gf-a0.pnvm"));
+	CHECK(!word_in(v[0].files, "iwlwifi-cc-a0-77.ucode"));
+	CHECK(v[0].on && v[0].loaded == 2 && v[0].nreq == 4);
+	CHECK(!strcmp(v[1].files, "i915/glk_dmc_ver1_04.bin") && v[1].loaded == 1);
+	CHECK(!v[2].on && v[2].loaded == 0 && !strcmp(v[2].files, "renesas_usb_fw.mem"));
+
+	/* the only file loaded is one the module does not name (it was switched off before) */
+	n = 1;
+	v = drivers(n, intel);
+	fwlog_keep(&v, &n, "[    3.3] iwlwifi 0000:01:00.0: Loaded FW: iwlwifi-so-a0-gf4-a0-89.ucode, sha256: 01", module_of);
+	CHECK(n == 1 && v[0].on && !strcmp(v[0].files, "iwlwifi-so-a0-gf4-a0-89.ucode"));
+
+	/* a driver under another name than its module; one that names no files; no time stamps */
+	const char *const rtw[][2] = { { "rtw88_8821ce", "rtw88/other.bin" } };
+	n = 1;
+	v = drivers(n, rtw);
+	fwlog_keep(&v, &n, "rtw_8821ce 0000:01:00.0: Loaded FW: rtw88/rtw8821c_fw.bin, sha256: 03\n"
+	                   "quiet-drv 1-1:1.0: Loaded FW: quiet.fw, sha256: 04\n"
+	                   "microcode microcode: Loaded FW: intel-ucode/06-7a-08, sha256: 05\n"
+	                   "(NULL device *): Loaded FW: nobody.fw, sha256: 06\n", module_of);
+	CHECK(n == 2);
+	CHECK(!strcmp(v[0].files, "rtw88/rtw8821c_fw.bin"));
+	if (n == 2)
+		CHECK(!strcmp(v[1].name, "quiet-drv") && !strcmp(v[1].files, "quiet.fw") && v[1].on);
+
+	/* no firmware log: every driver keeps its whole list */
+	n = 3;
+	v = drivers(n, intel);
+	fwlog_keep(&v, &n, "[    0.0] Linux version\n", module_of);
+	CHECK(n == 3 && v[0].on && v[0].loaded == -1 && !strcmp(v[0].files, intel[0][1]) && v[0].nreq == 3);
+	fwlog_keep(&v, &n, NULL, module_of);
+	CHECK(v[2].on && v[2].loaded == -1);
+
+	/* whole names, not parts of longer ones */
+	CHECK(!word_in("ath9k_htc/htc_9271.fw", "htc_9271.fw"));
+	CHECK(word_in("a.fw htc_9271.fw", "htc_9271.fw"));
+
+	if (!fails)
+		puts("as expected: firmware of each driver");
+	return fails != 0;
+}

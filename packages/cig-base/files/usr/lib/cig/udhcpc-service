@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# udhcpc-service <interface> - the DHCP client services (/etc/sv/udhcpc-*).
+# No interface yet (a card without its driver, a phone not plugged in): wait for it here;
+# udhcpc would end at once and runsv start it again every second.
+i=$1
+until [ -e "/sys/class/net/$i" ]; do sleep 5; done
+ip link set "$i" up 2>/dev/null
+# under pledge (docs/pledge.md): the DHCP client and its script (ip, cp, mv) keep root, but no
+# module loading, mounts, ptrace, namespaces or other programs than /usr's; files: /etc
+# (resolv.conf) and /dev/null only. A pledge without the Linux promises (cig-tools older than
+# this cig-base) starts it as before.
+set -- udhcpc -f -i "$i"
+pledge -l 2>/dev/null | grep -q '^vt:' &&
+    set -- pledge -p "stdio rpath wpath cpath inet proc exec route bpf" -v rw:/dev/null -v rwc:/etc -- "$@"
+exec "$@" 2>&1
