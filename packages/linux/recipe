@@ -90,8 +90,9 @@ do_build() {
         # kept whatever lsmod showed: devices plugged in after the install (USB sticks with their
         # disk and exFAT drivers, USB keyboards and mice, USB sound, a phone's USB tethering: the
         # way online when a network card does not work, GitHub issue #3) and loop devices (mounting
-        # an image file; the install medium's own build). Modules, loaded only when used
-        local keep="loop usb_storage uas sd_mod exfat usbhid hid_generic snd_usb_audio cdc_ether cdc_ncm rndis_host"
+        # an image file; the install medium's own build). binfmt_misc: Windows
+        # programs started directly (Wine). Modules, loaded only when used
+        local keep="loop usb_storage uas sd_mod exfat usbhid hid_generic snd_usb_audio cdc_ether cdc_ncm rndis_host binfmt_misc"
         for m in $keep ${CIG_KERNEL_EXTRA_MODULES:-}; do echo "$m 0 0" >> "$l"; done
         echo "local profile: $(($(wc -l < "$l") - 1)) modules from the running system"
         make LSMOD="$l" localmodconfig < /dev/null
