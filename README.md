@@ -525,9 +525,9 @@ See [`ROADMAP.md`](ROADMAP.md). In short:
 - [x] Phase 3 – Install media (ISO), first bare-metal install, basic usability (ALSA, clipboard, screenshots, DNS) (0.3.0)
 - [ ] 0.3.x – GPU acceleration: Mesa without LLVM (AMD: RADV + Zink; Intel: Iris + ANV since 0.4.1); built, GPU rendering not yet confirmed on hardware
 - [x] Phase 4 – Optional components (PipeWire, Bluetooth, sway, labwc, Chromium, ...), libre-meter, `smoke update` from signed releases, netinstall medium with a signed package pool (0.4.0, 0.4.1)
-- [ ] Phase 5 – Security layers (allowlisting), read-only root, own kernel base config (0.5.0, in progress)
-- [ ] Phase 6 – cig as a daily system, hardened_malloc, sandboxing
-- [ ] Phase 7 – Code quality: sanitizers, strict flags, fuzzing
+- [x] Phase 5 – Security layers 1–3 (only installed programs, listed services, signed files), pledge and unveil, unprivileged builds (0.5.0, 0.6.0). Moved to Phase 6: read-only root, own kernel base config, medium that verifies itself
+- [ ] **Phase 6 – cig as a daily system (now, since 0.6.0)**: done: Chromium, hardened_malloc, every user program under pledge, smoke plans before it changes anything. Open: a full day of use on hardware, updates that can be undone, and what moved here from Phase 5
+- [ ] Phase 7 – Code quality: strict flags and fuzzing of cig's own parsers exist; sanitizer results per package are open
 
 ## License
 
