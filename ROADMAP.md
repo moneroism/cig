@@ -513,7 +513,8 @@ never ticked by default, in a Privacy category of the installer's component scre
   privacy tools; packages from Alpine carry a small "alpine" label wherever the installer lists them.
 - Maintenance: Tor has frequent security releases, so its recipe has to follow within days.
 
-**0.7.0: the installer forgives accidents** (developer's request 2026-12-24; design, not built yet)
+**0.7.0: the installer forgives accidents** (developer's request 2026-12-24; built, `src/installer/skipped.c`,
+screens tested in demo mode in the dev VM; not yet in a real install)
 - Leaving an important step unfinished asks once: what was skipped, what follows from it,
   `[ Go back ] [ Continue anyway ]`. Going back keeps everything entered.
 - Three kinds of steps: required (disk, user and password: Install refuses without them, as today),
@@ -521,10 +522,9 @@ never ticked by default, in a Privacy category of the installer's component scre
   cable, firmware of a detected device unticked, no desktop chosen, a section left with Esc),
   optional (never asked about: Alpine packages, libre-meter, the build choices).
 - The confirmation before installing lists what was skipped or is incomplete, with its consequence.
-- Changes in the code: one table of checks in `main.c` (section, whether it applies on this computer, whether
+- In the code: one table of checks (section, whether it applies on this computer, whether
   it is done, the text), used by the walk through the sections, the main menu and the last confirmation; one
-  "continue anyway" mark per check in `struct state`, cleared when its section is changed. The first WiFi
-  question moves into this table. `ui_yesno` gets a form with its own button texts, same keys.
+  "continue anyway" mark per check in `struct state`, cleared when the step is done after all.
   An answers file asks nothing: the same checks are printed as notes.
 
 ### Phase 7 – Code quality – begun

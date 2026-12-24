@@ -19,6 +19,7 @@
 
 #include "alpineui.h"
 #include "libreui.h"
+#include "skipped.h"
 #include "state.h"
 #include "ui.h"
 #include "wifi.h"
@@ -501,6 +502,10 @@ static bool confirm(struct state *s)
 		if (!strcmp(p->mount, "/boot"))
 			text = xasprintf("%s\n  note: EFI/BOOT/BOOTX64.EFI on the kept ESP will be replaced by cig's kernel", text);
 	}
+	char *open = skipped_list(s, "  - ");
+	if (*open)
+		text = xasprintf("%s\n\nSkipped:\n%.*s", text, (int)strlen(open) - 1, open);
+	free(open);
 	text = xasprintf("%s\n\nType the disk name (%s) to install:", text, s->disk);
 	char buf[64] = "";
 	bool ok = ui_input("Install", text, buf, sizeof(buf), false) && !strcmp(buf, s->disk);
@@ -845,6 +850,9 @@ static int install_answers(struct state *s, const char *path)
 	free(lv);
 	free(al);
 	free(pk);
+	char *open = skipped_list(s, "note: ");
+	fputs(open, stdout);
+	free(open);
 	fflush(stdout);
 	if (getenv("CIG_INSTALL_DEMO")) {
 		puts("demo: would install now");
@@ -855,19 +863,72 @@ static int install_answers(struct state *s, const char *path)
 	return 0;
 }
 
-/* the main menu's sections, in their order */
-static void run_section(struct state *s, int i)
+/* the main menu's sections (enum section), and the WiFi question before them */
+static void run_section(struct state *s, enum section i)
 {
 	switch (i) {
-	case 0: disk_screen(s); break;
-	case 1: identity_screen(s); break;
-	case 2: components_screen(s); break;
-	case 3: alpine_screen(s); break;
-	case 4: hardware_screen(s); break;
-	case 5: security_screen(s); break;
-	case 6: build_screen(s); break;
-	case 7: libre_screen(s); break;
+	case SEC_DISK: disk_screen(s); break;
+	case SEC_IDENTITY: identity_screen(s); break;
+	case SEC_COMPONENTS: components_screen(s); break;
+	case SEC_ALPINE: alpine_screen(s); break;
+	case SEC_HARDWARE: hardware_screen(s); break;
+	case SEC_SECURITY: security_screen(s); break;
+	case SEC_BUILD: build_screen(s); break;
+	case SEC_LIBRE: libre_screen(s); break;
+	case SEC_WIFI: wifi_screen(s); break;
 	}
+}
+
+/* something important was skipped there: go back (everything entered stays)? Asked once */
+static bool go_back(struct state *s, enum section i)
+{
+	static const char *const items[] = { "Go back", "Continue anyway" };
+	char *text = skipped_ask(s, i);
+	if (!text)
+		return false;
+	int sel = 0;
+	bool back = ui_menu("Skipped", text, items, NULL, 2, &sel) != 1;
+	if (!back)
+		skipped_accept(s, i);
+	free(text);
+	return back;
+}
+
+/* a section, again for as long as the user goes back to it. False: left with Esc */
+static bool do_section(struct state *s, enum section i)
+{
+	bool esc;
+	do {
+		run_section(s, i);
+		esc = ui_escaped();
+		skipped_left(s, i, esc);
+	} while (go_back(s, i));
+	return !esc;
+}
+
+/* a wired interface with a cable in it (known only for one that is up) */
+static bool cable_in(void)
+{
+	char *l = wired_interfaces("/sys/class/net"), *save = NULL;
+	bool in = false;
+	for (char *w = l ? strtok_r(l, " ", &save) : NULL; w; w = strtok_r(NULL, " ", &save)) {
+		char *f = xasprintf("/sys/class/net/%s/carrier", w), *c = read_text(f);
+		in |= c && *c == '1';
+		free(f);
+		free(c);
+	}
+	free(l);
+	return in;
+}
+
+/* what this computer has: its drivers, a WiFi card, a cable */
+static void look(struct state *s)
+{
+	s->ndrv = detect_hardware(&s->drvs, WORKDIR "/lsmod");
+	for (int i = 0; i < s->ndrv; i++)
+		s->drvs[i].suggested = s->drvs[i].on;
+	s->wifi_card = file_exists("/sys/class/net/wlan0");
+	s->cable = cable_in();
 }
 
 int main(int argc, char **argv)
@@ -880,7 +941,7 @@ int main(int argc, char **argv)
 	if (argc == 3 && !strcmp(argv[1], "--answers")) {
 		preflight(&s);
 		s.ncomp = load_components(s.share, &s.comps, &s.base);
-		s.ndrv = detect_hardware(&s.drvs, WORKDIR "/lsmod");
+		look(&s);
 		return install_answers(&s, argv[2]);
 	}
 	if (argc != 1) {
@@ -889,7 +950,7 @@ int main(int argc, char **argv)
 	}
 	preflight(&s);
 	s.ncomp = load_components(s.share, &s.comps, &s.base);
-	s.ndrv = detect_hardware(&s.drvs, WORKDIR "/lsmod");
+	look(&s);
 	ui_init();
 	if (!getenv("CIG_INSTALL_DEMO"))
 		clock_screen();
@@ -898,7 +959,8 @@ int main(int argc, char **argv)
 	bool offline = false;
 	if (needs_network()) {
 		ui_wait("Network", "Looking for a network cable or USB tethering (a few seconds)...");
-		offline = !cable_network();
+		s.cable = cable_network();
+		offline = !s.cable;
 	}
 	if (!file_exists("/sys/class/net/wlan0")) {
 		if (offline)
@@ -906,12 +968,13 @@ int main(int argc, char **argv)
 			                  "Packages come from the network (this medium carries none):\n"
 			                  "plug in a network cable, or a phone with USB tethering on,\n"
 			                  "before you choose Install.");
-	} else if (offline ? ui_yesno("Network", "No network cable found. Packages come from the network (this medium "
+	} else if ((offline ? ui_yesno("Network", "No network cable found. Packages come from the network (this medium "
 	                                         "carries none).\n\nChoose a WiFi network now? The new system keeps it.",
 	                              true)
 	                   : ui_yesno("Network", "Set up a WiFi network for the new system? (WPA2/WPA3-Personal)\n\n"
-	                                         "Without one it has no WiFi until you add a network by hand.", true))
-		wifi_screen(&s);
+	                                         "Without one it has no WiFi until you add a network by hand.", true)) ||
+		   go_back(&s, SEC_WIFI))
+		do_section(&s, SEC_WIFI);
 
 	/* the sections one after the other, from the first: finishing one opens the next, up to
 	 * Install (never started by itself); Esc goes to the main menu, which lists them all */
@@ -919,11 +982,10 @@ int main(int argc, char **argv)
 	bool walk = true;
 	for (;;) {
 		if (walk && sel < 8) {
-			run_section(&s, sel);
-			if (ui_escaped())
-				walk = false;
-			else
+			if (do_section(&s, (enum section)sel))
 				sel++;
+			else
+				walk = false;
 			continue;
 		}
 		walk = false;
@@ -962,8 +1024,7 @@ int main(int argc, char **argv)
 		free(fw);
 		switch (c) {
 		case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7:
-			run_section(&s, c);   /* then on to the next, unless left with Esc */
-			if (!ui_escaped()) {
+			if (do_section(&s, (enum section)c)) {   /* then on to the next, unless left with Esc */
 				sel = c + 1;
 				walk = true;
 			}

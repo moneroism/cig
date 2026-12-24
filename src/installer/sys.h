@@ -50,6 +50,7 @@ struct drv {
 	int nreq;      /* files its firmware= list names (and others it loaded) */
 	int loaded;    /* -1: unknown (no firmware log); else how many of them it loaded */
 	bool on;
+	bool suggested;   /* on when it was detected */
 };
 /* loaded drivers that request firmware (no CPU microcode); lsmod copied to lsmod_out. A
  * driver keeps only the files the kernel logged as loaded ("Loaded FW: <name>", the install
