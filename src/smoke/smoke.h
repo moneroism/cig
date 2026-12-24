@@ -96,9 +96,16 @@ void needed_by(const char *name, struct strv *out);
 
 /* install.c */
 void install_pkg(const char *name, const char *reason);
-void check_conflicts(const struct strv *order);   /* before the first install */
 char *pkgfile_of(const char *name, bool build);
 char *link_owner(const char *path);
+
+char *link_dir_top(const char *p, const char *globs);
+char *meta_field(const char *text, const char *key);
+
+/* claims.c: which package owns which path */
+void claims_check(const struct strv *order);   /* before the first install; dies on a conflict */
+size_t claims_check_one(const char *name, const struct strv *files, const char *linkdirs);
+void claims_coming(const struct strv *order, size_t first);   /* an update: these are still to come */
 
 /* plan.c: worked out from the recipes before anything changes */
 void plan_load(const struct strv *names, bool makedeps);

@@ -69,6 +69,18 @@ static void parse_assignments(const char *text, struct meta *m, char **rel)
 	free(copy);
 }
 
+/* one field of a .PKGINFO or LAYOUT (malloc), NULL if it has none */
+char *meta_field(const char *text, const char *key)
+{
+	struct meta m = { 0 };
+	char *v;
+	parse_assignments(text, &m, NULL);
+	v = !strcmp(key, "link_dirs") && m.linkdirs ? xstrdup(m.linkdirs) :
+	    !strcmp(key, "depends") && m.depends ? xstrdup(m.depends) : NULL;
+	free_meta(&m);
+	return v;
+}
+
 static void read_meta(const char *dir, struct meta *m)
 {
 	char *p = xasprintf("%s/.PKGINFO", dir), *text = read_file(p), *rel = NULL;
@@ -149,34 +161,6 @@ static bool owned_by(const char *path, const char *name)
 	bool yes = o && strcmp(o, name) == 0;
 	free(o);
 	return yes;
-}
-
-/* a refused install: its new folder goes, and /usr/pkg/<name> if nothing else is in it */
-static void drop_new(const char *D)
-{
-	char *parent = dir_name(D);
-	rm_rf(D);
-	rmdir(parent);
-	free(parent);
-}
-
-/* does folder d hold anything but name's own links (another package's links, real files)? */
-static bool holds_others(const char *d, const char *name)
-{
-	DIR *dir = opendir(d);
-	struct dirent *e;
-	bool others = false;
-	if (!dir)
-		return true;
-	while (!others && (e = readdir(dir))) {
-		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-			continue;
-		char *p = xasprintf("%s/%s", d, e->d_name);
-		others = is_real_dir(p) ? holds_others(p, name) : !(is_link(p) && owned_by(p, name));
-		free(p);
-	}
-	closedir(dir);
-	return others;
 }
 
 /* build dst.smoke-new, then rename it over dst (atomic, even for the running libc) */
@@ -264,7 +248,7 @@ static void write_sums(const char *d)
 }
 
 /* the link_dirs entry that p lies below (and is not equal to), or NULL */
-static char *link_dir_top(const char *p, const char *globs)
+char *link_dir_top(const char *p, const char *globs)
 {
 	struct strv g = { 0 };
 	char *top = NULL;
@@ -307,69 +291,6 @@ static char *join_depends(const char *depends)
 	}
 	sv_free(&d);
 	return out;
-}
-
-/* may name put its file p (usr/...) there? NULL, or why not: a link that belongs to a different
- * package, or a real folder where the package has a file (replacing it would drop the other
- * packages' links inside; a folder of only its own links, from an older build, is replaced).
- * *owner: the other package, when it is one */
-static char *conflict(const char *name, const char *p, const char *linkdirs, char **owner)
-{
-	char *dst = xasprintf("%s/%s", ROOT, p), *o = link_owner(dst), *why = NULL;
-	char *top = link_dir_top(p, linkdirs);
-	*owner = NULL;
-	if (o && strcmp(o, name) && inv_get(o)) {
-		why = xasprintf("%s: /%s already belongs to %s", name, p, o);
-		*owner = xstrdup(o);
-	} else if (!top && is_real_dir(dst) && holds_others(dst, name)) {
-		why = xasprintf("%s: /%s is a folder of other packages' files, the package has a file there", name, p);
-	}
-	free(top); free(o); free(dst);
-	return why;
-}
-
-/* the prebuilt packages of order, all of them fetched: compares their files with /usr and with
- * each other, so that a conflict stops everything before the first one goes in. A file of a
- * package that is updated in the same go is left to install_pkg: its new version may not
- * have it any more */
-void check_conflicts(const struct strv *order)
-{
-	struct strv all = { 0 };   /* "<path>\t<package>" */
-	size_t bad = 0;
-	for (size_t i = 0; i < order->n; i++) {
-		const char *name = order->v[i], *f = plan_file(name);
-		char *argv[] = { "tar", "-xzOf", (char *)f, "./.PKGINFO", "./.FILES", NULL };
-		char *text = f && is_file(f) ? capture(argv) : NULL;
-		struct meta m = { 0 };
-		if (!text)
-			continue;   /* install_pkg says what is wrong with it */
-		parse_assignments(text, &m, NULL);
-		for (char *l = strtok(text, "\n"); l; l = strtok(NULL, "\n")) {
-			char *owner, *why;
-			if (!starts_with(l, "usr/"))
-				continue;
-			why = conflict(name, l, m.linkdirs ? m.linkdirs : "", &owner);
-			if (why && !(owner && sv_has(order, owner)) && ++bad <= 5)
-				warn("%s", why);
-			free(why); free(owner);
-			char *e = xasprintf("%s\t%s", l, name);
-			sv_push(&all, e);
-			free(e);
-		}
-		free_meta(&m);
-		free(text);
-	}
-	sv_sort(&all);
-	for (size_t i = 1; i < all.n; i++) {
-		size_t n = strcspn(all.v[i], "\t") + 1;
-		if (!strncmp(all.v[i - 1], all.v[i], n) && ++bad <= 5)
-			warn("/%.*s is in both %s and %s", (int)n - 1, all.v[i], all.v[i - 1] + n, all.v[i] + n);
-	}
-	sv_free(&all);
-	if (bad > 5)
-		warn("... %zu files in all", bad);
-	if (bad)
-		die("nothing changed: two packages cannot have the same file");
 }
 
 void install_pkg(const char *name, const char *reason_in)
@@ -453,6 +374,8 @@ void install_pkg(const char *name, const char *reason_in)
 	for (size_t i = 0; i < files.n; i++)
 		if (!safe_relpath(files.v[i]))
 			die("%s: unsafe path in the package: %s", f, files.v[i]);
+	if (claims_check_one(name, &files, m.linkdirs))
+		die("%s: not installed, its files are in the way of others", name);
 
 	/* 1. the package folder */
 	rm_rf(Dpart);
@@ -507,18 +430,7 @@ void install_pkg(const char *name, const char *reason_in)
 		free(root); free(usr);
 	}
 
-	/* 2. conflicts */
-	for (size_t i = 0; i < files.n; i++) {
-		if (!starts_with(files.v[i], "usr/"))
-			continue;
-		char *owner, *why = conflict(name, files.v[i], m.linkdirs, &owner);
-		if (why) {
-			drop_new(D);
-			die("%s", why);
-		}
-	}
-
-	/* 3. links (whole directories for link_dirs, real copies for copy_files) */
+	/* 2. links (whole directories for link_dirs, real copies for copy_files) */
 	for (size_t i = 0; i < files.n; i++) {
 		const char *p = files.v[i], *rel = p + 4;
 		if (!starts_with(p, "usr/"))
@@ -547,7 +459,7 @@ void install_pkg(const char *name, const char *reason_in)
 		free(top); free(dst);
 	}
 
-	/* 4. files outside /usr: real copies; changed config files are kept */
+	/* 3. files outside /usr: real copies; changed config files are kept */
 	for (size_t i = 0; i < files.n; i++) {
 		const char *p = files.v[i];
 		if (starts_with(p, "usr/"))
@@ -579,7 +491,7 @@ void install_pkg(const char *name, const char *reason_in)
 		free(dst); free(src);
 	}
 
-	/* 5. previous build: drop what the new one no longer has, then its folder */
+	/* 4. previous build: drop what the new one no longer has, then its folder */
 	if (prevD && is_real_dir(prevD) && strcmp(prevD, D)) {
 		struct strv old = { 0 };
 		struct meta om = { 0 };

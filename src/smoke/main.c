@@ -327,11 +327,18 @@ static void list_pkgs(void)
 static void why_pkg(const char *name, const char *indent)
 {
 	const struct inv_ent *e = inv_get(name);
+	static struct strv shown;
 	struct strv users = { 0 };
 	if (!e)
 		die("%s is not installed", name);
 	printf("%s%s (%s)\n", indent, name, e->reason);
 	needed_by(name, &users);
+	if (users.n && sv_has(&shown, name)) {   /* needed in several ways, or a circle */
+		printf("%*s(see above)\n", (int)(strspn(indent, " ") + 2), "");
+		sv_free(&users);
+		return;
+	}
+	sv_push(&shown, name);
 	/* one "needed by" a line, two spaces deeper each time */
 	char *sub = xasprintf("%*sneeded by ", (int)(strspn(indent, " ") + 2), "");
 	for (size_t i = 0; i < users.n; i++)
@@ -536,6 +543,18 @@ static bool fetch_all(struct strv *order, bool yes)
 
 /* "  <what>: b 1.2-1, c 3-1": the packages of order that come along with name, at run time or
  * only to compile it */
+/* names and what they need, fetched, in order and without conflicts: ready to go in. Dies when
+ * something is in the way (a circle in the packages themselves too); false: not wanted */
+static bool get_prebuilt(const struct strv *names, struct strv *order, bool yes)
+{
+	if (!fetch_all(order, yes))
+		return false;
+	sv_free(order);
+	plan_order(names, false, false, order);
+	claims_check(order);
+	return true;
+}
+
 static void print_plan(const char *what, const char *name, const struct strv *order, bool runtime)
 {
 	bool any = false;
@@ -767,9 +786,16 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	if (compile == YES && !*ROOT && !in_path("cc")) {
 		puts("Build tools (compiler, make, ...) are not installed; they are needed to compile.");
 		if (yes || ask_yn("Install build tools now?", false)) {
+			struct strv tools = { 0 }, all = { 0 };
 			use_prebuilt(true);   /* nothing can compile them yet */
+			sv_push(&tools, "build-tools");
+			plan_load(&tools, false);
+			plan_order(&tools, false, false, &all);
+			if (!get_prebuilt(&tools, &all, yes))
+				die("%s: not compiled (no build tools)", name);
 			install_pkg("build-tools", "explicit");
 			use_prebuilt(false);
+			sv_free(&tools); sv_free(&all);
 		} else
 			die("%s: not compiled (no build tools)", name);
 	}
@@ -813,12 +839,7 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	bool go = yes || ask_yn(q, false);
 	free(q);
 	if (go && compile == NO)
-		go = fetch_all(&order, yes);
-	if (go && compile == NO) {   /* refused here, if the packages themselves are circular */
-		sv_free(&order);
-		plan_order(&me, false, false, &order);
-		check_conflicts(&order);
-	}
+		go = get_prebuilt(&me, &order, yes);
 	if (!go) {
 		puts("  skipped");
 	} else {
@@ -1034,11 +1055,14 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	if (compile == NO) {   /* again, with what the packages themselves say they need */
 		sv_free(&going);
 		update_order(&todo, false, &going);
-		check_conflicts(&going);
+		claims_check(&going);
 	}
 	orphans(&left);
-	for (size_t i = 0; i < going.n; i++)
+	for (size_t i = 0; i < going.n; i++) {
+		claims_coming(&going, i + 1);
 		install_pkg(going.v[i], inv_get(going.v[i]) ? "keep" : "dependency");
+	}
+	claims_coming(NULL, 0);
 	info("%zu package(s) updated", todo.n);
 	orphans(&unneeded);
 	for (size_t i = 0; i < unneeded.n; i++)

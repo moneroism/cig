@@ -16,7 +16,7 @@ cat > "$T/cigbuild" <<'CB'
 set -euo pipefail
 cmd=$1 p=${2:-}
 r=$CIG_REPO/packages/$p/recipe
-load() { version=1 rel=1 depends= files="usr/share/$p" broken= pkgdepends= makedepends=; [ -f "$r" ] || { echo "no recipe: $p" >&2; exit 1; }; . "$r"; f=$CIG_VAR/pkgs/$p-$version-$rel.tar.gz; }
+load() { version=1 rel=1 depends= files="usr/share/$p" broken= pkgdepends= makedepends= linkdirs= copyfiles=; [ -f "$r" ] || { echo "no recipe: $p" >&2; exit 1; }; . "$r"; f=$CIG_VAR/pkgs/$p-$version-$rel.tar.gz; }
 case $cmd in
     pkgfile) load; echo "$f" ;;
     info) load; printf 'name:     %s\nversion:  %s-%s\ndepends:  %s\nsource:   \nsignature: -\n' "$p" "$version" "$rel" "${depends:--}" ;;
@@ -37,7 +37,7 @@ case $cmd in
         d=$(mktemp -d); mkdir -p "$CIG_VAR/pkgs"
         depends="$depends ${pkgdepends:-}"   # the package needs more than the recipe says here
         for x in $files; do mkdir -p "$d/$(dirname "$x")"; echo "$p $version" > "$d/$x"; done
-        printf 'name=%s\nversion=%s\nrel=%s\ndepends="%s"\nconfig_files=""\nlink_dirs=""\ncopy_files=""\n' "$p" "$version" "$rel" "$depends" > "$d/.PKGINFO"
+        printf 'name=%s\nversion=%s\nrel=%s\ndepends="%s"\nconfig_files=""\nlink_dirs="%s"\ncopy_files="%s"\n' "$p" "$version" "$rel" "$depends" "$linkdirs" "$copyfiles" > "$d/.PKGINFO"
         ( cd "$d" && find usr -type f | sort ) > "$d/.FILES"
         tar -C "$d" -czf "$f" .; rm -rf "$d" ;;
     latest) : ;;
@@ -165,6 +165,45 @@ new; pkg a 'files="usr/share/f usr/share/a"'; pkg b 'files="usr/share/b"'; s add
 pkg a 'version=2' 'files="usr/share/a"'; pkg b 'version=2' 'files="usr/share/b usr/share/f"' 'depends=a'
 s update -p -y; st=$?
 ok "update: a file may move from one package to another" '[ $st = 0 ] && [ "$(readlink "$T/r/usr/share/f" | cut -d/ -f4)" = b ]'
+
+new; pkg a 'files="usr/share/f usr/share/a"'; pkg b; pkg c; s add -p -y a; s add -p -y b
+pkg a 'version=2' 'files="usr/share/a"' 'depends=b'; pkg b 'version=2' 'files="usr/share/b usr/share/f"' 'depends=c'
+s update -p -y; st=$?
+ok "update: the same when the new owner goes in first" '[ $st = 0 ] && [ "$(readlink "$T/r/usr/share/f" | cut -d/ -f4)" = b ] && [ -L "$T/r/usr/share/a" ] && [ "$(have)" = "a b c" ]'
+
+new; pkg a 'files="usr/share/x/f"'; pkg b; s add -p -y a; s add -p -y b
+pkg a 'version=2' 'files="usr/share/a"'; pkg b 'version=2' 'files="usr/share/x"' 'depends=a'
+s update -p -y; st=$?
+ok "update: a folder one package leaves may become another's file" '[ $st = 0 ] && [ "$(readlink "$T/r/usr/share/x" | cut -d/ -f4)" = b ]'
+
+new; pkg a 'depends="b c"'; pkg b 'files="usr/share/x"'; pkg c 'files="usr/share/x/y"'
+s add -p -y a; st=$?
+ok "a file and a file below it: refused, nothing installed" '[ $st = 1 ] && [ -z "$(have)" ]'
+
+new; pkg a 'files="usr/lib/m/1/extra/foo"'; pkg b 'files="usr/lib/m/1/bar"' 'linkdirs="usr/lib/m/*"'
+s add -p -y a; s add -p -y b; st=$?
+ok "a whole-folder link does not replace another package's files" '[ $st = 1 ] && [ "$(have)" = a ] && [ -L "$T/r/usr/lib/m/1/extra/foo" ]'
+
+new; pkg a 'files="usr/bin/p"' 'copyfiles="usr/bin/p"'; pkg b 'files="usr/bin/p"'
+s add -p -y a; s add -p -y b; st=$?
+ok "a real copy belongs to its package too" '[ $st = 1 ] && [ "$(have)" = a ] && grep -q "^a 1" "$T/r/usr/bin/p"'
+
+new; pkg b 'files="usr/share/x"'; mkdir -p "$T/r/usr/share/x"; echo mine > "$T/r/usr/share/x/mine"
+s add -p -y b; st=$?
+ok "a folder with a file no package owns is not replaced" '[ $st = 1 ] && [ -z "$(have)" ] && [ -e "$T/r/usr/share/x/mine" ]'
+
+info='name=p\nversion=1\nrel=1\ndepends=""\nconfig_files=""\nlink_dirs=""\ncopy_files=""\n'
+new; pkg p; rm -rf "$T/p"; mkdir -p "$T/p/usr/share"; printf "$info" > "$T/p/.PKGINFO"
+echo 1 > "$T/p/usr/share/x"$'\t'1; echo 2 > "$T/p/usr/share/x"$'\t'2; ( cd "$T/p" && find usr -type f | sort > .FILES ); tar -C "$T/p" -czf "$T/var/pkgs/p-1-1.tar.gz" .
+s add -p -y p; st=$?
+ok "tabs in file names: no conflict with itself" '[ $st = 0 ] && [ "$(have)" = p ]'
+
+new; pkg a 'depends="b p"'; pkg b; pkg p; rm -rf "$T/p"; mkdir -p "$T/p"; printf "$info" > "$T/p/.PKGINFO"
+tar -C "$T/p" -czf "$T/var/pkgs/p-1-1.tar.gz" ./.PKGINFO; s add -p -y a; st=$?
+ok "a package without its file list: refused, nothing installed" '[ $st = 1 ] && [ -z "$(have)" ]'
+
+new; pkg a; s add -p -y a; pkg b 'depends=a'; s add -p -y b; pkg a 'version=2' 'depends=b'; s add -p -y a; s why a; st=$?
+ok "why: a circle among installed packages ends" '[ $st = 0 ] && grep -q "see above" "$T/out" && [ "$(wc -l < "$T/out")" -lt 9 ]'
 
 new; pkg a 'depends=b'; pkg b 'depends=c'; pkg c; s add -p -y a; s why c
 ok "why: one line per step, indented" 'grep -q "^    needed by a (explicit)" "$T/out" && ! grep -q "needed by .*needed by" "$T/out"'

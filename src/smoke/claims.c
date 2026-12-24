@@ -1,0 +1,241 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 moneroism */
+/* claims.c - which package owns which path in /usr, and until when. A claim is a file, or a
+ * whole folder (link_dirs). Packages go in one after the other: an installed package claims
+ * its files until the step that updates it, its new version from that step on. Two packages
+ * conflict where claims from the same time are equal or one lies below the other. */
+#include <dirent.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "smoke.h"
+
+#define FOREVER SIZE_MAX
+
+struct claim {
+	char *path;
+	const char *pkg;
+	size_t from, to;   /* from 0: installed already */
+};
+
+struct claims {
+	struct claim *v;
+	size_t n, cap;
+};
+
+static void claim(struct claims *c, const char *path, const char *pkg, size_t from, size_t to)
+{
+	if (c->n == c->cap) {
+		c->cap = c->cap ? c->cap * 2 : 1024;
+		c->v = xrealloc(c->v, c->cap * sizeof(*c->v));
+	}
+	c->v[c->n++] = (struct claim){ xstrdup(path), pkg, from, to };
+}
+
+static void claim_files(struct claims *c, const struct strv *files, const char *linkdirs,
+                        const char *pkg, size_t from, size_t to)
+{
+	char *last = NULL;
+	for (size_t i = 0; i < files->n; i++) {
+		if (!starts_with(files->v[i], "usr/"))
+			continue;
+		char *top = linkdirs && *linkdirs ? link_dir_top(files->v[i], linkdirs) : NULL;
+		if (!top) {
+			claim(c, files->v[i], pkg, from, to);
+		} else if (!last || strcmp(last, top)) {
+			claim(c, top, pkg, from, to);
+			free(last);
+			last = top;
+			continue;
+		}
+		free(top);
+	}
+	free(last);
+}
+
+static void claims_free(struct claims *c)
+{
+	for (size_t i = 0; i < c->n; i++)
+		free(c->v[i].path);
+	free(c->v);
+}
+
+/* by path, what lies below a folder right after it: '/' before every other character */
+static int path_cmp(const char *a, const char *b)
+{
+	while (*a && *a == *b)
+		a++, b++;
+	int x = *a == '/' ? 1 : *a ? (unsigned char)*a + 1 : 0;
+	int y = *b == '/' ? 1 : *b ? (unsigned char)*b + 1 : 0;
+	return x - y;
+}
+
+static int claim_cmp(const void *a, const void *b)
+{
+	const struct claim *x = a, *y = b;
+	int d = path_cmp(x->path, y->path);
+	return d ? d : (x->from > y->from) - (x->from < y->from);
+}
+
+/* is b the path a, or below it? */
+static bool covers(const char *a, const char *b)
+{
+	size_t n = strlen(a);
+	return !strncmp(a, b, n) && (b[n] == '\0' || b[n] == '/');
+}
+
+/* a covers b: can both be there? */
+static bool conflict(const struct claim *a, const struct claim *b)
+{
+	const struct claim *old = a->from <= b->from ? a : b, *new = old == a ? b : a;
+	if (!new->from || !strcmp(a->pkg, b->pkg) || old->to <= new->from)
+		return false;
+	/* the old owner is updated later and has the file no more (its new version's claims say
+	 * so): the new link simply replaces the old one, and the update leaves it alone */
+	return old->to == FOREVER || strcmp(a->path, b->path);
+}
+
+/* something in the real folder rel (below ROOT) that no package put there, or NULL */
+static char *unowned(const struct claims *c, const char *rel, const char *name)
+{
+	char *d = xasprintf("%s/%s", ROOT, rel), *found = NULL;
+	DIR *dir = opendir(d);
+	struct dirent *e;
+	if (!dir)
+		die("cannot open %s", d);
+	while (!found && (e = readdir(dir))) {
+		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+			continue;
+		char *r = xasprintf("%s/%s", rel, e->d_name), *p = xasprintf("%s/%s", ROOT, r);
+		if (is_real_dir(p)) {
+			found = unowned(c, r, name);
+		} else {
+			struct claim key = { r, NULL, 0, 0 };
+			char *o = link_owner(p);   /* a link of its own, left by an older build, may go */
+			bool known = (o && !strcmp(o, name));
+			free(o);
+			for (size_t lo = 0, hi = c->n; !known && lo < hi;) {
+				size_t mid = lo + (hi - lo) / 2;
+				int x = path_cmp(key.path, c->v[mid].path);
+				known = x == 0;
+				if (x < 0)
+					hi = mid;
+				else
+					lo = mid + 1;
+			}
+			if (!known)
+				found = xstrdup(r);
+		}
+		free(r); free(p);
+	}
+	closedir(dir);
+	free(d);
+	return found;
+}
+
+static size_t check(struct claims *c)
+{
+	size_t bad = 0, depth = 0, *stack = xmalloc((c->n + 1) * sizeof(*stack));
+	if (c->n)
+		qsort(c->v, c->n, sizeof(*c->v), claim_cmp);
+	for (size_t i = 0; i < c->n; i++) {
+		const struct claim *b = &c->v[i];
+		while (depth && !covers(c->v[stack[depth - 1]].path, b->path))
+			depth--;
+		for (size_t j = 0; j < depth; j++) {
+			const struct claim *a = &c->v[stack[j]];
+			if (!conflict(a, b) || ++bad > 5)
+				continue;
+			if (strcmp(a->path, b->path))
+				warn("/%s (%s) and /%s (%s) cannot both be there", a->path, a->pkg, b->path, b->pkg);
+			else if (!a->from)
+				warn("%s: /%s already belongs to %s", b->pkg, b->path, a->pkg);
+			else
+				warn("/%s is in both %s and %s", b->path, a->pkg, b->pkg);
+		}
+		stack[depth++] = i;
+		char *dst = b->from ? xasprintf("%s/%s", ROOT, b->path) : NULL;
+		if (dst && is_real_dir(dst)) {
+			char *u = unowned(c, b->path, b->pkg);
+			if (u && ++bad <= 5)
+				warn("%s: /%s would replace a folder with /%s in it, which no package owns", b->pkg, b->path, u);
+			free(u);
+		}
+		free(dst);
+	}
+	free(stack);
+	if (bad > 5)
+		warn("... %zu conflicts in all", bad);
+	return bad;
+}
+
+/* every installed package's claims, each until its place in order (counted from 1) */
+static void claim_installed(struct claims *c, const struct strv *order, size_t first)
+{
+	for (size_t i = 0; i < inv_count(); i++) {
+		const struct inv_ent *e = inv_at(i);
+		size_t to = FOREVER;
+		for (size_t j = first; order && j < order->n && to == FOREVER; j++)
+			if (!strcmp(order->v[j], e->name))
+				to = j - first + 1;
+		struct strv files = { 0 };
+		char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
+		char *l = xasprintf("%s/%s/%s/.meta/LAYOUT", PKGROOT, e->name, e->folder), *layout = read_file(l);
+		char *dirs = layout ? meta_field(layout, "link_dirs") : NULL;
+		read_lines(f, &files);
+		claim_files(c, &files, dirs, e->name, 0, to);
+		sv_free(&files);
+		free(f); free(l); free(layout); free(dirs);
+	}
+}
+
+/* the packages of an update that are still to come (their order from place first on) */
+static const struct strv *coming;
+static size_t coming_first;
+
+void claims_coming(const struct strv *order, size_t first)
+{
+	coming = order;
+	coming_first = first;
+}
+
+/* may name put these files into /usr now? The number of conflicts, each one shown */
+size_t claims_check_one(const char *name, const struct strv *files, const char *linkdirs)
+{
+	struct claims c = { 0 };
+	claim_installed(&c, coming, coming_first);
+	for (size_t i = 0; i < c.n; i++)   /* its own update is now, the others' are later */
+		c.v[i].to = !strcmp(c.v[i].pkg, name) ? 1 : c.v[i].to == FOREVER ? FOREVER : 2;
+	claim_files(&c, files, linkdirs, name, 1, FOREVER);
+	size_t bad = check(&c);
+	claims_free(&c);
+	return bad;
+}
+
+/* the prebuilt packages of order, all of them fetched: a conflict stops everything before the
+ * first one goes in */
+void claims_check(const struct strv *order)
+{
+	struct claims c = { 0 };
+	claim_installed(&c, order, 0);
+	for (size_t i = 0; i < order->n; i++) {
+		const char *f = plan_file(order->v[i]);
+		char *argv[] = { "tar", "-xzOf", (char *)f, "./.PKGINFO", "./.FILES", NULL };
+		char *text = f && is_file(f) ? capture(argv) : NULL;
+		struct strv files = { 0 };
+		if (!text)
+			die("cannot read %s, nothing changed", f ? f : order->v[i]);
+		char *dirs = meta_field(text, "link_dirs"), *save = NULL;
+		for (char *l = strtok_r(text, "\n", &save); l; l = strtok_r(NULL, "\n", &save))
+			if (starts_with(l, "usr/"))
+				sv_push(&files, l);
+		claim_files(&c, &files, dirs, order->v[i], i + 1, FOREVER);
+		sv_free(&files);
+		free(dirs); free(text);
+	}
+	size_t bad = check(&c);
+	claims_free(&c);
+	if (bad)
+		die("nothing changed: these files are in the way of each other");
+}

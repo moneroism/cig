@@ -51,9 +51,12 @@ looks up all installed packages with one process instead of one each.
 
 For 0.7.0, in this order:
 
-1. **File conflicts** (done): after the fetch the file lists of all packages are compared with `/usr`
-   and with each other, before the first install. Prebuilt only; a compiled package's files are not
-   known before it is built.
+1. **File conflicts** (done, `src/smoke/claims.c`): before the first install the files of every package
+   that goes in are compared with those of the installed ones and with each other, in the order they go
+   in. Whole-folder links (`link_dirs`), real copies, and a file where another package has a folder
+   count too. In an update a file may move from one package to another, whichever goes in first; a
+   folder with files no package owns is never replaced. A compiled package's files are not known before
+   it is built: it is checked right before it goes in.
 2. **A failed compile leaves the dependencies installed so far** (reason *dependency*, so `smoke autoremove`
    takes them). Plan: a journal `/usr/pkg/PENDING` with the packages this command added; on failure
    or at the next start smoke offers to remove them.
