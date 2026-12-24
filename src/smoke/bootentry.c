@@ -71,11 +71,20 @@ int previous_kernel_entry(void)
 	int have = -1, first = -1;
 	char name[16];
 
-	if (*ROOT || !is_real_dir(EFIVARS) || !boot_partition(&esp))
+	if (*ROOT || !is_real_dir(EFIVARS))   /* not a UEFI system: there is no menu */
 		return 0;
+	if (!boot_partition(&esp)) {
+		if (want)
+			warn("no boot entry for the previous kernel: /boot is not a partition of its own");
+		return 0;
+	}
 	if (!exists(EFIVARS "/BootOrder-" EFI_GLOBAL)) {
-		if (mount("efivarfs", EFIVARS, "efivarfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) != 0)
+		if (mount("efivarfs", EFIVARS, "efivarfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) != 0) {
+			/* a kernel without efivarfs, or its modules are already replaced */
+			if (want)
+				warn("no boot entry for the previous kernel: this kernel cannot show the firmware's settings (efivarfs)");
 			return 0;
+		}
 		mounted = true;
 	}
 	for (int i = 0; i < 0x1000; i++) {

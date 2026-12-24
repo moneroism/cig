@@ -68,6 +68,9 @@ _ima_key() {
 _cig_settings() {
     scripts/kconfig/merge_config.sh -m .config "$PKGDIR/files/cig.config"
     scripts/config --set-str CMDLINE "$(_cmdline | sed 's/ *$//')"
+    # the build number (rel) is part of the kernel's name (developer, 2026-12-24): a kernel built again at
+    # the same version has a modules folder of its own, and the one before it, kept for rollback, its own
+    scripts/config --set-str LOCALVERSION "-cig$rel"
     # no device key, no certificate to load: the kernel would log an error at every boot
     [ -n "$(_ima_key)" ] || scripts/config --disable IMA_LOAD_X509
     if [ -n "${CIG_KERNEL_INITRAMFS:-}" ]; then   # the install medium (scripts/build-initramfs.sh)
@@ -96,10 +99,11 @@ do_build() {
         # programs started directly (Wine). Modules, loaded only when used
         local keep="loop usb_storage uas sd_mod exfat usbhid hid_generic snd_usb_audio cdc_ether cdc_ncm rndis_host binfmt_misc"
         # iwd does its cryptography through the kernel (AF_ALG). Only for iwd: once these are there,
-        # any user's socket() call loads them
+        # any user's socket() call loads them. iwd exits at its start without DES, MD5 or SHA1, on any
+        # network (check_crypto() in its main.c); pkcs8_key_parser: client keys of WPA-Enterprise
         local iwd=${CIG_KERNEL_IWD:-}
         [ -n "$iwd" ] || [ ! -e /usr/lib/iwd/iwd ] || iwd=yes
-        [ "$iwd" != yes ] || keep="$keep af_alg algif_hash algif_skcipher cmac ctr"
+        [ "$iwd" != yes ] || keep="$keep af_alg algif_hash algif_skcipher cmac ctr ecb cbc des_generic md5 sha1 hmac pkcs8_key_parser"
         for m in $keep ${CIG_KERNEL_EXTRA_MODULES:-}; do echo "$m 0 0" >> "$l"; done
         echo "local profile: $(($(wc -l < "$l") - 1)) modules from the running system"
         make LSMOD="$l" localmodconfig < /dev/null

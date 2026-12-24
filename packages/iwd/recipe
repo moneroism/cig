@@ -34,8 +34,11 @@ post_install() {
     # already (packages/linux: CIG_KERNEL_IWD). Said for the newest kernel, the one that boots next
     local k
     k=$(ls -dt /usr/lib/modules/*/ 2>/dev/null | head -n 1)
-    if [ -f "${k}modules.builtin" ] && [ ! -f "${k}kernel/crypto/algif_hash.ko" ] &&
-       ! grep -q '/algif_hash\.ko$' "${k}modules.builtin"; then
+    local m miss=""
+    for m in algif_hash algif_skcipher des_generic; do
+        [ -f "${k}kernel/crypto/$m.ko" ] || grep -q "/$m\.ko\$" "${k}modules.builtin" 2>/dev/null || miss=1
+    done
+    if [ -f "${k}modules.builtin" ] && [ -n "$miss" ]; then
         echo "iwd cannot work with this kernel yet: it was compiled without the crypto interface iwd needs."
         echo "Compile it again, once: cigbuild rebuild linux    then restart. (WiFi is off until then.)"
     fi

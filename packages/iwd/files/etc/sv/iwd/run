@@ -2,6 +2,7 @@
 # iwd does its cryptography through the kernel (AF_ALG): load those interfaces first
 modprobe -q algif_hash 2>/dev/null
 modprobe -q algif_skcipher 2>/dev/null
+modprobe -q pkcs8_key_parser 2>/dev/null   # client keys of WPA-Enterprise
 # iwd talks through the system bus: wait for it
 sv check dbus >/dev/null || exit 1
 /usr/lib/iwd/iwd 2>&1
