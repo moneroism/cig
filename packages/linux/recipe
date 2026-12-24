@@ -28,8 +28,7 @@ license="GPL-2.0-only"
 source="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$_kver.tar.xz
     https://github.com/anthraxx/linux-hardened/releases/download/$_tag/linux-hardened-$_tag.patch"
 signature="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$_kver.tar.sign
-    https://github.com/anthraxx/linux-hardened/releases/download/$_tag/linux-hardened-$_tag.patch.sig
-    -"
+    https://github.com/anthraxx/linux-hardened/releases/download/$_tag/linux-hardened-$_tag.patch.sig"
 keys="647F28654894E3BD457199BE38DBBDC86092693E E240B57E2C4630BA768E2F26FC1B547C8D8172C8"
 sha256="c69bc4aeda5eb41d8b150b2a019b9fdddffb6286c772ff6631a88c1f42c93a04 10527204c8f0235e796a8e0bd9603087650e08539c74149dc11a9b4389380ad7"
 wrksrc="linux-$_kver"
