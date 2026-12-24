@@ -72,7 +72,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | chromium | Google's official tarball is unsigned (a hashes file on the same host matches the pin); crubit is a GitHub commit archive; the musl patches are Alpine's (aports commit 7628bce8) and copium's (157.1), refreshed for patch without fuzz | signed releases |
 | rust (patches) | Alpine's musl patches from aports at a pinned commit (the compiler and the seed themselves are signed) | signed aports commits |
 | python-mako, -markupsafe, -packaging, -pyyaml | PyPI: no GPG signatures | Sigstore (PEP 740) attestations |
-| linux (Alpine config), elfutils (musl patch) | files from Alpine's aports at a pinned commit; the commit's authenticity is not checked | signed aports commits, or cig's own reviewed config (Phase 5) |
+| elfutils (musl patch) | file from Alpine's aports at a pinned commit; the commit's authenticity is not checked | signed aports commits |
 | ca-certificates | curl.se's extract of Mozilla's CA store, unsigned | build from Mozilla's certdata at a verified revision |
 | freetype | signed (2.14.3), but the key E3067470…BE6C3AAC63AD8E3F ("Werner Lemberg <wl@gnu.org>", 2019) carries only its own signatures: his older key 58E0C111…C1A60EACE707FDA5, the one keys.openpgp.org verified for that address, does not certify it, and freetype.org names no key; trusted by the developer on 2026-11-03 (long-time maintainer, same address) | the maintainer cross-certifies the key or freetype.org publishes it |
 | lua, mandoc, sinit, tree, mtdev, font-jetbrains-mono, libudev-zero, musl-fts, musl-obstack, argp-standalone | no signature and no independently published checksum | none upstream |
@@ -173,7 +173,6 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | linux-headers | cdn.kernel.org | upstream GPG signature |
 | linux | cdn.kernel.org | upstream GPG signature |
 | linux | github.com | upstream GPG signature |
-| linux | gitlab.alpinelinux.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | llvm | github.com | upstream GPG signature |
 | lua | www.lua.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | m4 | ftp.gnu.org | upstream GPG signature |
@@ -255,4 +254,4 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | zlib | github.com | upstream GPG signature |
 | zstd | github.com | upstream GPG signature |
 
-107 sources verified, 521 flagged.
+107 sources verified, 519 flagged.

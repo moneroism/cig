@@ -144,9 +144,10 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   RxRPC, IEEE 802.15.4, CAN, vsock, SCTP, AppleTalk, NFC, L2TP, PPPoE, mISDN): as modules,
   any user's `socket()` call would load them.
 - Built-in command line: `slab_nomerge`, `init_on_alloc`, `init_on_free`,
-  `page_alloc.shuffle`, `randomize_kstack_offset`, `vsyscall=none`, `debugfs=off`.
+  `page_alloc.shuffle`, `randomize_kstack_offset`, `vsyscall=none`.
+- Not in the kernel at all: kexec, crash dumps, hibernation, kprobes, debugfs.
 - sysctl: restricted kernel pointers and dmesg, ptrace scope 2, no unprivileged
-  BPF or user namespaces, no kexec, no SysRq, IPv6 privacy addresses
+  BPF or user namespaces, no SysRq, IPv6 privacy addresses
   (`/etc/sysctl.conf`, additions in `/etc/sysctl.d/`).
 - Everything compiled with PIE and stack protector by default; full RELRO.
 - `/tmp`, `/run` and `/dev/shm` in RAM with `noexec`; `/home` with `nosuid,nodev`; the EFI partition
@@ -249,9 +250,9 @@ dropped and reported in the build log.
 | `/etc/cig/firmware.list` | explicit firmware list (the installer writes this) |
 | `/etc/cig/efi-fallback` | only for kernels built before 2026-10-07: also install as `EFI/BOOT/BOOTX64.EFI` (newer kernels always go there) |
 
-The kernel base config is Alpine's `linux-lts` (pinned commit) with cig's
-settings from `packages/linux/files/cig.config` on top; a reviewed cig base
-config is planned.
+The kernel config is cig's own: `packages/linux/files/base.config` (every driver and feature of the
+generic kernel; it began as Alpine's `linux-lts` config, frozen in 0.7.0 and trimmed since) with the
+settings cig insists on, each with its reason, from `packages/linux/files/cig.config` on top.
 
 ## smoke
 

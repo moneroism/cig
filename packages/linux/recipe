@@ -2,7 +2,7 @@
 #
 #   CIG_KERNEL_PROFILE=local    (default) only drivers for hardware in use
 #                               (lsmod of the running system, or CIG_KERNEL_LSMOD=<file>)
-#   CIG_KERNEL_PROFILE=generic  all drivers of the base config (install media)
+#   CIG_KERNEL_PROFILE=generic  all drivers of cig's config, files/base.config (install media)
 #   CIG_KERNEL_EXTRA_MODULES="a b"   always include these modules (local profile)
 #   CIG_KERNEL_CMDLINE_EXTRA="..."   appended to the built-in command line
 #   CIG_ROOT=PARTLABEL=cig-root      root device (default)
@@ -19,21 +19,19 @@ name=linux
 _kver=6.18.69
 _hardened=hardened1
 version=$_kver.$_hardened
-rel=1
+rel=2
 _tag="v$_kver-$_hardened"
-_aports=8f13294206888f3dd44ed74a8eb3dd9934499e81
 # updates: linux-hardened releases of the 6.18 LTS series
 upstream="https://github.com/anthraxx/linux-hardened.git"
 track=6.18
 license="GPL-2.0-only"
 source="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$_kver.tar.xz
-    https://github.com/anthraxx/linux-hardened/releases/download/$_tag/linux-hardened-$_tag.patch
-    alpine-lts.x86_64.config::https://gitlab.alpinelinux.org/alpine/aports/-/raw/$_aports/main/linux-lts/lts.x86_64.config"
+    https://github.com/anthraxx/linux-hardened/releases/download/$_tag/linux-hardened-$_tag.patch"
 signature="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$_kver.tar.sign
     https://github.com/anthraxx/linux-hardened/releases/download/$_tag/linux-hardened-$_tag.patch.sig
     -"
 keys="647F28654894E3BD457199BE38DBBDC86092693E E240B57E2C4630BA768E2F26FC1B547C8D8172C8"
-sha256="c69bc4aeda5eb41d8b150b2a019b9fdddffb6286c772ff6631a88c1f42c93a04 10527204c8f0235e796a8e0bd9603087650e08539c74149dc11a9b4389380ad7 39e09418cd8e0142ac49f1ffe21256e9cd94363bb0a6b05bce312e345a5d51cd"
+sha256="c69bc4aeda5eb41d8b150b2a019b9fdddffb6286c772ff6631a88c1f42c93a04 10527204c8f0235e796a8e0bd9603087650e08539c74149dc11a9b4389380ad7"
 wrksrc="linux-$_kver"
 makedepends="elfutils openssl perl bison flex gmp mpfr mpc"
 style=custom
@@ -47,7 +45,7 @@ _cmdline() {
     [ -z "${CIG_KERNEL_INITRAMFS:-}" ] || media="firmware_class.dyndbg=+p "
     echo "root=${CIG_ROOT:-PARTLABEL=cig-root} rootfstype=ext4 rootwait=30 ro init=/usr/bin/sinit" \
          "loglevel=4 slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1" \
-         "randomize_kstack_offset=on vsyscall=none debugfs=off $media${CIG_KERNEL_CMDLINE_EXTRA:-}"
+         "randomize_kstack_offset=on vsyscall=none $media${CIG_KERNEL_CMDLINE_EXTRA:-}"
 }
 
 # Layer 3's key for this build: the one given, or, on a system with Layer 3 on (a kernel update),
@@ -84,7 +82,7 @@ pre_build() {
 }
 
 do_build() {
-    cp "$WORK/src/alpine-lts.x86_64.config" .config
+    cp "$PKGDIR/files/base.config" .config
     _cig_settings
 
     if [ "${CIG_KERNEL_PROFILE:-local}" = local ]; then

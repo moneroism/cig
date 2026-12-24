@@ -293,7 +293,6 @@ kernel.printk = 3 3 3 3
 kernel.unprivileged_bpf_disabled = 1
 net.core.bpf_jit_harden = 2
 kernel.yama.ptrace_scope = 2
-kernel.kexec_load_disabled = 1
 kernel.sysrq = 0
 kernel.perf_event_paranoid = 3
 kernel.unprivileged_userns_clone = 0

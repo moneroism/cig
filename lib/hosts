@@ -18,7 +18,7 @@ gitlab.com                  forge
 codeberg.org                forge
 git.sr.ht                   forge
 gitlab.freedesktop.org      forge (freedesktop.org)
-gitlab.alpinelinux.org      forge (Alpine Linux: aports files used by linux, elfutils)
+gitlab.alpinelinux.org      forge (Alpine Linux: aports files used by elfutils, rust)
 
 # official release sites, by project
 cdn.kernel.org              Linux (kernel.org), libcap
