@@ -974,12 +974,17 @@ pkg_info() {
     if is_installed "$1"; then echo "installed: yes (smoke why $1)"; else echo "installed: no"; fi
 }
 
-# pkg_depends [-m] <pkg>...: for smoke's plan (src/smoke/plan.c), one line for each of them and
+# pkg_depends [-m|-p] <pkg>...: for smoke's plan (src/smoke/plan.c), one line for each of them and
 # for everything they need: "<name> <version-rel> <package file name> <depends>...", with -m also
-# "| <makedepends>..." (followed too); "<name> ?" without a working recipe
+# "| <makedepends>..." (followed too); "<name> ?" without a working recipe. -p: prebuilt packages
+# are going in: what the pool's signed list says they need (its Mesa is built for every GPU: more
+# than the recipe says on this machine)
 pkg_depends() {
-    local m= p l seen=" "
-    if [ "${1:-}" = -m ]; then m=1; shift; fi
+    local m= pool= p l seen=" "
+    case "${1:-}" in
+        -m) m=1; shift ;;
+        -p) shift; ! pool_index || pool=1 ;;
+    esac
     while [ $# -gt 0 ]; do
         p=$1; shift
         case "$seen" in *" $p "*) continue ;; esac
@@ -989,6 +994,7 @@ pkg_depends() {
                    makedepends=$(load_recipe "$split_from" > /dev/null 2>&1
                                  for l in $depends $makedepends; do [ "$l" = "$p" ] || echo "$l"; done)
                fi
+               if [ -n "$pool" ] && l=$(pool_depends "${PKGFILE##*/}"); then depends=$l; fi
                echo "$version-$rel ${PKGFILE##*/}" $depends ${m:+"|" $makedepends}); then
             echo "$p $l"
             set -- "$@" $(set -- $l; shift 2; for l in "$@"; do [ "$l" = "|" ] || echo "$l"; done)

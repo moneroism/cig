@@ -1,0 +1,49 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+#
+# pool.sh - the package pool's signed index and the list of dependencies it names (lib/pool.sh),
+# from a folder (make -C src/smoke test). No network and no key: the signature check itself is
+# replaced by "the .sig holds the file's checksum".
+set -uo pipefail
+R=$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+fails=0 count=0
+mkdir -p "$T/repo/packages/a" "$T/repo/packages/b" "$T/repo/packages/c" "$T/pool" "$T/var"
+cp -R "$R/cigbuild" "$R/lib" "$T/repo/"
+printf 'release_verify() { [ "$(cat "$1")" = "$(sha256sum < "$2")" ]; }\n' >> "$T/repo/lib/sync.sh"
+printf 'name=a\nversion=1\nstyle=custom\ndepends="b"\nmakedepends="mk"\n' > "$T/repo/packages/a/recipe"
+printf 'name=%s\nversion=1\nstyle=custom\n' b > "$T/repo/packages/b/recipe"
+printf 'name=%s\nversion=1\nstyle=custom\n' c > "$T/repo/packages/c/recipe"
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+index() { printf 'date %s\n%s\na-1-1.tar.gz %064d a 1\n' "$1" "$2" 0 > "$T/pool/INDEX"; sha256sum < "$T/pool/INDEX" > "$T/pool/INDEX.sig"; }
+cb() { rm -f "$T/err"; env CIG_VAR="$T/var" CIG_POOL_DIR="$T/pool" "$T/repo/cigbuild" "$@" > "$T/out" 2> "$T/err"; }
+later() { [ ! -f "$T/var/pool/INDEX" ] || touch -d '1 hour ago' "$T/var/pool/INDEX"; }   # fetched again
+ok() { count=$((count + 1)); if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     | /' "$T/out" "$T/err" | tail -8; fails=$((fails + 1)); fi; }
+
+printf 'a-1-1.tar.gz b c\nb-1-1.tar.gz\n' > "$T/pool/DEPENDS"
+index 100 "# depends $(sum "$T/pool/DEPENDS")"
+cb depends -p a
+ok "the list's dependencies, and theirs" '[ "$(cat "$T/out")" = "$(printf "a 1-1 a-1-1.tar.gz b c\nb 1-1 b-1-1.tar.gz\nc 1-1 c-1-1.tar.gz")" ]'
+cb depends -m a
+ok "compiling: the recipe's own" 'grep -qx "a 1-1 a-1-1.tar.gz b | mk" "$T/out"'
+
+printf 'a-1-1.tar.gz evil\n' > "$T/pool/DEPENDS"; later; rm -f "$T/var/pool/DEPENDS"; cb depends -p a
+ok "a list the index does not name: said and not used" 'grep -q "not the one its signed index names" "$T/err" && grep -qx "a 1-1 a-1-1.tar.gz b" "$T/out" && [ ! -e "$T/var/pool/DEPENDS" ]'
+printf 'a-1-1.tar.gz b c\n' > "$T/pool/DEPENDS"; index 200 "# depends $(sum "$T/pool/DEPENDS")"; later; cb depends -p a
+printf 'a-1-1.tar.gz b\n' > "$T/pool/DEPENDS"; later; cb depends -p a
+ok "the kept list goes on while it is the one named" 'grep -qx "a 1-1 a-1-1.tar.gz b c" "$T/out" && [ ! -s "$T/err" ]'
+index 300 "# depends $(printf %064d 1)"; later; cb depends -p a
+ok "a new index never uses the old list" 'grep -qx "a 1-1 a-1-1.tar.gz b" "$T/out" && [ ! -e "$T/var/pool/DEPENDS" ]'
+index 400 "# no list"; later; cb depends -p a
+ok "an index without a list: as before, nothing said" 'grep -qx "a 1-1 a-1-1.tar.gz b" "$T/out" && [ ! -s "$T/err" ]'
+printf 'a-1-1.tar.gz b c\n' > "$T/pool/DEPENDS"; index 500 "# depends $(sum "$T/pool/DEPENDS")"; echo x > "$T/pool/INDEX.sig"; later; cb depends -p a
+ok "an index that does not verify: neither is used" 'grep -q "DID NOT VERIFY" "$T/err" && grep -qx "a 1-1 a-1-1.tar.gz b" "$T/out"'
+index 150 "# depends $(sum "$T/pool/DEPENDS")"; later; cb depends -p a
+ok "an older index served again: refused, its list too" 'grep -q "older index" "$T/err" && grep -qx "a 1-1 a-1-1.tar.gz b" "$T/out"'
+
+# cig before 0.7 reads the same index
+index 600 "# depends $(sum "$T/pool/DEPENDS")"
+ok "0.6's readers see only the package lines" '[ "$(awk "!/^#/ && NF == 4" "$T/pool/INDEX" | wc -l)" = 1 ] && [ "$(awk "\$1 == \"date\" { print \$2; exit }" "$T/pool/INDEX")" = 600 ]'
+echo "$((count - fails)) of $count passed"
+[ $fails = 0 ]

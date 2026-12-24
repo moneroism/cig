@@ -10,6 +10,11 @@
 # INDEX:  # comment lines
 #         date <seconds since 1970>        when the index was made
 #         <file> <sha256> <name> <KiB>     one line per package file (installed size in KiB)
+#         # depends <sha256>               of the file DEPENDS (a comment for cig before 0.7)
+# DEPENDS: <file> <package>...             what each package file needs, so that smoke can show
+#                                          the whole plan before it downloads anything. Only the one
+#                                          the signed INDEX names is used: one signature for both,
+#                                          and an old list cannot be served with a new index
 #
 # The newest verified index is kept in $CIG_VAR/pool/INDEX. An index older than that one is
 # refused: an old, validly signed index served again would bring back old packages. Prebuilt
@@ -58,7 +63,32 @@ pool_index() {
     rm -rf "$d"
     # installed sizes for smoke list -a
     awk '!/^#/ && NF == 4 { print $3, $4 }' "$idx" | sort -u > "$CIG_VAR/pool/sizes"
+    pool_depends_get
     return 0
+}
+
+# pool_depends_get: the DEPENDS the verified index names, in $CIG_VAR/pool/DEPENDS. Without it
+# (an older index, not reachable, not the one named) there is no such file: smoke then learns what
+# a package needs from the package itself, and asks again if it is more than was shown
+pool_depends_get() {
+    local f="$CIG_VAR/pool/DEPENDS" want
+    want=$(awk '$1 == "#" && $2 == "depends" && NF == 3 { print $3; exit }' "$CIG_VAR/pool/INDEX")
+    [ "${#want}" -eq 64 ] || { rm -f "$f"; return 0; }
+    if [ -f "$f" ] && [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$want" ]; then return 0; fi
+    rm -f "$f"
+    if ! pool_get DEPENDS "$f.new"; then
+        rm -f "$f.new"; warn "the package pool's list of dependencies cannot be reached"
+    elif [ "$(sha256sum "$f.new" | cut -d' ' -f1)" != "$want" ]; then
+        rm -f "$f.new"; warn "the package pool's list of dependencies is not the one its signed index names: not used"
+    else
+        mv "$f.new" "$f"
+    fi
+}
+
+# pool_depends <package file name>: what it needs, from the verified list; 1 if it is not in it
+pool_depends() {
+    [ -f "$CIG_VAR/pool/DEPENDS" ] || return 1
+    awk -v f="$1" '$1 == f { $1 = ""; print; found = 1; exit } END { exit !found }' "$CIG_VAR/pool/DEPENDS"
 }
 
 # pool_fetch <package file path>: that file from the pool, checked against the verified index

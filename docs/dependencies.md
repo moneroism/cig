@@ -65,8 +65,11 @@ For 0.7.0, in this order:
    the previous folder of each package until the whole update and its library check passed, then drop
    them; `smoke rollback` switches the links and the inventory back. It needs disk space for one old copy
    of what is updated, so it has to be a choice.
-4. **`depends` in the pool's signed index**, so the complete prebuilt plan is known before a download.
-   A fifth field breaks 0.6's reader (`NF == 4`): a second signed file, `DEPENDS`.
+4. **What the pool's packages need, known before a download** (done; in the pool from the first
+   publication with 0.7.0 on): a list `DEPENDS`, whose SHA256 is in the signed index as a comment line that
+   0.6 ignores (a fifth field would have broken its reader). One signature covers both, so an old list
+   cannot be served with a new index. If a package still needs more than was shown, smoke shows that too
+   and asks again.
 5. **gcc's runtime libraries** (done): a package of their own, `gcc-libs`, out of the same build as `gcc`
    (`split=` in a recipe). An imported Alpine program used to bring Alpine's `libgcc`, `libstdc++` or
    `libgomp`, and `smoke add build-tools` then stopped at the same files (seen 2026-12-23). It gets

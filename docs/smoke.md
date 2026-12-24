@@ -211,7 +211,9 @@ cig's own system packages are recipes in the cig repository.
   its SHA256 and the date it was made; it is signed by a cig release key (`INDEX.sig`, the
   same keys as cig's own updates, `release-key`). A package is used only when its file matches
   the verified index; an index older than the last one this system verified is refused
-  (`lib/pool.sh`; `cigbuild pool` checks it, `scripts/publish-packages.sh` publishes).
+  (`lib/pool.sh`; `cigbuild pool` checks it, `scripts/publish-packages.sh` publishes). A second
+  file, `DEPENDS`, says what each package needs, so `smoke add -p` shows the whole plan before it
+  downloads anything; the signed index holds its SHA256, and no other list is used.
   Planned: **reproducible builds**
   make them checkable: anyone can rebuild a recipe and compare the checksum, so trusting
   the prebuilt package never means trusting the cig developer. Compiling on the device

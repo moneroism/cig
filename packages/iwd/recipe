@@ -5,6 +5,7 @@
 # needs kernel options cig's kernel does not have yet (PKCS#8 key parser, MD4).
 name=iwd
 version=3.12
+rel=2
 license="LGPL-2.1-or-later"
 source="https://cdn.kernel.org/pub/linux/network/wireless/iwd-$version.tar.xz"
 signature="https://cdn.kernel.org/pub/linux/network/wireless/iwd-$version.tar.sign"
@@ -29,4 +30,13 @@ post_install() {
     for s in dbus iwd; do
         [ -e "/etc/service/$s" ] || ln -s "/etc/sv/$s" "/etc/service/$s"
     done
+    # a kernel compiled for this machine has the crypto interface iwd needs only if iwd was there
+    # already (packages/linux: CIG_KERNEL_IWD). Said for the newest kernel, the one that boots next
+    local k
+    k=$(ls -dt /usr/lib/modules/*/ 2>/dev/null | head -n 1)
+    if [ -f "${k}modules.builtin" ] && [ ! -f "${k}kernel/crypto/algif_hash.ko" ] &&
+       ! grep -q '/algif_hash\.ko$' "${k}modules.builtin"; then
+        echo "iwd cannot work with this kernel yet: it was compiled without the crypto interface iwd needs."
+        echo "Compile it again, once: cigbuild rebuild linux    then restart. (WiFi is off until then.)"
+    fi
 }

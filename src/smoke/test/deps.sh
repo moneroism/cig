@@ -21,14 +21,15 @@ case $cmd in
     pkgfile) load; echo "$f" ;;
     info) load; printf 'name:     %s\nversion:  %s-%s\ndepends:  %s\nsource:   \nsignature: -\n' "$p" "$version" "$rel" "${depends:--}" ;;
     depends)
-        shift; [ "$1" != -m ] || shift
+        shift; list=; case $1 in -m) shift ;; -p) shift; [ ! -e "$CIG_VAR/pool-list" ] || list=1 ;; esac
         seen=" "
         while [ $# -gt 0 ]; do
             p=$1; shift; r=$CIG_REPO/packages/$p/recipe
             case "$seen" in *" $p "*) continue ;; esac
             seen="$seen$p "
             [ -f "$r" ] || { echo "$p ?"; continue; }
-            load; echo "$p $version-$rel ${f##*/} $depends | ${makedepends:-}"; set -- "$@" $depends ${makedepends:-}
+            load; [ -z "$list" ] || depends="$depends ${pkgdepends:-}"   # the pool's signed list has it
+            echo "$p $version-$rel ${f##*/} $depends | ${makedepends:-}"; set -- "$@" $depends ${makedepends:-}
         done ;;
     build|prebuilt)
         load; [ -f "$f" ] && exit 0
@@ -80,6 +81,11 @@ ok "a dependency that cannot be had: nothing installed" '[ $st = 1 ] && [ -z "$(
 new; pkg a 'depends="b"' 'pkgdepends="c"'; pkg b; pkg c 'depends="d"'; pkg d
 s add -p -y a; st=$?
 ok "a prebuilt package that needs more than its recipe: shown and installed" '[ $st = 0 ] && grep -q "also need: c 1-1, d 1-1" "$T/out" && [ "$(have)" = "a b c d" ]'
+new; pkg a 'depends="b"' 'pkgdepends="c"'; pkg b; pkg c 'depends="d"'; pkg d; : > "$T/var/pool-list"
+s add -p a
+ok "with the pool's list: shown before any of them is fetched" 'grep -q "also installs: .*d 1-1, c 1-1" "$T/out" && ! grep -q " [bcd]\$" "$T/var/log" && [ -z "$(have)" ]'
+s add -p -y a; st=$?
+ok "and nothing more turns up afterwards" '[ $st = 0 ] && ! grep -q "also need" "$T/out" && [ "$(have)" = "a b c d" ]'
 new; pkg a 'depends="b"' 'pkgdepends="c"'; pkg b; pkg c 'broken=1'
 s add -p -y a; st=$?
 ok "the same, but it cannot be had: nothing installed" '[ $st = 1 ] && [ -z "$(have)" ]'

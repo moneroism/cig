@@ -31,6 +31,7 @@ asan:
 test: smoke
 	bash test/deps.sh ./smoke
 	bash test/split.sh
+	bash test/pool.sh
 
 clean:
 	rm -f smoke $(OBJ)

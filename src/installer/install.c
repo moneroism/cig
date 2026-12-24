@@ -929,7 +929,9 @@ void do_install(struct state *s)
 		setenv("CIG_KERNEL_PROFILE", "local", 1);
 		setenv("CIG_KERNEL_LSMOD", WORKDIR "/lsmod", 1);
 		setenv("CIG_ROOT", root, 1);
+		setenv("CIG_KERNEL_IWD", comp_on(s, "iwd") ? "yes" : "no", 1);   /* its crypto interface */
 		RUN(s->cigbuild, "build", "linux");
+		unsetenv("CIG_KERNEL_IWD");
 		unsetenv("CIG_KERNEL_PROFILE");
 		unsetenv("CIG_KERNEL_LSMOD");
 		unsetenv("CIG_ROOT");

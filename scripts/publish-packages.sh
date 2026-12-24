@@ -16,7 +16,8 @@
 # never replaced: devices may have checked it; a changed package needs a new rel.
 # The index lists every file in the pool, old ones too (an installed older cig release still
 # finds its packages). It is signed and checked with gpgv before anything is uploaded, and
-# uploaded last, after the files it names.
+# uploaded last, after the files it names. DEPENDS says what each package file needs; the index
+# holds its SHA256, so the one signature covers both.
 set -euo pipefail
 die() { echo "publish-packages: $*" >&2; exit 1; }
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -53,6 +54,12 @@ if gh release view "$TAG" --repo "$POOL" > /dev/null 2>&1; then
     if [ -f "$W/INDEX" ]; then
         verify "$W/INDEX.sig" "$W/INDEX" || die "the pool's current INDEX does not verify with a release key: look at it before publishing"
         echo "pool: $(awk '!/^#/ && NF == 4' "$W/INDEX" | wc -l) packages listed"
+        want=$(awk '$1 == "#" && $2 == "depends" { print $3; exit }' "$W/INDEX")
+        if [ -n "$want" ]; then
+            gh release download "$TAG" --repo "$POOL" --pattern DEPENDS --dir "$W" > /dev/null 2>&1 || true
+            [ -f "$W/DEPENDS" ] && [ "$(sha256sum "$W/DEPENDS" | cut -d' ' -f1)" = "$want" ] \
+                || die "the pool's DEPENDS is not the one its signed INDEX names: look at it before publishing"
+        fi
     fi
     gh release view "$TAG" --repo "$POOL" --json assets --jq '.assets[].name' > "$W/assets"
 else
@@ -69,10 +76,13 @@ else
     echo "pool: release $TAG created in $POOL"
     : > "$W/assets"
 fi
+[ -f "$W/DEPENDS" ] || : > "$W/DEPENDS"
 [ -f "$W/INDEX" ] || printf '# cig package pool index (scripts/publish-packages.sh)\n' > "$W/INDEX"
 
 # ---- what to publish: each recipe's current package file
-: > "$W/new"; : > "$W/upload"; : > "$W/resize"; kept=0; skipped=
+: > "$W/new"; : > "$W/upload"; : > "$W/resize"; : > "$W/deps"; kept=0; skipped=
+# what a package file needs, for DEPENDS; from the very file that is in the pool
+deps_line() { echo "$2$(tar -xzOf "$1" ./.PKGINFO | sed -n 's/^depends="\(.*\)"$/\1/p' | tr -s ' ' | sed 's/^ *\(.\)/ \1/; s/ $//')"; }
 for r in "$REPO"/packages/*/recipe; do
     p=${r%/recipe}; p=${p##*/}
     case " $SKIP " in *" $p "*) continue ;; esac
@@ -88,21 +98,30 @@ for r in "$REPO"/packages/*/recipe; do
         if [ "$old" = "$sha" ] && awk -v f="$base" '!/^#/ && NF == 4 && $1 == f && $4 == 0 { x = 1 } END { exit !x }' "$W/INDEX"; then
             echo "$base $(pkg_kib "$f")" >> "$W/resize"   # listed without its size (published before pkg_kib)
         fi
+        if [ "$old" = "$sha" ] && ! awk -v f="$base" '$1 == f { x = 1 } END { exit !x }' "$W/DEPENDS"; then
+            deps_line "$f" "$base" >> "$W/deps"   # published before there was a DEPENDS
+        fi
         grep -qx "$base" "$W/assets" || echo "$f" >> "$W/upload"   # listed, but its upload had failed
         continue
     fi
     echo "$base $sha $p $(pkg_kib "$f")" >> "$W/new"
     echo "$f" >> "$W/upload"
+    deps_line "$f" "$base" >> "$W/deps"
 done
 [ -z "$skipped" ] || echo "no package for the current recipe (not published):$skipped" | fold -s -w 100
 echo "new: $(wc -l < "$W/new") package files; already in the pool: $kept"
 [ ! -s "$W/resize" ] || echo "sizes added to the index: $(wc -l < "$W/resize") package files"
-[ -s "$W/upload" ] || [ -s "$W/new" ] || [ -s "$W/resize" ] || { echo "nothing to publish"; exit 0; }
+[ ! -s "$W/deps" ] || echo "dependencies added to DEPENDS: $(wc -l < "$W/deps") package files"
+[ -s "$W/upload" ] || [ -s "$W/new" ] || [ -s "$W/resize" ] || [ -s "$W/deps" ] || { echo "nothing to publish"; exit 0; }
+
+cat "$W/deps" >> "$W/DEPENDS"
+cut -d' ' -f1 "$W/DEPENDS" | sort | uniq -d | grep -q . && die "DEPENDS lists a file twice"
 
 # ---- the new index: the old entries, the new ones, a newer date; signed and checked
 {
     printf '# cig package pool index (scripts/publish-packages.sh)\n'
     printf 'date %s\n' "$(date +%s)"
+    printf '# depends %s\n' "$(sha256sum "$W/DEPENDS" | cut -d' ' -f1)"
     awk 'FILENAME == ARGV[1] { kib[$1] = $2; next } !/^#/ && NF == 4 { if ($1 in kib) $4 = kib[$1]; print }' "$W/resize" "$W/INDEX"
     cat "$W/new"
 } > "$W/INDEX.new"
@@ -118,7 +137,7 @@ while read -r f; do
     i=$((i + 1)); echo "[$i/$n] ${f##*/}"
     gh release upload "$TAG" "$f" --repo "$POOL" > /dev/null || die "upload failed: ${f##*/} (run again: what is uploaded is kept)"
 done < "$W/upload"
-gh release upload "$TAG" "$W/INDEX" "$W/INDEX.sig" --repo "$POOL" --clobber > /dev/null || die "the index upload failed (run again)"
+gh release upload "$TAG" "$W/DEPENDS" "$W/INDEX" "$W/INDEX.sig" --repo "$POOL" --clobber > /dev/null || die "the index upload failed (run again)"
 
 # every file the index names must be in the release under exactly that name
 gh release view "$TAG" --repo "$POOL" --json assets --jq '.assets[].name' > "$W/assets"

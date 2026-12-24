@@ -37,7 +37,8 @@ static struct node *find(const char *name)
 }
 
 /* the recipes of names and of everything they need (makedeps: to compile too), in one
- * cigbuild call: "<name> <version-rel> <package file> <depends>... | <makedepends>..." or
+ * cigbuild call (not to compile: with what the pool's signed list says of the prebuilt ones):
+ * "<name> <version-rel> <package file> <depends>... | <makedepends>..." or
  * "<name> ?" */
 void plan_load(const struct strv *names, bool makedeps)
 {
@@ -56,8 +57,7 @@ void plan_more(const struct strv *names, bool makedeps)
 	}
 	av[k++] = (char *)CIGBUILD;
 	av[k++] = "depends";
-	if (makedeps)
-		av[k++] = "-m";
+	av[k++] = makedeps ? "-m" : "-p";
 	for (size_t i = 0; i < names->n; i++)
 		av[k++] = names->v[i];
 	av[k] = NULL;
