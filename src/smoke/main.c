@@ -1296,7 +1296,8 @@ static void settings(void)
 	PKGROOT = xasprintf("%s/usr/pkg", ROOT);
 	INV = xasprintf("%s/INVENTORY", PKGROOT);
 	CIG_VAR = (v = getenv("CIG_VAR")) ? v : "/var/cig";
-	if (setenv("CIG_VAR", CIG_VAR, 1) != 0)
+	/* to cigbuild: this smoke can hand files from one package to another (pkg_depends) */
+	if (setenv("SMOKE_HANDOVER", "1", 1) != 0 || setenv("CIG_VAR", CIG_VAR, 1) != 0)
 		die("setenv: %s", strerror(errno));
 	if ((v = getenv("CIG_REPO"))) {
 		CIG_REPO = v;

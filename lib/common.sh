@@ -959,10 +959,34 @@ pkg_sig() {   # pkg_sig <pkg> <signature URL | ->...: check pinned sources again
     info "$p: signature URLs recorded"
 }
 
+# An update in two steps (developer, 2026-12-24). A smoke from before 0.7.0 cannot move files from
+# one installed package to another, as gcc and gcc-libs need: it refuses. But it asks the release it
+# has just downloaded, so this cigbuild, what there is to update (0.6.0 and older: info, 0.6.1:
+# depends). The answer is smoke itself and what that needs; everything else is "as installed". The
+# new smoke (it sets SMOKE_HANDOVER) then does the rest.
+STEP_ONE="==> smoke itself is updated first. Afterwards run 'smoke update' once more: it updates the rest"
+# _step_one: the packages of the first step, " a b c "; nothing when this is not one
+_step_one() {
+    [ -z "${SMOKE_HANDOVER:-}" ] || return 0
+    case "$CIG_REPO" in "$(readlink -f "$CIG_VAR")"/repo/cig-*) ;; *) return 0 ;; esac
+    [ -n "$(_inv_version cig-tools)" ] || return 0
+    echo " $(SMOKE_HANDOVER=1 pkg_depends cig-tools | cut -d' ' -f1 | tr '\n' ' ')"
+}
+# _held_back <pkg> <first step>: its installed version if it has to wait for the second step
+_held_back() {
+    case "$2" in ""|*" $1 "*) return 0 ;; esac
+    _inv_version "$1"
+}
+_inv_version() { awk -v p="$1" '$1 == p { print $2; exit }' "${SMOKE_ROOT:-}/usr/pkg/INVENTORY" 2>/dev/null || true; }
+
 pkg_info() {
+    local first v
     load_recipe "$1"
+    first=$(_step_one)
+    [ -z "$first" ] || [ "$1" != cig-tools ] || echo "$STEP_ONE" >&2
+    v=$(_held_back "$1" "$first")
     echo "name:     $name"
-    echo "version:  $version-$rel"
+    echo "version:  ${v:-$version-$rel}"
     echo "license:  ${license:--}"
     echo "style:    $style"
     echo "depends:  ${depends:--}"
@@ -980,7 +1004,9 @@ pkg_info() {
 # are going in: what the pool's signed list says they need (its Mesa is built for every GPU: more
 # than the recipe says on this machine)
 pkg_depends() {
-    local m= pool= p l seen=" "
+    local m= pool= p l v first seen=" "
+    first=$(_step_one)
+    [ -z "$first" ] || echo "$STEP_ONE" >&2
     case "${1:-}" in
         -m) m=1; shift ;;
         -p) shift; ! pool_index || pool=1 ;;
@@ -996,6 +1022,7 @@ pkg_depends() {
                fi
                if [ -n "$pool" ] && l=$(pool_depends "${PKGFILE##*/}"); then depends=$l; fi
                echo "$version-$rel ${PKGFILE##*/}" $depends ${m:+"|" $makedepends}); then
+            v=$(_held_back "$p" "$first"); [ -z "$v" ] || l="$v ${l#* }"
             echo "$p $l"
             set -- "$@" $(set -- $l; shift 2; for l in "$@"; do [ "$l" = "|" ] || echo "$l"; done)
         else

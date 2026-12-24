@@ -38,6 +38,7 @@ test: smoke
 	bash test/deps.sh ./smoke
 	bash test/split.sh
 	bash test/pool.sh
+	bash test/twostep.sh
 	bash test/rollback.sh ./smoke
 
 clean:
