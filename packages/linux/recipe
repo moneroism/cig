@@ -104,6 +104,11 @@ do_build() {
         local iwd=${CIG_KERNEL_IWD:-}
         [ -n "$iwd" ] || [ ! -e /usr/lib/iwd/iwd ] || iwd=yes
         [ "$iwd" != yes ] || keep="$keep af_alg algif_hash algif_skcipher cmac ctr ecb cbc des_generic md5 sha1 hmac pkcs8_key_parser"
+        # WireGuard and what wg-quick's firewall rules use, only with wireguard-tools
+        # (CIG_KERNEL_WIREGUARD=yes|no: the installer says so)
+        local wg=${CIG_KERNEL_WIREGUARD:-}
+        [ -n "$wg" ] || [ ! -e /usr/bin/wg ] || wg=yes
+        [ "$wg" != yes ] || keep="$keep wireguard nf_tables nf_conntrack nft_ct nft_fib nft_fib_ipv4 nft_fib_ipv6"
         for m in $keep ${CIG_KERNEL_EXTRA_MODULES:-}; do echo "$m 0 0" >> "$l"; done
         echo "local profile: $(($(wc -l < "$l") - 1)) modules from the running system"
         make LSMOD="$l" localmodconfig < /dev/null

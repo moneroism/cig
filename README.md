@@ -245,6 +245,7 @@ dropped and reported in the build log.
 | `CIG_PROFILE=generic` | build for all common hardware (prebuilt packages, install media) |
 | `CIG_KERNEL_PROFILE=local\|generic` | kernel drivers: this machine (`lsmod`) or everything |
 | `CIG_KERNEL_IWD=yes\|no` | the crypto interface iwd needs, in a kernel for this machine (default: if iwd is installed) |
+| `CIG_KERNEL_WIREGUARD=yes\|no` | WireGuard and the firewall modules `wg-quick` uses, in a kernel for this machine (default: if wireguard-tools is installed) |
 | `CIG_KERNEL_EXTRA_MODULES` | always include these kernel modules |
 | `CIG_KERNEL_CMDLINE_EXTRA` | appended to the built-in command line |
 | `CIG_ROOT` | root device (default `PARTLABEL=cig-root`) |

@@ -847,6 +847,7 @@ void do_install(struct state *s)
 		setenv("CIG_KERNEL_LSMOD", WORKDIR "/lsmod", 1);
 		setenv("CIG_ROOT", root, 1);
 		setenv("CIG_KERNEL_IWD", comp_on(s, "iwd") ? "yes" : "no", 1);   /* its crypto interface */
+		setenv("CIG_KERNEL_WIREGUARD", comp_on(s, "wireguard-tools") ? "yes" : "no", 1);
 		RUN(s->cigbuild, "build", "linux");
 		unsetenv("CIG_KERNEL_IWD");
 		unsetenv("CIG_KERNEL_PROFILE");

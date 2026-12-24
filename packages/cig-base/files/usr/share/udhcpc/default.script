@@ -20,7 +20,16 @@ case "$1" in
                 ip -4 route add default via "$1" dev "$interface"
             fi
         fi
-        if [ -f /etc/resolv.conf.static ]; then
+        if command -v resolvconf >/dev/null; then
+            # it writes /etc/resolv.conf: a VPN's server, set by wg-quick, survives a renewed lease
+            if [ -f /etc/resolv.conf.static ]; then
+                cat /etc/resolv.conf.static
+            else
+                [ -n "$domain" ] && echo "search $domain"
+                for d in $dns; do echo "nameserver $d"; done
+            fi | resolvconf -a "$interface" 2>/dev/null ||
+                resolvconf -u   # the file was written by something else until now: take it over
+        elif [ -f /etc/resolv.conf.static ]; then
             cp /etc/resolv.conf.static /etc/resolv.conf
         else
             {

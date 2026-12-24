@@ -1,0 +1,15 @@
+# torsocks - sends one program that has no proxy setting through Tor: torsocks <program>
+#
+# It works by preloading a library: a program that makes its own system calls (Go programs) or is
+# linked statically goes around it, out directly. UDP is refused.
+name=torsocks
+version=2.5.0
+license="GPL-2.0-or-later"
+source="https://gitlab.torproject.org/tpo/core/torsocks/-/archive/v$version/torsocks-v$version.tar.gz"
+sha256="0fc8e18f2dc2e12f1129054f6d5acc7ecc3f0345bb57ed653fc8c6674e6ecc7e"
+wrksrc="torsocks-v$version"
+depends="tor"
+makedepends="autoconf automake libtool"
+style=gnu
+group="privacy"
+pre_build() { ./autogen.sh; }

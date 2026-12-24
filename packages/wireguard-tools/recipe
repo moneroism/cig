@@ -1,0 +1,32 @@
+# wireguard-tools - VPN: your own server, or Mullvad's and Proton's config files (wg-quick up <name>)
+#
+# The provider sees what your network's operator saw before. Its file goes to
+# /etc/wireguard/<name>.conf (root only), then as root: wg-quick up <name>, wg-quick down <name>.
+# Nothing connects by itself. The VPN providers' own programs are not needed.
+name=wireguard-tools
+version=1.0.20260223
+license="GPL-2.0-only"
+# the archive from the project's mirror (its own server often answers with an error page); it has to
+# be the tree of the tag signed by the author, which comes from that server
+source="wireguard-tools-$version.tar.gz::https://github.com/WireGuard/wireguard-tools/archive/refs/tags/v$version.tar.gz"
+signature="tag=https://git.zx2c4.com/wireguard-tools#v$version"
+keys="AB9942E6D4A4CFC3412620A749FC7012A5DE03AE"
+sha256="859f8af03702db5e5c43f8ece77f5ebef40a2f4627c3e03997a031d4940ea9bc"
+depends="bash iproute2 nftables openresolv"
+style=custom
+group="privacy"
+_make() { make -C src WITH_BASHCOMPLETION=no WITH_WGQUICK=yes WITH_SYSTEMDUNITS=no RUNSTATEDIR=/run "$@"; }
+do_build() { _make; }
+do_install() { _make DESTDIR="$DEST" install; }
+post_install() {
+    install -d -m 700 /etc/wireguard
+    # a kernel compiled for this machine has WireGuard only if wg was there already
+    # (packages/linux: CIG_KERNEL_WIREGUARD). Said for the newest kernel, the one that boots next
+    local k
+    k=$(ls -dt /usr/lib/modules/*/ 2>/dev/null | head -n 1)
+    if [ -f "${k}modules.builtin" ] && [ ! -f "${k}kernel/drivers/net/wireguard/wireguard.ko" ] &&
+       ! grep -q '/wireguard\.ko$' "${k}modules.builtin"; then
+        echo "WireGuard cannot work with this kernel yet: it was compiled without it."
+        echo "Compile it again, once: cigbuild rebuild linux    then restart."
+    fi
+}

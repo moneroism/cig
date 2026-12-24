@@ -1,0 +1,26 @@
+# iproute2 - the full ip command; BusyBox's own cannot make the routing rules wg-quick needs
+#
+# Only ip: tc, bridge, ss and the rest of the collection are left out.
+name=iproute2
+version=7.4.0
+license="GPL-2.0-or-later"
+source="https://cdn.kernel.org/pub/linux/utils/net/iproute2/iproute2-$version.tar.xz"
+signature="https://cdn.kernel.org/pub/linux/utils/net/iproute2/iproute2-$version.tar.sign"
+keys="9F6FC345B05BE7E766B83C8F80A77F6095CDE47E"
+sha256="4aeec92e1997e8a01ed67dd3677f243dd8c4342f972e82e7cd57dfdad92ec250"
+depends="libmnl"
+makedepends="pkgconf bison flex"
+style=custom
+do_build() {
+    # its configure takes whatever libraries the building machine has: it may see only libmnl
+    printf '#!/bin/sh\ncase " $* " in *" libmnl "*) exec pkg-config "$@" ;; esac\nexit 1\n' > only-libmnl
+    chmod 755 only-libmnl
+    PKG_CONFIG="$PWD/only-libmnl" ./configure --prefix /usr --libbpf_force off
+    make SUBDIRS="lib ip" CCOPTS="$CFLAGS"
+}
+do_install() {
+    install -D -m 755 ip/ip "$DEST/usr/sbin/ip"
+    mkdir -p "$DEST/usr/share/iproute2" "$DEST/usr/share/man/man8"
+    find etc/iproute2 -maxdepth 1 -type f -exec install -m 644 {} "$DEST/usr/share/iproute2/" \;
+    install -m 644 man/man8/ip*.8 "$DEST/usr/share/man/man8/"
+}

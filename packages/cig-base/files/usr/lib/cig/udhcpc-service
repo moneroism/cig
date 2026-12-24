@@ -12,6 +12,12 @@ ip link set "$i" up 2>/dev/null
 # (resolv.conf) and /dev/null only. A pledge without the Linux promises (cig-tools older than
 # this cig-base) starts it as before.
 set -- udhcpc -f -i "$i"
+# openresolv (a VPN's DNS): its state too, with the permissions it sets
+rc= attr=
+if [ -x /usr/sbin/resolvconf ]; then
+    mkdir -p /run/resolvconf
+    rc="-v rwc:/run/resolvconf" attr=" fattr"
+fi
 pledge -l 2>/dev/null | grep -q '^vt:' &&
-    set -- pledge -p "stdio rpath wpath cpath inet proc exec route bpf" -v rw:/dev/null -v rwc:/etc -- "$@"
+    set -- pledge -p "stdio rpath wpath cpath inet proc exec route bpf$attr" -v rw:/dev/null -v rwc:/etc $rc -- "$@"
 exec "$@" 2>&1

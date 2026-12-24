@@ -1,0 +1,19 @@
+# nftables - nft, the kernel's firewall rules (wg-quick uses it against leaks past the tunnel)
+#
+# Only the program: no rules and no service come with it, nothing is filtered by installing it.
+name=nftables
+version=1.1.7
+license="GPL-2.0-only"
+source="https://www.netfilter.org/pub/nftables/nftables-$version.tar.xz"
+signature="https://www.netfilter.org/pub/nftables/nftables-$version.tar.xz.sig"
+keys="8C5F7146A1757A65E2422A94D70D1A666ACF2B21"
+sha256="a6fbf060d8d4fff001517a2b94f356bb4366bfbf0ba366366f9d27cc38caa58f"
+depends="libmnl libnftnl"
+makedepends="pkgconf bison flex"
+style=gnu
+# its own small copy of gmp instead of the library; no interactive mode, no JSON
+configure_args="--with-mini-gmp --without-cli --without-json --without-xtables --disable-debug --disable-man-doc"
+do_install() {
+    make DESTDIR="$DEST" install
+    rm -rf "$DEST/usr/share/doc" "$DEST/usr/share/nftables" "$DEST/usr/lib/systemd"
+}

@@ -56,6 +56,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | Package | Why authenticity is not established | Way out |
 |---|---|---|
 | boost | no signature found for its releases (checksum files on the same host only). Compiled into i2pd only: no installed system has the package | a signed release or tag |
+| torsocks | its newest tag (2.5.0) carries no signature, and the archive comes from the Tor Project's own GitLab without one | a signed tag, as the project made up to 2.3.0 |
 | libpng | release files (SourceForge) unsigned; the git tags are signed, but the current key (1FED507E…B292C64843FF5BCF) is published only on GitHub and not certified by the maintainer's keyserver key (F57A5503…C9E384533403C2F8) | maintainer publishes the key on a keyserver or cross-certifies it |
 | libxml2 | GNOME does not sign tarballs; its sha256sum file is on the same host (the pin matches it) | signed git tags with an independently published key |
 | glib | GNOME's release tarball is not the signed tag's tree (it bundles subprojects); GNOME does not sign tarballs | build from the signed tag with its subprojects pinned |
@@ -145,6 +146,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | hwdata | github.com | signed git tag (archive = tag tree) |
 | i2pd | github.com | signed git tag (archive = tag tree) |
 | iniparser | gitlab.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| iproute2 | cdn.kernel.org | upstream GPG signature |
 | iwd | cdn.kernel.org | upstream GPG signature |
 | jq | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | json-c | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -164,6 +166,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | libisofs | files.libburnia-project.org | upstream GPG signature |
 | libjpeg-turbo | github.com | upstream GPG signature |
 | libksba | gnupg.org | upstream GPG signature |
+| libmnl | www.netfilter.org | upstream GPG signature |
+| libnftnl | www.netfilter.org | upstream GPG signature |
 | libnl | github.com | upstream GPG signature |
 | libpng | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | libtasn1 | ftp.gnu.org | upstream GPG signature |
@@ -194,11 +198,13 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | nano | www.nano-editor.org | upstream GPG signature |
 | ncurses | ftp.gnu.org | upstream GPG signature |
 | nettle | ftp.gnu.org | upstream GPG signature |
+| nftables | www.netfilter.org | upstream GPG signature |
 | nnn | github.com | upstream GPG signature |
 | nodejs | nodejs.org | signed checksum file |
 | npth | gnupg.org | upstream GPG signature |
 | nss | archive.mozilla.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | opendoas | github.com | upstream GPG signature |
+| openresolv | github.com | upstream GPG signature |
 | openssh | cdn.openbsd.org | upstream GPG signature |
 | openssl | github.com | upstream GPG signature |
 | pango | download.gnome.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -236,6 +242,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | tllist | codeberg.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | tmux | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | tor | dist.torproject.org | signed checksum file |
+| torsocks | gitlab.torproject.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | tree | oldmanprogrammer.net | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | typescript-go | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | typescript-go | proxy.golang.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -246,6 +253,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | vulkan-loader | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | wayland-protocols | gitlab.freedesktop.org | upstream GPG signature |
 | wayland | gitlab.freedesktop.org | upstream GPG signature |
+| wireguard-tools | github.com | signed git tag (archive = tag tree) |
 | wireless-regdb | cdn.kernel.org | upstream GPG signature |
 | wl-clipboard | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | wlroots | gitlab.freedesktop.org | upstream GPG signature |
@@ -258,4 +266,4 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | zlib | github.com | upstream GPG signature |
 | zstd | github.com | upstream GPG signature |
 
-109 sources verified, 520 flagged.
+115 sources verified, 521 flagged.

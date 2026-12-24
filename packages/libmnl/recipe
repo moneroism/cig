@@ -1,0 +1,9 @@
+# libmnl - small netlink library (needed by nftables and iproute2)
+name=libmnl
+version=1.0.5
+license="LGPL-2.1-or-later"
+source="https://www.netfilter.org/pub/libmnl/libmnl-$version.tar.bz2"
+signature="https://www.netfilter.org/pub/libmnl/libmnl-$version.tar.bz2.sig"
+keys="37D964ACC04981C75500FB9BD55D978A8A1420E4"
+sha256="274b9b919ef3152bfb3da3a13c950dd60d6e2bcd54230ffeca298d03b40d0525"
+style=gnu

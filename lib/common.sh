@@ -771,7 +771,8 @@ verify_source() {
             tar -xf "$f" -C "$t/arc"
             top=$(find "$t/arc" -mindepth 1 -maxdepth 1)
             [ "$(echo "$top" | wc -l)" -eq 1 ] && [ -d "$top" ] || top="$t/arc"
-            if ! diff -r "$t/tag" "$top" > "$t/diff" 2>&1; then
+            # links are compared as links: one may lead nowhere before the build (wireguard-tools)
+            if ! diff -r --no-dereference "$t/tag" "$top" > "$t/diff" 2>&1; then
                 head -n 5 "$t/diff" >&2; rm -rf "$t"
                 die "$(basename "$f") does not hold exactly the signed tag $tag"
             fi

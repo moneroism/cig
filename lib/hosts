@@ -31,6 +31,9 @@ musl.libc.org               musl
 dl-cdn.alpinelinux.org      Alpine Linux's packages (cigbuild alpine: checked against Alpine's signed index)
 nlnetlabs.nl                unbound
 dist.torproject.org         Tor
+gitlab.torproject.org       Tor Project (torsocks)
+www.netfilter.org           netfilter (nftables, libnftnl, libmnl)
+git.zx2c4.com               WireGuard
 cdn.openbsd.org             OpenSSH (OpenBSD)
 curl.se                     curl, ca-certificates
 www.python.org              Python
