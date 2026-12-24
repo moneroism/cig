@@ -508,6 +508,9 @@ never ticked by default, in a Privacy category of the installer's component scre
 - What the descriptions have to say: neither makes the whole system anonymous, only programs that are
   told to use its proxy; Tor reaches normal websites and onion services, I2P is mainly a network of its
   own; a network's operator can see that they are used; i2pd passes on other people's traffic by default.
+- The Privacy category also has unbound, torsocks and wireguard-tools (upstream's wg-quick with iproute2, nftables,
+  openresolv, for Mullvad's, Proton's or an own server's file), and from Alpine, labelled so: KeePassXC,
+  Numberstation, Thunderbird, LibreWolf (decided 2026-12-24; nothing ticked by default except unbound).
 - Decided (2026-12-24): both in 0.7.0, Boost comes in as a library for i2pd, flagged in `docs/sources.md`. The
   installer asks whether a ticked one starts at every boot. unbound moves into Privacy too, with other
   privacy tools; packages from Alpine carry a small "alpine" label wherever the installer lists them.
