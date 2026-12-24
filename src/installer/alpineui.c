@@ -70,7 +70,7 @@ static bool skipped(const struct state *s, const char *name)
 	return cig;
 }
 
-static bool chosen(const struct state *s, const char *name)
+bool alpine_chosen(const struct state *s, const char *name)
 {
 	if (!s->alpine)
 		return false;
@@ -79,6 +79,53 @@ static bool chosen(const struct state *s, const char *name)
 	free(hay);
 	free(needle);
 	return hit;
+}
+
+void alpine_choose(struct state *s, const char *name, bool on)
+{
+	if (alpine_chosen(s, name) == on)
+		return;
+	char *old = s->alpine ? s->alpine : xstrdup(""), *list = NULL, *save = NULL;
+	if (on) {
+		list = xasprintf("%s %s", old, name);
+	} else {
+		list = xstrdup("");
+		for (char *w = strtok_r(old, " ", &save); w; w = strtok_r(NULL, " ", &save))
+			if (strcmp(w, name)) {
+				char *l = xasprintf("%s %s", list, w);
+				free(list);
+				list = l;
+			}
+	}
+	free(old);
+	s->alpine = list;
+}
+
+/* <share>/alpine-featured: "<category> <package> <description>" per line. None without Alpine's key */
+int alpine_featured(const struct state *s, struct featured **out)
+{
+	char *f = xasprintf("%s/alpine-featured", s->share), *text = alpine_keys(s) ? read_text(f) : NULL, *save = NULL;
+	struct featured *v = NULL;
+	int n = 0;
+	for (char *l = text ? strtok_r(text, "\n", &save) : NULL; l; l = strtok_r(NULL, "\n", &save)) {
+		char *name = strchr(l, ' '), *desc = name ? strchr(name + 1, ' ') : NULL;
+		if (*l == '#' || !desc)
+			continue;
+		*name++ = '\0';
+		*desc++ = '\0';
+		if (!alpine_name_ok(name) || skipped(s, name))   /* cig has a recipe for it by now */
+			continue;
+		struct featured *nv = realloc(v, (size_t)(n + 1) * sizeof(*v));
+		if (!nv)
+			exit(1);
+		v = nv;
+		v[n].group = l;   /* the text stays allocated: the entries point into it */
+		v[n].name = name;
+		v[n++].desc = xasprintf("   alpine  %s", desc);
+	}
+	free(f);
+	*out = v;
+	return n;
 }
 
 /* case-insensitive substring */
@@ -209,7 +256,7 @@ void alpine_screen(struct state *s)
 		bool *on = xmalloc((size_t)(nall + 1) * sizeof(bool));
 		int m = 0;
 		for (int i = 0; i < nall; i++) {
-			bool c = chosen(s, all[i].name);
+			bool c = alpine_chosen(s, all[i].name);
 			if (!c && !has(all[i].name, word) && !has(all[i].desc, word))
 				continue;
 			names[m] = all[i].name;

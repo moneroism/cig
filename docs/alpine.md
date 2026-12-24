@@ -38,7 +38,9 @@ section opens) and ticks packages in a list, marked "prebuilt by Alpine, not com
 are imported with `cigbuild alpine` and installed after cig's own packages, for the new system:
 its libraries decide what else comes from Alpine, and the local recipes stay in its
 `/var/cig/local/packages`. One that fails is skipped and named at the end, like a component.
-Answers file: `alpine = jq htop`. Both need Alpine's key on the medium and a network connection
+Answers file: `alpine = jq htop`.
+A few are also listed under **Components** in their category, labelled "alpine" and never ticked by
+default (`alpine-featured`: KeePassXC, Numberstation, Thunderbird, LibreWolf under Privacy). Both need Alpine's key on the medium and a network connection
 during the install.
 
 ## What is checked

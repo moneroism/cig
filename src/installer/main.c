@@ -114,20 +114,42 @@ static void identity_screen(struct state *s)
 
 static void components_screen(struct state *s)
 {
-	size_t m = (size_t)(s->ncomp ? s->ncomp : 1);
+	/* cig's own, and in the same categories the featured packages from Alpine (alpine-featured) */
+	static struct featured *feat;
+	static int nfeat = -1;
+	if (nfeat < 0)
+		nfeat = alpine_featured(s, &feat);
+	size_t m = (size_t)(s->ncomp + nfeat + 1);
+	int *comp = xmalloc(m * sizeof(int)), nrow = 0;   /* >= 0 a component, < 0 a featured package */
 	const char **groups = xmalloc(m * sizeof(char *)), **names = xmalloc(m * sizeof(char *));
 	const char **descs = xmalloc(m * sizeof(char *));
 	bool *on = xmalloc(m * sizeof(bool));
 	for (int i = 0; i < s->ncomp; i++) {
-		groups[i] = s->comps[i].group;
-		names[i] = s->comps[i].name;
-		descs[i] = s->comps[i].desc;
-		on[i] = s->comps[i].on;
+		groups[nrow] = s->comps[i].group;
+		names[nrow] = s->comps[i].name;
+		descs[nrow] = s->comps[i].desc;
+		on[nrow] = s->comps[i].on;
+		comp[nrow++] = i;
+		if (i + 1 < s->ncomp && !strcmp(s->comps[i].group, s->comps[i + 1].group))
+			continue;
+		for (int f = 0; f < nfeat; f++)   /* the end of a category */
+			if (!strcmp(feat[f].group, s->comps[i].group)) {
+				groups[nrow] = s->comps[i].group;
+				names[nrow] = feat[f].name;
+				descs[nrow] = feat[f].desc;
+				on[nrow] = alpine_chosen(s, feat[f].name);
+				comp[nrow++] = -1 - f;
+			}
 	}
 	char *text = xasprintf("Always installed: %s\nSizes: installed, with what a component needs beyond these", s->base);
-	ui_catalog("Components", text, groups, names, descs, on, s->ncomp);
-	for (int i = 0; i < s->ncomp; i++)
-		s->comps[i].on = on[i];
+	ui_catalog("Components", text, groups, names, descs, on, nrow);
+	for (int i = 0; i < nrow; i++) {
+		if (comp[i] >= 0)
+			s->comps[comp[i]].on = on[i];
+		else
+			alpine_choose(s, names[i], on[i]);
+	}
+	free(comp);
 	/* chosen services that do not start by themselves: at every boot? */
 	int nask = 0;
 	for (int i = 0; i < s->ncomp; i++)
