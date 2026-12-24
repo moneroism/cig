@@ -244,6 +244,13 @@ elf() {   # elf <functions the library has>...: package l (the library) and p (n
 }
 new; pkg l; pkg p 'depends=l'; elf f g; s add -p -y p; st=$?
 ok "a program that finds all its functions: nothing said" '[ $st = 0 ] && ! grep -q "does not" "$T/out"'
+new; pkg m; pkg l 'depends=m'; pkg p 'depends=l'; elf f g; mkdir -p "$T/e/m/usr/lib"   # l needs h from m, and has over 1 MB of names
+echo 'void h(void){}' | cc -shared -fPIC -nostdlib -x c - -Wl,-soname,libm2.so -o "$T/e/m/usr/lib/libm2.so"
+{ echo 'void h(void); void f(void){h();} void g(void){}'; awk 'BEGIN { x = sprintf("%200s", ""); gsub(/ /, "x", x); for (i = 0; i < 6000; i++) print "int " x i ";" }'; } | cc -shared -fPIC -nostdlib -x c - -x none "$T/e/m/usr/lib/libm2.so" -Wl,-soname,liba.so -o "$T/e/l/usr/lib/liba.so"
+for x in l m; do printf 'name=%s\nversion=1\nrel=1\ndepends="%s"\nconfig_files=""\nlink_dirs=""\ncopy_files=""\n' $x "$([ $x = m ] || echo m)" > "$T/e/$x/.PKGINFO"
+    ( cd "$T/e/$x" && find usr -type f | sort > .FILES ); tar -C "$T/e/$x" -czf "$T/var/pkgs/$x-1-1.tar.gz" .; done
+s add -p -y p; st=$?
+ok "a library with very many names (LLVM) is read whole" '[ $st = 0 ] && [ "$(have)" = "l m p" ] && ! grep -q "does not" "$T/out"'
 new; pkg l; pkg p 'depends=l'; elf f; s add -p -y p; st=$?
 ok "a library without a function the program needs: said" '[ $st = 0 ] && grep -q "/usr/bin/p does not start: its libraries lack g$\|/p/1-1-.*/bin/p does not start: its libraries lack g" "$T/out"'
 

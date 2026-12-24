@@ -228,7 +228,9 @@ void elf_needed(const char *path, struct strv *out, struct strv *runpath)
 	for (int i = 0; i < eh.e_phnum; i++)   /* the string table's address -> file offset */
 		if (ph[i].p_type == PT_LOAD && strtab >= ph[i].p_vaddr && strtab < ph[i].p_vaddr + ph[i].p_filesz)
 			stroff = strtab - ph[i].p_vaddr + ph[i].p_offset;
-	if (!nneed || !stroff || !strsz || strsz > (1u << 20) || fseek(f, (long)stroff, SEEK_SET) != 0)
+	/* libLLVM's names are several MB: only more than the file holds is refused */
+	if (!nneed || !stroff || !strsz || fseek(f, 0, SEEK_END) != 0 || ftell(f) < 0 ||
+	    strsz > (uint64_t)ftell(f) || fseek(f, (long)stroff, SEEK_SET) != 0)
 		goto done;
 	str = xmalloc(strsz + 1);
 	if (fread(str, 1, strsz, f) != strsz)
