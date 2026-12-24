@@ -363,6 +363,8 @@ int audit(bool quick)
 	}
 	if (!inv_sealed())
 		flag("INVENTORY was changed outside smoke (checksum mismatch; smoke seal shows the change and accepts it)");
+	if (pending_show())
+		flag("a change to the system did not finish");
 	for (size_t i = 0; i < inv_count(); i++)
 		map_put(&folder, inv_at(i)->name, inv_at(i)->folder);
 	{

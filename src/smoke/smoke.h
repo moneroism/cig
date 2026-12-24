@@ -102,6 +102,12 @@ char *link_owner(const char *path);
 char *link_dir_top(const char *p, const char *globs);
 char *meta_field(const char *text, const char *key);
 
+/* pending.c: an add or update that does not finish leaves a note */
+bool pending_show(void);
+void pending_begin(const char *what);
+void pending_end(void);
+void pending_forget(void);
+
 /* claims.c: which package owns which path */
 void claims_check(const struct strv *order);   /* before the first install; dies on a conflict */
 size_t claims_check_one(const char *name, const struct strv *files, const char *linkdirs);

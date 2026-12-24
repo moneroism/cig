@@ -57,9 +57,10 @@ For 0.7.0, in this order:
    count too. In an update a file may move from one package to another, whichever goes in first; a
    folder with files no package owns is never replaced. A compiled package's files are not known before
    it is built: it is checked right before it goes in.
-2. **A failed compile leaves the dependencies installed so far** (reason *dependency*, so `smoke autoremove`
-   takes them). Plan: a journal `/usr/pkg/PENDING` with the packages this command added; on failure
-   or at the next start smoke offers to remove them.
+2. **A change that stops halfway** (done, `src/smoke/pending.c`): a failed `smoke add` names the packages it
+   installed that nothing needs now, and `smoke autoremove` takes them, build tools too. While an add or
+   update changes the system there is a note in `/usr/pkg/PENDING`; after a power cut or a failed
+   update `smoke audit` and the next command report it, and `smoke update` finishes the rest.
 3. **An update is not one transaction.** Each package switches atomically, the set does not. Plan: keep
    the previous folder of each package until the whole update and its library check passed, then drop
    them; `smoke rollback` switches the links and the inventory back. It needs disk space for one old copy

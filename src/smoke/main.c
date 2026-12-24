@@ -787,13 +787,16 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 		puts("Build tools (compiler, make, ...) are not installed; they are needed to compile.");
 		if (yes || ask_yn("Install build tools now?", false)) {
 			struct strv tools = { 0 }, all = { 0 };
+			char *what = xasprintf("smoke add %s", name);
 			use_prebuilt(true);   /* nothing can compile them yet */
 			sv_push(&tools, "build-tools");
 			plan_load(&tools, false);
 			plan_order(&tools, false, false, &all);
 			if (!get_prebuilt(&tools, &all, yes))
 				die("%s: not compiled (no build tools)", name);
+			pending_begin(what);
 			install_pkg("build-tools", "explicit");
+			free(what);
 			use_prebuilt(false);
 			sv_free(&tools); sv_free(&all);
 		} else
@@ -849,7 +852,10 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 			unlink(s);
 			free(s);
 		}
+		char *what = xasprintf("smoke add %s", name);
+		pending_begin(what);
 		install_pkg(name, "explicit");
+		free(what);
 	}
 	free(out); free(version); free(src); free(sig); free(f);
 	sv_free(&me); sv_free(&order);
@@ -1014,6 +1020,8 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 
 	if (!todo.n) {
 		puts("Everything installed matches its recipe.");
+		if (!argc && !check)
+			pending_forget();
 		sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
 		return 0;
 	}
@@ -1058,11 +1066,20 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		claims_check(&going);
 	}
 	orphans(&left);
+	char *what = xstrdup("smoke update");
+	for (int i = 0; i < argc; i++) {
+		char *t = xasprintf("%s %s", what, argv[i]);
+		free(what);
+		what = t;
+	}
+	pending_begin(what);
+	free(what);
 	for (size_t i = 0; i < going.n; i++) {
 		claims_coming(&going, i + 1);
 		install_pkg(going.v[i], inv_get(going.v[i]) ? "keep" : "dependency");
 	}
 	claims_coming(NULL, 0);
+	pending_end();
 	info("%zu package(s) updated", todo.n);
 	orphans(&unneeded);
 	for (size_t i = 0; i < unneeded.n; i++)
@@ -1382,6 +1399,7 @@ int main(int argc, char **argv)
 		 * the building one, which keeps them for the next package */
 		if (!*ROOT && remove_build_deps())
 			busybox_links();
+		pending_end();
 	} else if (!strcmp(cmd, "install")) {   /* internal: used by cigbuild (--as <reason>) */
 		const char *reason = args[1];
 		/* an INVENTORY field: anything else (a space) would make the file unreadable */
@@ -1403,6 +1421,7 @@ int main(int argc, char **argv)
 	} else if (!strcmp(cmd, "autoremove")) {
 		size_t before = inv_count();
 		autoremove(NULL);
+		remove_build_deps();   /* a failed add leaves them */
 		if (inv_count() != before)
 			busybox_links();
 	} else if (!strcmp(cmd, "update")) {

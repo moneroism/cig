@@ -275,7 +275,7 @@ smoke add [-c] [-y] <url>      a forge repository: cig's recipe for it, or a dra
 smoke install ...              the same as smoke add
 smoke remove  <pkg>...         remove, then its own dependencies nothing needs any more
                                (musl, busybox, linux, ...: only with --essential)
-smoke autoremove               remove every orphaned dependency
+smoke autoremove               remove every orphaned dependency, and build tools a failed add left
 smoke update [-c|-p] [-y] [<pkg>...]
                                rebuild packages whose recipe changed (dependencies first),
                                report newer upstream releases, then check that every

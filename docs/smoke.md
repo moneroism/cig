@@ -39,7 +39,8 @@ smoke search <word>           cig's recipes and Alpine's packages       (done)
 smoke why <pkg>               why a package is installed                (done)
 smoke files <pkg>             files of a package                        (done)
 smoke mark <reason> <pkg>     explicit | dependency | build             (done)
-smoke autoremove              remove every orphaned dependency         (done)
+smoke autoremove              remove every orphaned dependency,        (done)
+                              and build tools a failed add left
 smoke audit [--quick]         check the system against the inventory    (done; --quick
                               skips checksums and unlisted package files)
 smoke seal                    accept an inventory changed outside smoke (done; shows

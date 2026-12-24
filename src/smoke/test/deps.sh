@@ -208,6 +208,24 @@ ok "why: a circle among installed packages ends" '[ $st = 0 ] && grep -q "see ab
 new; pkg a 'depends=b'; pkg b 'depends=c'; pkg c; s add -p -y a; s why c
 ok "why: one line per step, indented" 'grep -q "^    needed by a (explicit)" "$T/out" && ! grep -q "needed by .*needed by" "$T/out"'
 
+new; pkg a 'depends="b c"'; pkg b; pkg c 'broken=1'; s add -c -y a; st=$?
+ok "a failed compile: what it left is named" '[ $st = 1 ] && grep -q "needed by nothing now: b " "$T/out" && [ ! -e "$T/r/usr/pkg/PENDING" ] && [ "$(have)" = b ]'
+s autoremove; st=$?
+ok "autoremove takes it away" '[ $st = 0 ] && [ -z "$(have)" ]'
+
+die_in='[ "$cmd" != build ] || [ $version = 1 ] || kill -9 $PPID'   # the recipe ends smoke, like a power cut
+new; pkg a; pkg b 'depends=a'; s add -c -y b
+pkg a 'version=2'; pkg b 'version=2' 'depends=a' "$die_in"; { s update -c -y; st=$?; } 2> /dev/null
+ok "an update cut off halfway leaves a note" '[ $st = 137 ] && [ "$(head -1 "$T/r/usr/pkg/PENDING")" = "smoke update" ]'
+s audit; st=$?
+ok "audit reports it" '[ $st = 1 ] && grep -q "smoke update. did not finish" "$T/out"'
+pkg c; s add -c -y c; st=$?
+ok "an add in between works and keeps the note" '[ $st = 0 ] && [ "$(have)" = "a b c" ] && [ -e "$T/r/usr/pkg/PENDING" ]'
+pkg b 'version=2' 'depends=a'; s update -c -y; st=$?
+ok "the next update finishes it" '[ $st = 0 ] && [ ! -e "$T/r/usr/pkg/PENDING" ] && readlink "$T/r/usr/share/b" | grep -q "/b/2-1-"'
+s audit; ! grep -q "did not finish" "$T/out"; st=$?
+ok "and audit is quiet again" '[ $st = 0 ]'
+
 new; s update --check; st=$?
 ok "update with nothing installed" '[ $st = 0 ]'
 
