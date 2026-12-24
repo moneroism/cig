@@ -30,6 +30,7 @@ asan:
 # dependency resolution against made-up packages (no root, no network)
 test: smoke
 	bash test/deps.sh ./smoke
+	bash test/split.sh
 
 clean:
 	rm -f smoke $(OBJ)

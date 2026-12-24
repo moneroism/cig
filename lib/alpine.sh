@@ -151,6 +151,26 @@ lib_owner() {
     case "$t" in /usr/pkg/*) t=${t#/usr/pkg/}; echo "${t%%/*}" ;; *) return 1 ;; esac
 }
 
+# own_libs <index record>: true if cig's gcc-libs has every library this Alpine package provides
+# (libstdc++, libgcc, libgomp, ...), each at least as new: gcc-libs then goes in instead. The two
+# could never both be there (the same files), and gcc needs its own. The versions are those of
+# the file names in gcc-libs' recipe, as in Alpine's index (so:libstdc++.so.6=6.0.36)
+own_libs() {
+    local w so v have f n=0 files
+    files=$(load_recipe gcc-libs > /dev/null 2>&1; echo $split_files)
+    for w in $(field p "$1"); do
+        case "$w" in so:*=*) ;; so:*) return 1 ;; *) continue ;; esac
+        so=${w#so:}; v=${so#*=}; so=${so%%=*}; have=
+        case " $files " in *"/$so "*) ;; *) return 1 ;; esac
+        for f in $files; do   # the longest name of this library: libstdc++.so.6.0.36
+            case "$f" in */"${so%%.so.*}".so.*) f=${f##*.so.}; [ ${#f} -le ${#have} ] || have=$f ;; esac
+        done
+        [ "$(printf '%s\n' "$v" "$have" | ver_sort | tail -n 1)" = "$have" ] || return 1
+        n=$((n + 1))
+    done
+    [ $n -gt 0 ]
+}
+
 ALPINE_DONE=" "
 # alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
 alpine_import() {
@@ -161,6 +181,7 @@ alpine_import() {
     repo=$FOUND_REPO; rec=$FOUND_REC
     P=$(field P "$rec"); V=$(field V "$rec"); C=$(field C "$rec"); D=$(field D "$rec")
     L=$(field L "$rec"); T=$(field T "$rec")
+    ! own_libs "$rec" || die "$P: cig has these libraries itself: smoke add gcc-libs"
     [ "$(field A "$rec")" = x86_64 ] || [ "$(field A "$rec")" = noarch ] || die "$P: not for x86_64"
     case "$P$V" in *[!A-Za-z0-9+._-]*) die "$P $V: odd characters" ;; esac
     # these go into a recipe that cigbuild sources as root: nothing the shell would act on
@@ -180,6 +201,7 @@ alpine_import() {
                 if owner=$(lib_owner "${dn#so:}"); then deps="$deps $owner"
                 else
                     alpine_find p "$dn" || die "$P needs $dn: nothing in Alpine provides it"
+                    if own_libs "$FOUND_REC"; then deps="$deps gcc-libs"; continue; fi
                     prov=$(field P "$FOUND_REC")
                     alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")"
                 fi ;;
@@ -197,6 +219,7 @@ alpine_import() {
                     elif alpine_find p "$dn"; then prov=$(field P "$FOUND_REC")
                     else die "$P needs $dn: no such package in Alpine $ALPINE_BRANCH, and none provides it"; fi
                     if [ -f "$CIG_REPO/packages/$prov/recipe" ]; then deps="$deps $prov"
+                    elif own_libs "$FOUND_REC"; then deps="$deps gcc-libs"
                     else alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")"; fi
                 fi ;;
         esac

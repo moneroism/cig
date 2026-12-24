@@ -215,23 +215,50 @@ static void claim_installed(struct claims *c, const struct strv *order, size_t f
 /* the packages of an update that are still to come (their order from place first on) */
 static const struct strv *coming;
 static size_t coming_first;
+static bool coming_proven;
 
-void claims_coming(const struct strv *order, size_t first)
+void claims_coming(const struct strv *order, size_t first, bool proven)
 {
 	coming = order;
 	coming_first = first;
+	coming_proven = proven;
+}
+
+/* the files of a package that is not installed yet; false if its package file is not there */
+static bool claim_package(struct claims *c, const char *name, size_t from)
+{
+	const char *f = plan_file(name), *known = f ? package_text(f) : NULL;
+	struct strv files = { 0 };
+	if (!known)
+		return false;
+	char *text = xstrdup(known);
+	char *dirs = meta_field(text, "link_dirs"), *save = NULL;
+	for (char *l = strtok_r(text, "\n", &save); l; l = strtok_r(NULL, "\n", &save))
+		if (starts_with(l, "usr/"))
+			sv_push(&files, l);
+	claim_files(c, &files, dirs, name, from, FOREVER);
+	sv_free(&files);
+	free(dirs); free(text);
+	return true;
 }
 
 /* may name put these files into /usr now? The number of conflicts, each one shown */
 size_t claims_check_one(const char *name, const struct strv *files, const char *linkdirs)
 {
 	struct claims c = { 0 };
-	claim_installed(&c, coming, coming_first, name);
+	struct strv later = { 0 };   /* packages whose new files are known: they may give some up */
+	/* compiled ones: what is packed already (gcc, when its build has just made gcc-libs) */
+	for (size_t i = coming_first; coming && i < coming->n; i++)
+		if (strcmp(coming->v[i], name) && (coming_proven || claim_package(&c, coming->v[i], 2)))
+			sv_push(&later, coming->v[i]);
+	claim_installed(&c, &later, 0, name);
 	for (size_t i = 0; i < c.n; i++)   /* its own update is now, the others' are later */
-		c.v[i].to = !strcmp(c.v[i].pkg, name) ? 1 : c.v[i].to == FOREVER ? FOREVER : 2;
+		if (!c.v[i].from)
+			c.v[i].to = !strcmp(c.v[i].pkg, name) ? 1 : c.v[i].to == FOREVER ? FOREVER : 2;
 	claim_files(&c, files, linkdirs, name, 1, FOREVER);
 	size_t bad = check(&c);
 	claims_free(&c);
+	sv_free(&later);
 	return bad;
 }
 
@@ -243,18 +270,8 @@ void claims_check(const struct strv *order)
 	claim_installed(&c, order, 0, NULL);
 	for (size_t i = 0; i < order->n; i++) {
 		const char *f = plan_file(order->v[i]);
-		const char *known = f ? package_text(f) : NULL;
-		struct strv files = { 0 };
-		if (!known)
+		if (!claim_package(&c, order->v[i], i + 1))
 			die("cannot read %s, nothing changed", f ? f : order->v[i]);
-		char *text = xstrdup(known);
-		char *dirs = meta_field(text, "link_dirs"), *save = NULL;
-		for (char *l = strtok_r(text, "\n", &save); l; l = strtok_r(NULL, "\n", &save))
-			if (starts_with(l, "usr/"))
-				sv_push(&files, l);
-		claim_files(&c, &files, dirs, order->v[i], i + 1, FOREVER);
-		sv_free(&files);
-		free(dirs); free(text);
 	}
 	size_t bad = check(&c);
 	claims_free(&c);

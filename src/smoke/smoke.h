@@ -116,7 +116,8 @@ void pending_nothing_to_do(const char *what);
 const char *package_text(const char *f);   /* a package file's .PKGINFO and .FILES */
 void claims_check(const struct strv *order);   /* before the first install; dies on a conflict */
 size_t claims_check_one(const char *name, const struct strv *files, const char *linkdirs);
-void claims_coming(const struct strv *order, size_t first);   /* an update: these are still to come */
+/* an update: these are still to come; proven: claims_check() has compared them already */
+void claims_coming(const struct strv *order, size_t first, bool proven);
 
 /* plan.c: worked out from the recipes before anything changes */
 void plan_load(const struct strv *names, bool makedeps);

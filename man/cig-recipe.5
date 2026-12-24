@@ -148,6 +148,20 @@ Folders linked as a whole (kernel modules).
 .It Sy copy_files
 Files installed as real copies instead of links (python finds its prefix from its own
 path).
+.It Sy split
+Other packages that come out of this build (gcc: gcc-libs).
+Each has a recipe of its own with
+.Sy split_from
+(this package),
+.Sy split_files
+(the files that move into it; one that is not there ends the build), its own
+.Sy depends ,
+no
+.Sy source ,
+and the same
+.Sy version
+and
+.Sy rel .
 .It Sy group , default , session
 The installer's component screen: the category,
 .Sy on

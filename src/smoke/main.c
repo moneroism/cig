@@ -1109,11 +1109,10 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	pending_begin(what);
 	free(what);
 	for (size_t i = 0; i < going.n; i++) {
-		if (compile == NO)   /* proven above; what a compiled one will contain is not known */
-			claims_coming(&going, i + 1);
+		claims_coming(&going, i + 1, compile == NO);
 		install_pkg(going.v[i], inv_get(going.v[i]) ? "keep" : "dependency");
 	}
-	claims_coming(NULL, 0);
+	claims_coming(NULL, 0, false);
 	pending_end();
 	info("%zu package(s) updated", todo.n);
 	orphans(&unneeded);

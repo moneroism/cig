@@ -67,11 +67,12 @@ For 0.7.0, in this order:
    of what is updated, so it has to be a choice.
 4. **`depends` in the pool's signed index**, so the complete prebuilt plan is known before a download.
    A fifth field breaks 0.6's reader (`NF == 4`): a second signed file, `DEPENDS`.
-5. **gcc's runtime libraries are part of `gcc`.** An imported Alpine program brings Alpine's `libgcc`,
-   `libstdc++`, `libgomp` or `libltdl`; `smoke add build-tools` then stops at the same file (seen
-   2026-12-23). The same happens with Alpine's `libdrm` and `mesa` next to cig's, so games and
-   Firefox could not be imported. Plan: a package `gcc-libs` split from `gcc`, and a table in
-   `lib/alpine.sh` of the Alpine packages that cig's own replace, used only when the library versions fit.
+5. **gcc's runtime libraries** (done): a package of their own, `gcc-libs`, out of the same build as `gcc`
+   (`split=` in a recipe). An imported Alpine program used to bring Alpine's `libgcc`, `libstdc++` or
+   `libgomp`, and `smoke add build-tools` then stopped at the same files (seen 2026-12-23). It gets
+   `gcc-libs` now, if cig's libraries are at least as new as the ones it was built with (`own_libs` in
+   `lib/alpine.sh`). Still open: the same with Alpine's `libltdl`, `libdrm` and `mesa` next to cig's
+   (games, Firefox).
 6. **A program that is installed but cannot start** (done, `src/smoke/symbols.c`): `smoke audit`, `smoke
    update` and `smoke add` check that every program finds each function it needs in the libraries it
    loads, not only the libraries' names. Example: Alpine's `mpv` needs an X11 function that cig's

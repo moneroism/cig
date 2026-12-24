@@ -297,6 +297,15 @@ ok "remove keeps its orphans while an update is unfinished" '[ $st = 0 ] && [ "$
 { echo "smoke update a"; echo a; } > "$T/r/usr/pkg/PENDING"; s update -p -y b; s update -p -y a; st=$?
 ok "the same update with nothing left to do clears its note" '[ $st = 0 ] && [ ! -e "$T/r/usr/pkg/PENDING" ]'
 
+# gcc and gcc-libs: one build makes both, a file moves from the installed package into the new one
+packed() { SMOKE_UNDER_TEST=$SMOKE CIG_REPO=$T/repo CIG_VAR=$T/var "$T/cigbuild" build "$1"; }
+new; pkg a 'files="usr/lib/x usr/bin/y"'; s add -p -y a; pkg a 'version=2' 'depends=b' 'files="usr/bin/y"'; pkg b 'files="usr/lib/x"'; packed a; packed b
+s update -c -y; st=$?
+ok "update -c: a file moves to a package of the same build" '[ $st = 0 ] && [ "$(have)" = "a b" ] && [ "$(readlink "$T/r/usr/lib/x" | cut -d/ -f4)" = b ] && [ "$(readlink "$T/r/usr/bin/y" | cut -d/ -f4-5 | cut -c1-5)" = a/2-1 ]'
+new; pkg a 'files="usr/lib/x usr/bin/y"'; s add -p -y a; pkg a 'version=2' 'depends=b' 'files="usr/lib/x"'; pkg b 'files="usr/lib/x"'; packed a; packed b
+s update -c -y; st=$?
+ok "update -c: not when the new build still has it" '[ $st = 1 ] && [ "$(readlink "$T/r/usr/lib/x" | cut -d/ -f4)" = a ]'
+
 new; pkg a 'files="usr/bin/m"' 'nested=m'; pkg m 'files="usr/bin/m"'; s add -c -y a; st=$?
 ok "a file of a tool cigbuild put in meanwhile is not taken" '[ $st = 1 ] && [ "$(have)" = m ]'
 

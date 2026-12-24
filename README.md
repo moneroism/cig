@@ -231,7 +231,8 @@ Optional: `rel`, `configure_args`, `meson_args`, `make_args`, `wrksrc`,
 `keep_static` (keep `*.a`, e.g. gcc's libgcc.a, musl's stubs), `nostrip`,
 `noextract` (the recipe unpacks its sources itself, e.g. linux-firmware),
 `config_files`, `link_dirs` (link a whole directory, e.g. kernel modules),
-`copy_files` (install as a real copy, e.g. python), and the functions
+`copy_files` (install as a real copy, e.g. python), `split` (one build, several
+packages: gcc and gcc-libs; the other recipe has `split_from` and `split_files`), and the functions
 `pre_build`, `do_build`, `do_install`, `post_install`. Sources may be written as
 `filename::url`. Meson options that a package version doesn't define are
 dropped and reported in the build log.

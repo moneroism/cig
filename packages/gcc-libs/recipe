@@ -1,0 +1,21 @@
+# gcc-libs - the libraries programs compiled by gcc load (libstdc++, libgcc_s, libgomp, ...)
+# Comes out of gcc's build (split= there): compiling it compiles gcc. A system without a compiler
+# needs only these; what is for linking new programs (headers, *.a, specs) stays in gcc. The
+# .so names without a number are here too: links to the libraries beside them.
+name=gcc-libs
+version=16.2.0
+rel=2
+license="GPL-3.0-or-later WITH GCC-exception-3.1"
+source=""
+sha256=""
+depends="musl"
+style=custom
+split_from=gcc
+# full names: a new gcc with other versions stops the build until they are updated here, and
+# lib/alpine.sh reads the versions from them
+split_files="usr/lib/libgcc_s.so.1
+    usr/lib/libstdc++.so usr/lib/libstdc++.so.6 usr/lib/libstdc++.so.6.0.36
+    usr/lib/libgomp.so usr/lib/libgomp.so.1 usr/lib/libgomp.so.1.0.0
+    usr/lib/libatomic.so usr/lib/libatomic.so.1 usr/lib/libatomic.so.1.2.0
+    usr/lib/libitm.so usr/lib/libitm.so.1 usr/lib/libitm.so.1.0.0
+    usr/lib/libquadmath.so usr/lib/libquadmath.so.0 usr/lib/libquadmath.so.0.0.0"

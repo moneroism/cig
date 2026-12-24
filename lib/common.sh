@@ -46,7 +46,7 @@ load_recipe() {
     [ -f "$f" ] || die "no recipe: packages/$1/recipe"
     # reset everything a recipe may set
     name= version= rel=1 license= source= signature= sha256= depends= makedepends= style=
-    configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= alpine_sum= track= upstream= stable= keys= keep_man=
+    configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= alpine_sum= split= split_from= split_files= track= upstream= stable= keys= keep_man=
     unset -f pre_build do_build do_install post_install upstream_version 2>/dev/null || true
     PKGDIR=$(dirname "$f")
     # shellcheck disable=SC1090
@@ -410,16 +410,23 @@ is_installed() { "$SMOKE" installed "$1"; }
 # exported: a build starts smoke, which may start another cigbuild for a dependency
 export CIG_BUILDING="${CIG_BUILDING:- }"
 
-pkg_build() {
-    local p=$1 d
+pkg_build() {   # pkg_build <pkg> [<split package>]: the second one: build for it, even if <pkg> is there
+    local p=$1 for=${2:-} d
     case "$CIG_BUILDING" in *" $p "*) die "circular dependencies:$CIG_BUILDING$p" ;; esac
     CIG_BUILDING="$CIG_BUILDING$p "
     load_recipe "$p"
     # a prebuilt package (CIG_PKG_MIRROR, set only when the user chose prebuilt packages): the
     # local ones or cig's package pool (lib/pool.sh), fetched only when it is actually installed;
     # without one it is compiled
-    prebuilt_get "$PKGFILE" || true
-    if [ -f "$PKGFILE" ]; then info "$name $version-$rel: package exists"; CIG_BUILDING="${CIG_BUILDING% "$p" } "; return; fi
+    [ -n "$for" ] || prebuilt_get "$PKGFILE" || true
+    if [ -z "$for" ] && [ -f "$PKGFILE" ]; then info "$name $version-$rel: package exists"; CIG_BUILDING="${CIG_BUILDING% "$p" } "; return; fi
+    if [ -n "$split_from" ]; then   # made by another recipe's build
+        d=$PKGFILE
+        pkg_build "$split_from" "$p"
+        [ -f "$d" ] || die "$p: the build of $split_from did not make it (split= in its recipe)"
+        CIG_BUILDING="${CIG_BUILDING% "$p" } "
+        return
+    fi
     # dependencies must be installed before we can build
     # Building happens on THIS machine, so everything needed to build must be
     # installed here - even when installing into another root (SMOKE_ROOT, the
@@ -427,6 +434,7 @@ pkg_build() {
     # An Alpine package (alpine_sum=) is only packed again: nothing has to be there for that.
     if [ -z "$alpine_sum" ]; then
         for d in $depends; do
+            case " $split " in *" $d "*) continue ;; esac   # comes out of this very build
             SMOKE_ROOT= "$SMOKE" installed "$d" || SMOKE_ROOT= "$SMOKE" install --as dependency "$d"
         done
         for d in $makedepends; do
@@ -451,14 +459,14 @@ pkg_build() {
         # signing key there)
         chown root:root "$WORK" && chmod 700 "$WORK"
         if [ $rc -eq 0 ]; then
-            ( set -euo pipefail; pack_package ) >> "$log" 2>&1
+            ( set -euo pipefail; pack_all ) >> "$log" 2>&1
             rc=$?
         fi
     else
         (
             set -euo pipefail
             build_stage
-            pack_package
+            pack_all
         ) > "$log" 2>&1
         rc=$?
     fi
@@ -482,7 +490,49 @@ build_stage() {
     cd "$SRCDIR"
     if declare -F do_install >/dev/null; then do_install; else style_install; fi
     normalize_dest
+    split_out
     make_meta
+}
+
+# split_out: one build, several packages (gcc: gcc-libs). The recipe names the others in split=;
+# each has a recipe of its own with split_from= (this one), the same version and rel, and
+# split_files=, the files that move from this package into it. A pattern without a file ends
+# the build: a renamed library must not quietly stay behind
+split_out() {
+    local c
+    for c in $split; do
+        (
+            from=$name; ver=$version-$rel; all=$DEST; work=$WORK
+            load_recipe "$c"
+            [ "$split_from" = "$from" ] || die "$c: named in split= of $from, but its recipe says split_from=$split_from"
+            [ "$version-$rel" = "$ver" ] || die "$c is $version-$rel, $from is $ver: they come from one build, so both have the same version and rel"
+            DEST="$work/split/$c"
+            mkdir -p "$DEST"
+            cd "$all"
+            for f in $split_files; do
+                [ -e "$f" ] || [ -L "$f" ] || die "$c: $from has no file $f"
+                mkdir -p "$DEST/$(dirname "$f")"
+                mv "$f" "$DEST/$f"
+            done
+            make_meta
+        )
+    done
+}
+
+# pack_all (root): the packages of one build, the split ones first: when the main one is there,
+# all are. One that exists already stays as it is (it may be installed, or from the pool)
+pack_all() {
+    local c
+    [ ! -L "$WORK/split" ] || die "$name: $WORK/split is a link"
+    for c in $split; do
+        (
+            work=$WORK
+            load_recipe "$c"
+            DEST="$work/split/$c"
+            [ -f "$PKGFILE" ] || pack_package
+        )
+    done
+    [ -f "$PKGFILE" ] || pack_package
 }
 pkg_stage() {   # cigbuild _stage <pkg>: the build user's part of pkg_build
     load_recipe "$1"
@@ -563,10 +613,15 @@ stage_prepare() {
 }
 
 pkg_rebuild() {   # build again from source, smoke switches to the new build
-    load_recipe "$1"
-    rm -f "$PKGFILE" "$PKGFILE.sha256"
-    pkg_build "$1"
-    "$SMOKE" install --as keep "$1"
+    local p=$1 c with
+    load_recipe "$p"
+    if [ -n "$split_from" ]; then p=$split_from; load_recipe "$p"; fi
+    with=$split   # what comes out of the same build
+    for c in $with "$p"; do ( load_recipe "$c"; rm -f "$PKGFILE" "$PKGFILE.sha256" ); done
+    pkg_build "$p"
+    for c in $with "$p"; do
+        if [ "$c" = "$1" ] || is_installed "$c"; then "$SMOKE" install --as keep "$c"; fi
+    done
 }
 
 pkg_meta() {      # fields smoke needs, for packages built before they were recorded
@@ -930,6 +985,10 @@ pkg_depends() {
         case "$seen" in *" $p "*) continue ;; esac
         seen="$seen$p "
         if l=$(load_recipe "$p" > /dev/null 2>&1
+               if [ -n "$m" ] && [ -n "$split_from" ]; then   # to compile it: what that build needs
+                   makedepends=$(load_recipe "$split_from" > /dev/null 2>&1
+                                 for l in $depends $makedepends; do [ "$l" = "$p" ] || echo "$l"; done)
+               fi
                echo "$version-$rel ${PKGFILE##*/}" $depends ${m:+"|" $makedepends}); then
             echo "$p $l"
             set -- "$@" $(set -- $l; shift 2; for l in "$@"; do [ "$l" = "|" ] || echo "$l"; done)
@@ -1050,6 +1109,7 @@ ver_sort() {
 pkg_latest() {
     local e url repo cand best
     load_recipe "$1"
+    [ -z "$split_from" ] || { echo "$name $version $version current"; return; }   # $split_from is looked up itself
     e=$(echo $source | cut -d' ' -f1); url=$(src_url "$e")
     case "${upstream:-}" in
         *.git|https://git.sr.ht/*) repo=$upstream ;;
