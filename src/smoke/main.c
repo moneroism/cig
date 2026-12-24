@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +13,7 @@
 #include <grp.h>
 #include <pwd.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -1333,7 +1335,8 @@ static void pledge_refresh(void)
 /* smoke _as-builder <user> -- <command>...: (internal, for cigbuild) the command as the build
  * user: its own uid and group only, no_new_privs, HOME and the like set, umask 022. Afterwards
  * every process the build left behind as that user is killed, so nothing changes the build's
- * files while root packs them. Exit status: the command's; 125 when it could not start */
+ * files while root packs them. That would end another build too, so one at a time: a second one
+ * waits here. Exit status: the command's; 125 when it could not start */
 static int as_builder(const char *user, char **cmd)
 {
 	struct passwd *pw = getpwnam(user);
@@ -1343,6 +1346,17 @@ static int as_builder(const char *user, char **cmd)
 		die("_as-builder: %s is not a user other than root", user);
 	uid_t uid = pw->pw_uid;
 	gid_t gid = pw->pw_gid;
+	char *lock = xasprintf("/run/smoke-builder.%u", (unsigned)uid);   /* let go when smoke ends */
+	int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+	if (fd < 0)
+		die("cannot open %s: %s", lock, strerror(errno));
+	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+		fprintf(stderr, "==> another build is running: waiting for it to end\n");
+		while (flock(fd, LOCK_EX) != 0)
+			if (errno != EINTR)
+				die("cannot lock %s: %s", lock, strerror(errno));
+	}
+	free(lock);
 	fflush(NULL);
 	pid_t pid = fork();
 	if (pid < 0)
