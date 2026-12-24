@@ -102,6 +102,7 @@ void install_pkg(const char *name, const char *reason);
 void restore_pkg(const char *name, const char *version, const char *reason, const char *depends,
                  const char *sha, const char *folder);   /* smoke rollback */
 bool has_file_list(const struct inv_ent *e);
+const struct strv *installs_under_way(void);
 char *pkgfile_of(const char *name, bool build);
 char *link_owner(const char *path);
 

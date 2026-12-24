@@ -227,8 +227,11 @@ void claims_coming(const struct strv *order, size_t first, bool proven)
 /* the files of a package that is not installed yet; false if its package file is not there */
 static bool claim_package(struct claims *c, const char *name, size_t from)
 {
-	const char *f = plan_file(name), *known = f ? package_text(f) : NULL;
+	const char *f = plan_file(name);
+	char *asked = f ? NULL : pkgfile_of(name, false);   /* nothing was planned (smoke install --as) */
+	const char *known = package_text(f ? f : asked);
 	struct strv files = { 0 };
+	free(asked);
 	if (!known)
 		return false;
 	char *text = xstrdup(known);
@@ -251,6 +254,12 @@ size_t claims_check_one(const char *name, const struct strv *files, const char *
 	for (size_t i = coming_first; coming && i < coming->n; i++)
 		if (strcmp(coming->v[i], name) && (coming_proven || claim_package(&c, coming->v[i], 2)))
 			sv_push(&later, coming->v[i]);
+	/* and what this one is a dependency of: its new build goes in right after (cigbuild rebuild gcc) */
+	const struct strv *under = installs_under_way();
+	for (size_t i = 0; i < under->n; i++)
+		if (strcmp(under->v[i], name) && inv_get(under->v[i]) && !sv_has(&later, under->v[i]) &&
+		    claim_package(&c, under->v[i], 2))
+			sv_push(&later, under->v[i]);
 	claim_installed(&c, &later, 0, name);
 	for (size_t i = 0; i < c.n; i++)   /* its own update is now, the others' are later */
 		if (!c.v[i].from)

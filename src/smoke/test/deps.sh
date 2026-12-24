@@ -300,5 +300,11 @@ for i in $(seq 1 60); do pkg p$i "depends=\"p$((i-1)) p$((i > 1 ? i-2 : 0))\""; 
 t=$(date +%s%N); s add -p -y p60; st=$?; t=$((($(date +%s%N) - t) / 1000000))
 ok "a chain of 61 packages, each needing the two before it (${t} ms)" '[ $st = 0 ] && [ "$(have | wc -w)" = 61 ]'
 
+new; pkg g 'files="usr/bin/g usr/lib/libg"'; pkg x 'depends="g"'; s add -p -y x
+pkg g version=2 'files="usr/bin/g"' 'depends="gl"'; pkg gl 'files="usr/lib/libg"'; s install --as keep g; st=$?
+ok "a rebuilt package hands files to its new dependency (cigbuild rebuild)" '[ $st = 0 ] && [ "$(have)" = "g gl x" ] && readlink "$T/r/usr/lib/libg" | grep -q /gl/'
+new; pkg g 'files="usr/bin/g usr/lib/libg"'; pkg gl 'files="usr/lib/libg"'; s add -p -y g; pkg g version=2 'files="usr/bin/g usr/lib/libg"' 'depends="gl"'; s install --as keep g; st=$?
+ok "but not a file it still has" '[ $st != 0 ] && [ "$(have)" = g ]'
+
 echo "$((count - fails)) of $count passed"
 [ $fails = 0 ]

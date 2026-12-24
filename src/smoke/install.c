@@ -312,6 +312,14 @@ bool has_file_list(const struct inv_ent *e)
 	return yes;
 }
 
+/* the installs under way: each one is a dependency of the one before it */
+static struct strv active;
+
+const struct strv *installs_under_way(void)
+{
+	return &active;
+}
+
 /* the package folder D becomes the installed build: its links and its files outside /usr, then what
  * only the build before it (prevD, NULL: none) had goes */
 static void place(const char *name, const char *D, const struct meta *m, const struct strv *files, const char *prevD)
@@ -482,7 +490,6 @@ void install_pkg(const char *name, const char *reason_in)
 	const struct inv_ent *e;
 	struct strv files = { 0 }, deps = { 0 };
 	struct meta m;
-	static struct strv active;   /* the installs this one is a dependency of */
 
 	if (!valid_name(name))
 		die("not a package name: %s", name);
