@@ -508,13 +508,17 @@ never ticked by default, in a Privacy category of the installer's component scre
 - What the descriptions have to say: neither makes the whole system anonymous, only programs that are
   told to use its proxy; Tor reaches normal websites and onion services, I2P is mainly a network of its
   own; a network's operator can see that they are used; i2pd passes on other people's traffic by default.
+- Decided (2026-12-24): both in 0.7.0, Boost comes in as a library for i2pd, flagged in `docs/sources.md`. The
+  installer asks whether a ticked one starts at every boot. unbound moves into Privacy too, with other
+  privacy tools; packages from Alpine carry a small "alpine" label wherever the installer lists them.
 - Maintenance: Tor has frequent security releases, so its recipe has to follow within days.
 
 **0.7.0: the installer forgives accidents** (developer's request 2026-12-24; design, not built yet)
 - Leaving an important step unfinished asks once: what was skipped, what follows from it,
   `[ Go back ] [ Continue anyway ]`. Going back keeps everything entered.
 - Three kinds of steps: required (disk, user and password: Install refuses without them, as today),
-  important (asked about once, e.g. no WiFi network on a computer with a WiFi card and no cable),
+  important (asked about once; decided 2026-12-24: no WiFi network on a computer with a WiFi card and no
+  cable, firmware of a detected device unticked, no desktop chosen, a section left with Esc),
   optional (never asked about: Alpine packages, libre-meter, the build choices).
 - The confirmation before installing lists what was skipped or is incomplete, with its consequence.
 - Changes in the code: one table of checks in `main.c` (section, whether it applies on this computer, whether
