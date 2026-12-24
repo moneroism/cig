@@ -93,7 +93,7 @@ from recipe data (group, default), not from a fixed list.
 | Identity | hostname, user, passwords; user in `wheel`, `audio`, `video`, `users` (not `input`, 2026-11-17) |
 | Components | desktop, launcher, sound, Bluetooth … (from recipes) |
 | Hardware | detected devices and the firmware they need; adjustable |
-| Security | allowlist layers 1–3 (see Phase 5) – **placeholders, shown but not selectable yet** |
+| Security | allowlist layers 1–3 (see Phase 5) (selectable since 0.5.0) |
 | Build mode | compile on this machine (default) or prebuilt packages |
 | Summary | all choices, last chance to go back |
 
@@ -311,7 +311,7 @@ not heard in the test), GPU acceleration with the new Intel driver, dead keys (n
 data yet). Added since: rofi (with gdk-pixbuf, PNG only), a clean Chromium build from the recipe
 (rel 3).
 
-### Phase 5 – Security layers (0.5.0) – in progress
+### Phase 5 – Security layers ✅ layers done (0.5.0); the rest moved to Phase 6
 
 Each layer is optional in the installer.
 
@@ -448,19 +448,22 @@ kernels built without a device key. The medium rebuilt with it and the changed p
 published to the pool, the test again with every package from the pool: no `integrity` line on
 the live or the installed system, linux 6.18.65.hardened1-4, 63 MB with dwl, audit clean.
 
-Also in this phase:
+Moved to Phase 6 (2026-12-24), not done yet:
 - read-only root filesystem
 - reviewed cig kernel base config (replacing Alpine's), with loadpin and safesetid
-- module loading locked after boot as an installer option
+- ~~module loading locked after boot as an installer option~~ (done, 0.5.0)
 - the install medium verified before it starts: the initramfs holds a hash of the ISO's
   filesystem (or a dm-verity root hash) and starts only a medium that matches (since
   2026-11-17 it already stops when two devices carry the label, but does not check content)
 
-**Exit criteria:** each layer can be enabled at install time and is documented.
+**Exit criteria:** each layer can be enabled at install time and is documented. Met with 0.5.0.
 
-### Phase 6 – Later
+### Phase 6 – cig as a daily system – in progress (since 0.6.0)
 
-- web browser as an optional component (Firefox-class; needs Rust, LLVM/clang, Node.js
+- read-only root, cig's own kernel base config, a medium that verifies itself (from Phase 5)
+- smoke: conflicts found before anything changes, an interrupted update can be finished or undone
+  (planned for 0.7.0, see [`docs/dependencies.md`](docs/dependencies.md))
+- ~~web browser as an optional component~~ (done: Chromium, 0.4.0; the notes from before: Firefox-class; needs Rust, LLVM/clang, Node.js
   to build, glibc compatibility would allow upstream binaries instead)
 - **cig as a daily system:** used for a full day or more on the laptop (moved here from
   Phase 3 on 2026-10-16: without a browser it can't be used for more than a short session)
@@ -491,7 +494,7 @@ Also in this phase:
   update remove packages installed only to compile something afterwards, unless
   /etc/cig/keep-build-deps exists)
 
-### Phase 7 – Code quality
+### Phase 7 – Code quality – begun
 
 After everything is running:
 
