@@ -495,6 +495,34 @@ Moved to Phase 6 (2026-12-24), not done yet:
   update remove packages installed only to compile something afterwards, unless
   /etc/cig/keep-build-deps exists)
 
+**0.7.0: Tor and I2P** (developer's request 2026-12-24; evaluated, not packaged yet). Both optional,
+never ticked by default, in a Privacy category of the installer's component screen, listed first in it.
+- Tor 0.4.9.18: C; needs openssl, zlib and libevent, which cig has recipes for. Signed upstream: a signed
+  checksum file (`sums=`). Alpine ships the same version on musl.
+- I2P: i2pd 3.0.0, the C++ router (the original one needs Java). Its git tag is signed (`tag=`). Needs
+  gcc-libs, openssl, zlib and Boost (program_options, json, url), which cig does not have: a large source
+  to build with, checksums on its release page but no signature found there. miniupnpc (opens ports on
+  the home router) can be left out.
+- Memory, Alpine's builds in the dev VM without a network (Tor 0.4.9.18, i2pd 2.60.0): 46 MB and 15 MB
+  resident. Connected, both use more: not measured.
+- What the descriptions have to say: neither makes the whole system anonymous, only programs that are
+  told to use its proxy; Tor reaches normal websites and onion services, I2P is mainly a network of its
+  own; a network's operator can see that they are used; i2pd passes on other people's traffic by default.
+- Maintenance: Tor has frequent security releases, so its recipe has to follow within days.
+
+**0.7.0: the installer forgives accidents** (developer's request 2026-12-24; design, not built yet)
+- Leaving an important step unfinished asks once: what was skipped, what follows from it,
+  `[ Go back ] [ Continue anyway ]`. Going back keeps everything entered.
+- Three kinds of steps: required (disk, user and password: Install refuses without them, as today),
+  important (asked about once, e.g. no WiFi network on a computer with a WiFi card and no cable),
+  optional (never asked about: Alpine packages, libre-meter, the build choices).
+- The confirmation before installing lists what was skipped or is incomplete, with its consequence.
+- Changes in the code: one table of checks in `main.c` (section, whether it applies on this computer, whether
+  it is done, the text), used by the walk through the sections, the main menu and the last confirmation; one
+  "continue anyway" mark per check in `struct state`, cleared when its section is changed. The first WiFi
+  question moves into this table. `ui_yesno` gets a form with its own button texts, same keys.
+  An answers file asks nothing: the same checks are printed as notes.
+
 ### Phase 7 – Code quality – begun
 
 After everything is running:
