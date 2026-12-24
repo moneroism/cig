@@ -621,6 +621,23 @@ static bool alpine_record(const char *name, char **P, char **V, char **T)
 	return found;
 }
 
+/* a program built elsewhere (Alpine's) may need what a library here does not have */
+static void fits(const char *name)
+{
+	if (audit_libraries(name))
+		warn("%s: installed, but it does not fit this system (smoke remove %s)", name, name);
+}
+
+/* name, or alpine-<name> if that is what is installed (smoke add mpv installs alpine-mpv) */
+static char *installed_name(const char *name)
+{
+	char *a = xasprintf("alpine-%s", name);
+	bool is_alpine = !inv_get(name) && inv_get(a);
+	char *r = xstrdup(is_alpine ? a : name);
+	free(a);
+	return r;
+}
+
 /* the record of name, or of name without "alpine-" (smoke add alpine-jq) */
 static bool alpine_lookup(const char *name, char **P, char **V, char **T)
 {
@@ -672,9 +689,24 @@ static void add_alpine(const char *name, enum compile compile, bool yes, bool im
 		if (run(argv, -1) != 0)
 			die("cigbuild alpine %s failed", P);
 		unsetenv("CIG_ALPINE_QUIET");
+	}
+	if (go) {   /* all of them packed first, so that a conflict is found before one goes in */
+		struct strv me = { 0 }, order = { 0 };
+		char *what = xasprintf("smoke add %s", mine);
+		sv_push(&me, mine);
+		plan_load(&me, false);
+		plan_order(&me, false, false, &order);
+		for (size_t i = 0; i < order.n; i++) {
+			if (!starts_with(order.v[i], "alpine-"))   /* cig's own: from its pool, if it is there */
+				prebuilt_get(order.v[i], plan_file(order.v[i]));
+			free(pkgfile_of(order.v[i], true));
+		}
+		claims_check(&order);
+		pending_begin(what);
 		install_pkg(mine, "explicit");
-	} else {
-		install_pkg(mine, "explicit");
+		fits(mine);
+		free(what);
+		sv_free(&me); sv_free(&order);
 	}
 	free(mine); free(P); free(V); free(T);
 }
@@ -855,6 +887,7 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 		char *what = xasprintf("smoke add %s", name);
 		pending_begin(what);
 		install_pkg(name, "explicit");
+		fits(name);
 		free(what);
 	}
 	free(out); free(version); free(src); free(sig); free(f);
@@ -1091,7 +1124,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	 * (mesa needed libdisplay-info.so.2 after 0.4 brought .so.3): show it here, not at
 	 * install time. Fix: declare the dependency in its recipe and bump its rel */
 	puts("-- libraries");
-	int bad = audit_libraries();
+	int bad = audit_libraries(NULL);
 	if (bad) {
 		fprintf(stderr, "!! smoke update: %d library problem(s) (above): a library no package provides, or one from a package not declared in depends=\n", bad);
 		return 1;
@@ -1416,6 +1449,8 @@ int main(int argc, char **argv)
 		bool essential_too = n > 0 && !strcmp(args[0], "--essential");
 		if (n - essential_too < 1)
 			usage();
+		for (int i = essential_too; i < n; i++)
+			args[i] = installed_name(args[i]);
 		remove_with_depends(args + essential_too, n - essential_too, essential_too);
 		busybox_links();
 	} else if (!strcmp(cmd, "autoremove")) {
@@ -1461,9 +1496,9 @@ int main(int argc, char **argv)
 	} else if (!strcmp(cmd, "search") && n == 1) {
 		list_available(args[0]);
 	} else if (!strcmp(cmd, "why") && n == 1) {
-		why_pkg(args[0], "");
+		why_pkg(installed_name(args[0]), "");
 	} else if (!strcmp(cmd, "files") && n == 1) {
-		files_pkg(args[0]);
+		files_pkg(installed_name(args[0]));
 	} else if (!strcmp(cmd, "mark") && n == 2) {
 		mark_pkg(args[0], args[1]);
 	} else if (!strcmp(cmd, "audit") && n <= 1) {

@@ -72,8 +72,11 @@ For 0.7.0, in this order:
    2026-12-23). The same happens with Alpine's `libdrm` and `mesa` next to cig's, so games and
    Firefox could not be imported. Plan: a package `gcc-libs` split from `gcc`, and a table in
    `lib/alpine.sh` of the Alpine packages that cig's own replace, used only when the library versions fit.
-6. **An imported program can start and fail**: Alpine's `mpv` needs X11 functions that cig's
-   `vulkan-loader` is built without. Plan: `cigbuild alpine` checks the undefined symbols of what it
-   imports against the libraries it will find, and says so before the question.
+6. **A program that is installed but cannot start** (done, `src/smoke/symbols.c`): `smoke audit`, `smoke
+   update` and `smoke add` check that every program finds each function it needs in the libraries it
+   loads, not only the libraries' names. Example: Alpine's `mpv` needs an X11 function that cig's
+   `vulkan-loader` is built without. It is said right after the installation, not before; plugins are
+   not checked, theirs may come from the program that loads them. Alpine packages now go through the
+   same conflict check as cig's own.
 7. **Alpine 3.25 is out**, cig imports from 3.24. Changing the branch may need a new signing key, which
    the developer has to check first.

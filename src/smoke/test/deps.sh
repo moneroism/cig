@@ -226,6 +226,28 @@ ok "the next update finishes it" '[ $st = 0 ] && [ ! -e "$T/r/usr/pkg/PENDING" ]
 s audit; ! grep -q "did not finish" "$T/out"; st=$?
 ok "and audit is quiet again" '[ $st = 0 ]'
 
+# a program whose library has the right name but lacks a function, made with the host's compiler
+elf() {   # elf <functions the library has>...: package l (the library) and p (needs f and g)
+    rm -rf "$T/e"; mkdir -p "$T/e/l/usr/lib" "$T/e/p/usr/bin"
+    printf 'void f(void){} void g(void){}' | cc -shared -fPIC -nostdlib -x c - -Wl,-soname,liba.so -o "$T/e/full.so"
+    printf 'void %s(void){} ' "$@" | cc -shared -fPIC -nostdlib -x c - -Wl,-soname,liba.so -o "$T/e/l/usr/lib/liba.so"
+    printf 'void f(void); void g(void); void _start(void){f(); g();}' | cc -nostdlib -fPIE -pie -x c - -x none "$T/e/full.so" -o "$T/e/p/usr/bin/p"
+    for x in l p; do
+        d=; [ $x = l ] || d=l
+        printf 'name=%s\nversion=1\nrel=1\ndepends="%s"\nconfig_files=""\nlink_dirs=""\ncopy_files=""\n' $x "$d" > "$T/e/$x/.PKGINFO"
+        ( cd "$T/e/$x" && find usr -type f | sort > .FILES ); tar -C "$T/e/$x" -czf "$T/var/pkgs/$x-1-1.tar.gz" .
+    done
+}
+new; pkg l; pkg p 'depends=l'; elf f g; s add -p -y p; st=$?
+ok "a program that finds all its functions: nothing said" '[ $st = 0 ] && ! grep -q "does not" "$T/out"'
+new; pkg l; pkg p 'depends=l'; elf f; s add -p -y p; st=$?
+ok "a library without a function the program needs: said" '[ $st = 0 ] && grep -q "/usr/bin/p does not start: its libraries lack g$\|/p/1-1-.*/bin/p does not start: its libraries lack g" "$T/out"'
+
+new; pkg alpine-x; s add -p -y alpine-x; s why x; st=$?
+ok "why x finds alpine-x" '[ $st = 0 ] && grep -q "^alpine-x (explicit)" "$T/out"'
+s remove x; st=$?
+ok "remove x removes alpine-x" '[ $st = 0 ] && [ -z "$(have)" ]'
+
 new; s update --check; st=$?
 ok "update with nothing installed" '[ $st = 0 ]'
 

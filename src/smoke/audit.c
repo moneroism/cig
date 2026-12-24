@@ -156,36 +156,39 @@ static char *clean_path(const char *p)
 	return out;
 }
 
-/* does an absolute path exist inside $ROOT? Links are followed inside $ROOT (absolute
- * targets mean $ROOT/...), max 16 hops */
-static bool root_exists(const char *abs)
+/* the file an absolute path leads to inside $ROOT (malloc), NULL if there is none. Links are
+ * followed inside $ROOT (absolute targets mean $ROOT/...), max 16 hops */
+char *root_resolve(const char *abs)
 {
 	char *p = xstrdup(abs);
-	bool ok = false;
 	for (int hop = 0; hop < 16; hop++) {
 		char *full = xasprintf("%s%s", ROOT, p), *t = read_link(full);
-		if (!t) {
-			ok = exists(full);
-			free(full);
-			break;
-		}
+		bool there = t || exists(full);
 		free(full);
+		if (!t && there)
+			return p;
+		if (!t)
+			break;
 		char *d = dir_name(p), *n = t[0] == '/' ? xstrdup(t) : xasprintf("%s/%s", d, t);
 		free(p);
 		p = clean_path(n);
-		free(n);
-		free(d);
-		free(t);
+		free(n); free(d); free(t);
 	}
 	free(p);
-	return ok;
+	return NULL;
 }
 
-/* the libraries an ELF file needs (DT_NEEDED), read from its dynamic section; 64-bit
- * little-endian only (what cig builds); anything else is skipped */
+static bool root_exists(const char *abs)
+{
+	char *p = root_resolve(abs);
+	free(p);
+	return p != NULL;
+}
+
 /* the libraries an ELF file needs (DT_NEEDED), and where else it looks for them
- * (DT_RUNPATH, DT_RPATH: perl finds libperl.so in its CORE folder that way) */
-static void elf_needed(const char *path, struct strv *out, struct strv *runpath)
+ * (DT_RUNPATH, DT_RPATH: perl finds libperl.so in its CORE folder that way); 64-bit
+ * little-endian only (what cig builds), anything else is skipped */
+void elf_needed(const char *path, struct strv *out, struct strv *runpath)
 {
 	Elf64_Ehdr eh;
 	Elf64_Phdr ph[64];
@@ -282,7 +285,7 @@ static bool depends_on(const char *name, const char *want)
 /* a name musl's loader takes as itself (ldso/dynlink.c, "reserved"): lib + c, pthread, rt, m,
  * dl, util or xnet, then a dot. Programs built elsewhere for musl (Alpine's) need
  * libc.musl-x86_64.so.1, which is no file on cig */
-static bool musl_itself(const char *name)
+bool musl_itself(const char *name)
 {
 	static const char *const reserved[] = { "c.", "pthread.", "rt.", "m.", "dl.", "util.", "xnet." };
 	if (!starts_with(name, "lib"))
@@ -296,11 +299,13 @@ static bool musl_itself(const char *name)
 /* every program and library must find the libraries it needs on this system
  * (e.g. a library built against gcc's libstdc++ on a system without gcc, or one still
  * linked to a library version an update replaced); returns the number of problems */
-int audit_libraries(void)
+int audit_libraries(const char *only)
 {
 	int before = problems;
 	for (size_t i = 0; i < inv_count(); i++) {
 		const struct inv_ent *e = inv_at(i);
+		if (only && strcmp(only, e->name))
+			continue;
 		char *D = xasprintf("%s/%s/%s", PKGROOT, e->name, e->folder), *meta = xasprintf("%s/.meta", D);
 		struct strv files = { 0 };
 		walk(D, meta, &files, true);
@@ -335,6 +340,14 @@ int audit_libraries(void)
 				if (!found)
 					flag("%s needs %s, which no installed package provides", files.v[j], need.v[k]);
 				free(lib);
+			}
+			if (need.n) {
+				struct strv miss = { 0 };
+				missing_symbols(files.v[j], &miss);
+				if (miss.n)
+					flag("%s does not start: its libraries lack %s%s", files.v[j], miss.v[0],
+					     miss.n > 1 ? " and others" : "");
+				sv_free(&miss);
 			}
 			sv_free(&need);
 			sv_free(&runpath);
@@ -549,7 +562,7 @@ int audit(bool quick)
 	}
 
 	puts("-- libraries");
-	audit_libraries();
+	audit_libraries(NULL);
 
 	puts("-- /etc (changed configuration, for information)");
 	for (size_t i = 0; i < inv_count(); i++) {

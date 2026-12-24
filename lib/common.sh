@@ -46,7 +46,7 @@ load_recipe() {
     [ -f "$f" ] || die "no recipe: packages/$1/recipe"
     # reset everything a recipe may set
     name= version= rel=1 license= source= signature= sha256= depends= makedepends= style=
-    configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= track= upstream= stable= keys= keep_man=
+    configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= alpine_sum= track= upstream= stable= keys= keep_man=
     unset -f pre_build do_build do_install post_install upstream_version 2>/dev/null || true
     PKGDIR=$(dirname "$f")
     # shellcheck disable=SC1090
@@ -424,12 +424,15 @@ pkg_build() {
     # Building happens on THIS machine, so everything needed to build must be
     # installed here - even when installing into another root (SMOKE_ROOT, the
     # installer). The target only receives runtime dependencies (smoke does that).
-    for d in $depends; do
-        SMOKE_ROOT= "$SMOKE" installed "$d" || SMOKE_ROOT= "$SMOKE" install --as dependency "$d"
-    done
-    for d in $makedepends; do
-        SMOKE_ROOT= "$SMOKE" installed "$d" || SMOKE_ROOT= "$SMOKE" install --as build "$d"
-    done
+    # An Alpine package (alpine_sum=) is only packed again: nothing has to be there for that.
+    if [ -z "$alpine_sum" ]; then
+        for d in $depends; do
+            SMOKE_ROOT= "$SMOKE" installed "$d" || SMOKE_ROOT= "$SMOKE" install --as dependency "$d"
+        done
+        for d in $makedepends; do
+            SMOKE_ROOT= "$SMOKE" installed "$d" || SMOKE_ROOT= "$SMOKE" install --as build "$d"
+        done
+    fi
     load_recipe "$p"
     fetch_sources
     local rc bu log="$CIG_VAR/logs/$name.log"

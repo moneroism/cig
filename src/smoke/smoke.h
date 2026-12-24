@@ -133,7 +133,13 @@ void remove_with_depends(char **names, int n, bool essential_too);   /* smoke re
 
 /* audit.c */
 int audit(bool quick);
-int audit_libraries(void);   /* the library part of audit: problems found */
+int audit_libraries(const char *only);   /* the library part of audit (of one package): problems found */
+char *root_resolve(const char *abs);
+void elf_needed(const char *path, struct strv *out, struct strv *runpath);
+bool musl_itself(const char *name);
+
+/* symbols.c */
+void missing_symbols(const char *path, struct strv *out);
 
 /* services.c: Layer 2 */
 int services_cmd(bool boot);
