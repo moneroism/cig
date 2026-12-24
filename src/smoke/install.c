@@ -3,9 +3,11 @@
 /* install.c - unpack a package into its own folder and link it into the system */
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include "smoke.h"
@@ -134,6 +136,7 @@ char *pkgfile_of(const char *name, bool build)
 	if (build && !is_file(f)) {
 		char *b[] = { (char *)CIGBUILD, "build", (char *)name, NULL };
 		run(b, 2);   /* progress to stderr: stdout stays clean */
+		inv_reload();   /* cigbuild's own smoke may have put dependencies in */
 		if (!is_file(f))
 			die("building %s produced no package", name);
 	}
@@ -296,9 +299,16 @@ static char *join_depends(const char *depends)
 /* is the installed package's file list there? Without it, it has to go in again */
 bool has_file_list(const struct inv_ent *e)
 {
-	char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
-	bool yes = is_file(f);
-	free(f);
+	char *d = xasprintf("%s/%s/%s", PKGROOT, e->name, e->folder), *f = xasprintf("%s/.meta/FILES", d);
+	char *text = read_file(f);
+	bool yes = text != NULL;
+	if (text && !*text) {   /* empty: right only for a package without files (build-tools) */
+		struct strv own = { 0 };
+		collect_files(d, "", &own);
+		yes = own.n == 0;
+		sv_free(&own);
+	}
+	free(text); free(f); free(d);
 	return yes;
 }
 
@@ -433,8 +443,14 @@ void install_pkg(const char *name, const char *reason_in)
 		write_sums(Dpart);
 		if (ima_active())   /* Layer 3: every program and library signed before any link to it */
 			ima_sign_tree(Dpart);
-		rm_rf(D);
-		if (rename(Dpart, D) != 0)
+		/* the same build again (its file list was lost, or a power cut came before the
+		 * inventory): the links may lead into this folder already, musl's loader among them,
+		 * so the two folders change places in one step */
+		if (is_real_dir(D) && syscall(SYS_renameat2, AT_FDCWD, Dpart, AT_FDCWD, D, 2 /* RENAME_EXCHANGE */) == 0)
+			rm_rf(Dpart);
+		else if (is_real_dir(D))
+			die("cannot replace %s: %s", D, strerror(errno));
+		else if (rename(Dpart, D) != 0)
 			die("cannot create %s: %s", D, strerror(errno));
 		free(root); free(usr);
 	}

@@ -140,10 +140,16 @@ bool pending_update(void)
 }
 
 /* an update found nothing to do: one that was cut off is finished then (if it looked at
- * everything), an add that was cut off is still to be cleaned up */
-void pending_nothing_to_do(bool everything)
+ * everything, or is the same command), an add that was cut off is still to be cleaned up */
+void pending_nothing_to_do(const char *what)
 {
-	if (everything && pending_update())
+	char *f = xasprintf("%s/PENDING", PKGROOT);
+	struct strv was = { 0 };
+	read_lines(f, &was);
+	bool same = was.n && !strcmp(was.v[0], what);
+	sv_free(&was);
+	free(f);
+	if (pending_update() && (same || !strcmp(what, "smoke update")))
 		pending_forget();
 	else
 		pending_show();

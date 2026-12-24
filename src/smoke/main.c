@@ -691,11 +691,14 @@ static void add_alpine(const char *name, enum compile compile, bool yes, bool im
 		struct strv me = { 0 }, order = { 0 };
 		char *what = xasprintf("smoke add %s", mine);
 		sv_push(&me, mine);
+		use_prebuilt(true);   /* cig's own packages among them: the prebuilt ones, if there are any */
 		plan_load(&me, false);
 		plan_order(&me, false, false, &order);
 		for (size_t i = 0; i < order.n; i++) {
 			if (!starts_with(order.v[i], "alpine-"))   /* cig's own: from its pool, if it is there */
 				prebuilt_get(order.v[i], plan_file(order.v[i]));
+			if (compile == NO && !starts_with(order.v[i], "alpine-") && !is_file(plan_file(order.v[i])))
+				die("%s needs %s, which has no prebuilt package; nothing changed (add it with -c first)", mine, order.v[i]);
 			free(pkgfile_of(order.v[i], true));
 		}
 		claims_check(&order);
@@ -1048,10 +1051,17 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		printf("(%d package(s) could not be checked: offline, or the recipe needs upstream=)\n", unknown);
 	sv_free(&lines);
 
+	char *what = xstrdup("smoke update");
+	for (int i = 0; i < argc; i++) {
+		char *t = xasprintf("%s %s", what, argv[i]);
+		free(what);
+		what = t;
+	}
 	if (!todo.n) {
 		puts("Everything installed matches its recipe.");
 		if (!check)
-			pending_nothing_to_do(!argc);
+			pending_nothing_to_do(what);
+		free(what);
 		sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
 		return 0;
 	}
@@ -1096,12 +1106,6 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		claims_check(&going);
 	}
 	orphans(&left);
-	char *what = xstrdup("smoke update");
-	for (int i = 0; i < argc; i++) {
-		char *t = xasprintf("%s %s", what, argv[i]);
-		free(what);
-		what = t;
-	}
 	pending_begin(what);
 	free(what);
 	for (size_t i = 0; i < going.n; i++) {

@@ -268,6 +268,11 @@ size_t remove_build_deps(void)
  * and what they depend on (smoke remove: the removed packages' own, never other orphans) */
 void autoremove(struct strv *only)
 {
+	if (pending_update()) {   /* a file may have moved to a package that only the rest of it needs */
+		if (!only || only->n)
+			warn("dependencies nothing needs stay until the unfinished update is done (smoke update)");
+		return;
+	}
 	bool changed = true;
 	while (changed) {
 		struct strv cand = { 0 };

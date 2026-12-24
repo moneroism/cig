@@ -154,7 +154,7 @@ lib_owner() {
 ALPINE_DONE=" "
 # alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
 alpine_import() {
-    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t
+    local file2 want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t
     case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
     ALPINE_DONE="$ALPINE_DONE$want "
     alpine_find P "$want" || die "$want: no such package in Alpine $ALPINE_BRANCH ($ALPINE_REPOS)"
@@ -219,6 +219,11 @@ alpine_import() {
     rm -rf "$t"
     sum=$(sha256sum "$CIG_VAR/sources/$file" | cut -d' ' -f1)
 
+    # packed earlier, when this system had other libraries: the package must name today's
+    file2="$CIG_VAR/pkgs/$n-${V//-/_}-1.tar.gz"
+    if [ -f "$file2" ] && [ "$(tar -xzOf "$file2" ./.PKGINFO | sed -n 's/^depends="\(.*\)"$/\1/p')" != "$deps" ]; then
+        rm -f "$file2" "$file2.sha256"
+    fi
     mkdir -p "$CIG_VAR/local/packages/$n"
     cat > "$CIG_VAR/local/packages/$n/recipe" <<EOF
 # $n - $T

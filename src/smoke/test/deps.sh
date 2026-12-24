@@ -285,10 +285,46 @@ new; pkg a; pkg b 'files="usr/share/a"'; pkg c; s add -p -y a; ( SMOKE_UNDER_TES
 pkg c 'depends=b'; s add -p -y c; st=$?
 ok "a prebuilt package's own needs count, not its recipe's" '[ $st = 0 ] && [ "$(have)" = "a c" ]'
 
+new; pkg a 'files="usr/share/f"'; pkg b 'files="usr/share/f"'; s add -p -y a; : > "$(echo "$T"/r/usr/pkg/a/*/.meta/FILES)"
+s add -p -y b; st=$?
+ok "an emptied file list counts as lost" '[ $st = 1 ] && [ "$(have)" = a ]'
+s add -p -y a; st=$?
+ok "the same build put in again: whole, nothing left over" '[ $st = 0 ] && [ "$(ls "$T/r/usr/pkg/a" | wc -l)" = 1 ] && [ "$(cat "$T"/r/usr/pkg/a/*/share/f)" = "a 1" ] && [ -s "$(echo "$T"/r/usr/pkg/a/*/.meta/FILES)" ]'
+
+new; pkg a; pkg b; pkg c 'depends=b'; s add -p -y a; s add -p -y c; { echo "smoke update"; echo a; } > "$T/r/usr/pkg/PENDING"
+s remove c; st=$?
+ok "remove keeps its orphans while an update is unfinished" '[ $st = 0 ] && [ "$(have)" = "a b" ]'
+{ echo "smoke update a"; echo a; } > "$T/r/usr/pkg/PENDING"; s update -p -y b; s update -p -y a; st=$?
+ok "the same update with nothing left to do clears its note" '[ $st = 0 ] && [ ! -e "$T/r/usr/pkg/PENDING" ]'
+
+new; pkg a 'files="usr/bin/m"' 'nested=m'; pkg m 'files="usr/bin/m"'; s add -c -y a; st=$?
+ok "a file of a tool cigbuild put in meanwhile is not taken" '[ $st = 1 ] && [ "$(have)" = m ]'
+
 new; pkg alpine-x; s add -p -y alpine-x; s why x; st=$?
 ok "why x finds alpine-x" '[ $st = 0 ] && grep -q "^alpine-x (explicit)" "$T/out"'
 s remove x; st=$?
 ok "remove x removes alpine-x" '[ $st = 0 ] && [ -z "$(have)" ]'
+
+# programs against libraries put into the root by hand: elfp <program source> <libraries to link>
+so() { mkdir -p "$(dirname "$T/r/$1")"; echo "$3" | cc -shared -fPIC -nostdlib -x c - -x none -Wl,-soname,"$2" -o "$T/r/$1" ${4:-}; }
+elfp() {
+    rm -rf "$T/e"; mkdir -p "$T/e/usr/bin"; echo "$1" | cc -nostdlib -x c - -x none -o "$T/e/usr/bin/p" "${@:2}" 2> /dev/null
+    printf 'name=p\nversion=1\nrel=1\ndepends=""\nconfig_files=""\nlink_dirs=""\ncopy_files=""\n' > "$T/e/.PKGINFO"; echo usr/bin/p > "$T/e/.FILES"
+    tar -C "$T/e" -czf "$T/var/pkgs/p-1-1.tar.gz" .; pkg p; s add -p -y p
+}
+new; so usr/lib/libd.so libd.so 'int d = 1;'; cp "$T/r/usr/lib/libd.so" "$T/d.so"; so usr/lib/libd.so libd.so 'int other = 1;'
+elfp 'extern int d; int _start(void){return d;}' -fno-pie -no-pie "$T/d.so"
+ok "data copied from a library that lacks it: said" 'grep -q "does not start: its libraries lack d" "$T/out"'
+new; so usr/lib/libq.so libq.so 'void q(void){}'; so usr/lib/libw.so libw.so 'void q(void); void w(void){q();}' "$T/r/usr/lib/libq.so"
+so opt/libq.so libq.so 'void not_q(void){}'
+elfp 'void w(void); void _start(void){w();}' -fPIE -pie "$T/r/usr/lib/libw.so" "-Wl,--allow-shlib-undefined,-rpath,/opt"
+ok "a library's own needs, seen from the program's folders" 'grep -q "lack q (for libw.so)" "$T/out"'
+new; so usr/lib/libc.so libc.so 'void open(void){} void open64(void){}'; cp "$T/r/usr/lib/libc.so" "$T/c.so"; so usr/lib/libc.so libc.so 'void open(void){}'
+elfp 'void open64(void); void _start(void){open64();}' -fno-builtin -fPIE -pie "$T/c.so"
+ok "open64 is musl's open: nothing said" 'grep -q "installed (explicit)" "$T/out" && ! grep -q "does not" "$T/out"'
+new; so usr/lib/libh.so libh.so 'void trim(void){}'; cp "$T/r/usr/lib/libh.so" "$T/h.so"; so usr/lib/libe.so libh2.so 'void trim(void){}'; so usr/lib/libh.so libh.so 'void none(void){}'
+mkdir -p "$T/r/etc"; echo /usr/lib/libe.so > "$T/r/etc/ld-musl-x86_64.preload"; elfp 'void trim(void); void _start(void){trim();}' -fPIE -pie "$T/h.so"
+ok "what is preloaded counts" 'grep -q "installed (explicit)" "$T/out" && ! grep -q "does not" "$T/out"'
 
 new; s update --check; st=$?
 ok "update with nothing installed" '[ $st = 0 ]'

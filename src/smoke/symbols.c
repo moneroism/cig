@@ -25,6 +25,8 @@ struct obj {
 	size_t cap;
 	const char **undef;        /* names it must find */
 	size_t nundef;
+	const char **copies;       /* data it copies from a library: a definition of its own does not count */
+	size_t ncopies;
 	struct strv need, runpath;
 	struct obj **all;          /* what is loaded with it, itself first */
 	size_t nall;
@@ -35,6 +37,12 @@ struct obj {
 
 static struct obj **libs;     /* read once, kept */
 static size_t nlibs;
+
+static bool ends_with(const char *s, const char *end)
+{
+	size_t n = strlen(s), m = strlen(end);
+	return n >= m && !strcmp(s + n - m, end);
+}
 
 static size_t hash(const char *s)
 {
@@ -58,6 +66,29 @@ static bool defines(const struct obj *o, const char *s)
 static bool in_file(const struct obj *o, uint64_t off, uint64_t n)
 {
 	return off <= o->len && n <= o->len - off;
+}
+
+/* the program's copy relocations: the symbol's first value comes from another object */
+static void read_copies(struct obj *o, const Elf64_Ehdr *eh, int dynsym, const Elf64_Shdr *sym, const Elf64_Shdr *str)
+{
+	for (int i = 0; i < eh->e_shnum; i++) {
+		Elf64_Shdr sh;
+		memcpy(&sh, o->map + eh->e_shoff + (size_t)i * sizeof(sh), sizeof(sh));
+		if (sh.sh_type != SHT_RELA || (int)sh.sh_link != dynsym || !in_file(o, sh.sh_offset, sh.sh_size))
+			continue;
+		for (size_t k = 0; k < sh.sh_size / sizeof(Elf64_Rela); k++) {
+			Elf64_Rela r;
+			Elf64_Sym s;
+			memcpy(&r, o->map + sh.sh_offset + k * sizeof(r), sizeof(r));
+			if (ELF64_R_TYPE(r.r_info) != R_X86_64_COPY || ELF64_R_SYM(r.r_info) >= sym->sh_size / sizeof(s))
+				continue;
+			memcpy(&s, o->map + sym->sh_offset + ELF64_R_SYM(r.r_info) * sizeof(s), sizeof(s));
+			if (s.st_name >= str->sh_size)
+				continue;
+			o->copies = xrealloc(o->copies, (o->ncopies + 1) * sizeof(*o->copies));
+			o->copies[o->ncopies++] = o->map + str->sh_offset + s.st_name;
+		}
+	}
 }
 
 /* the dynamic symbols, by the section header that lists them (strip keeps it) */
@@ -112,6 +143,7 @@ static bool read_symbols(struct obj *o)
 				j = (j + 1) & (o->cap - 1);
 			o->def[j] = name;
 		}
+		read_copies(o, &eh, i, &sh, &st);
 		return true;
 	}
 	return false;   /* static, or no section headers: nothing to say */
@@ -121,7 +153,7 @@ static void obj_free(struct obj *o)
 {
 	if (o->map)
 		munmap((void *)o->map, o->len);
-	free(o->path); free(o->def); free(o->undef); free(o->all); free(o->open);
+	free(o->path); free(o->def); free(o->undef); free(o->copies); free(o->all); free(o->open);
 	sv_free(&o->need); sv_free(&o->runpath);
 	free(o);
 }
@@ -169,7 +201,7 @@ static struct obj *library(const struct obj *o, const struct obj *top, const cha
 			free(in); free(dir);
 		}
 	if (!at) {
-		char *in = xasprintf("/usr/lib/%s", name);
+		char *in = *name == '/' ? xstrdup(name) : xasprintf("/usr/lib/%s", name);
 		at = root_resolve(in);
 		free(in);
 	}
@@ -184,6 +216,24 @@ static struct obj *library(const struct obj *o, const struct obj *top, const cha
 	libs[nlibs] = obj_read(at);
 	free(at);
 	return libs[nlibs++];
+}
+
+/* does anything loaded with o, from the first-th on, define s? musl also takes open64 and the like
+ * for open (programs built for its older versions) */
+static bool found_in(const struct obj *o, const char *s, size_t first)
+{
+	for (size_t j = first; j < o->nall; j++)
+		if (defines(o->all[j], s))
+			return true;
+	size_t n = strlen(s);
+	if (n < 3 || strcmp(s + n - 2, "64"))
+		return false;
+	char *plain = xasprintf("%.*s", (int)n - 2, s);
+	bool found = false;
+	for (size_t j = first; j < o->nall && !found; j++)
+		found = ends_with(o->all[j]->path, "/libc.so") && defines(o->all[j], plain);
+	free(plain);
+	return found;
 }
 
 /* everything loaded with o, and the names none of it defines */
@@ -214,13 +264,44 @@ static void load(struct obj *o)
 		}
 	}
 	o->open = xmalloc((o->nundef + 1) * sizeof(*o->open));
-	for (size_t i = 0; i < o->nundef; i++) {
-		bool found = false;
-		for (size_t j = 0; j < o->nall && !found; j++)
-			found = defines(o->all[j], o->undef[i]);
-		if (!found)
+	for (size_t i = 0; i < o->nundef; i++)
+		if (!found_in(o, o->undef[i], 0))
 			o->open[o->nopen++] = o->undef[i];
+}
+
+/* what the loader puts in front of every program (hardened_malloc) */
+static void preloaded(struct obj *o)
+{
+	char *f = xasprintf("%s/etc/ld-musl-x86_64.preload", ROOT);
+	struct strv lines = { 0 };
+	read_lines(f, &lines);
+	for (size_t i = 0; i < lines.n; i++) {
+		struct strv w = { 0 };
+		if (lines.v[i][0] != '#')
+			sv_words(&w, lines.v[i]);
+		for (size_t k = 0; k < w.n; k++) {
+			char *there = w.v[k][0] == '/' ? root_resolve(w.v[k]) : NULL;
+			if (there)   /* the loader skips one that is not there */
+				sv_push(&o->need, w.v[k]);
+			free(there);
+		}
+		sv_free(&w);
 	}
+	sv_free(&lines);
+	free(f);
+}
+
+/* is everything loaded with p loaded with o too? Then what p found there, o finds */
+static bool within(const struct obj *p, const struct obj *o)
+{
+	for (size_t i = 0; i < p->nall; i++) {
+		bool have = false;
+		for (size_t j = 0; j < o->nall && !have; j++)
+			have = o->all[j] == p->all[i];
+		if (!have)
+			return false;
+	}
+	return true;
 }
 
 /* the symbols the program at path (below ROOT) or one of its libraries would not find, as
@@ -229,16 +310,19 @@ void missing_symbols(const char *path, struct strv *out)
 {
 	struct obj *o = obj_read(path);
 	if (o->program && o->cap) {
+		preloaded(o);
 		load(o);
+		for (size_t k = 0; k < o->ncopies && o->whole; k++)
+			if (!found_in(o, o->copies[k], 1))
+				sv_push(out, o->copies[k]);
 		for (size_t i = 0; i < o->nall && o->whole; i++) {
 			struct obj *p = o->all[i];
 			load(p);   /* a library's own: what is open there may come from the program's others */
-			for (size_t k = 0; k < p->nopen; k++) {
-				bool found = false;
-				for (size_t j = 0; j < o->nall && !found; j++)
-					found = defines(o->all[j], p->open[k]);
-				if (!found) {
-					char *s = i ? xasprintf("%s (for %s)", p->open[k], strrchr(p->path, '/') + 1) : xstrdup(p->open[k]);
+			bool same = within(p, o);   /* not if o's RUNPATH leads p to other libraries */
+			const char **names = same ? p->open : p->undef;
+			for (size_t k = 0; k < (same ? p->nopen : p->nundef); k++) {
+				if (!found_in(o, names[k], 0)) {
+					char *s = i ? xasprintf("%s (for %s)", names[k], strrchr(p->path, '/') + 1) : xstrdup(names[k]);
 					sv_push(out, s);
 					free(s);
 				}

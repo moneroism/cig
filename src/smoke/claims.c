@@ -203,7 +203,7 @@ static void claim_installed(struct claims *c, const struct strv *order, size_t f
 		char *l = xasprintf("%s/%s/%s/.meta/LAYOUT", PKGROOT, e->name, e->folder), *layout = read_file(l);
 		char *dirs = layout ? meta_field(layout, "link_dirs") : NULL;
 		/* without its list nobody knows what is its own; it can only be put in again itself */
-		if (!is_file(f) && to == FOREVER && !(name && !strcmp(name, e->name)))
+		if (!has_file_list(e) && to == FOREVER && !(name && !strcmp(name, e->name)))
 			die("%s: its file list is missing, nothing changed; smoke add %s puts it in again", e->name, e->name);
 		read_lines(f, &files);
 		claim_files(c, &files, dirs, e->name, 0, to);

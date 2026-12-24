@@ -110,7 +110,7 @@ void pending_begin(const char *what);
 void pending_end(void);
 void pending_forget(void);
 bool pending_update(void);
-void pending_nothing_to_do(bool everything);
+void pending_nothing_to_do(const char *what);
 
 /* claims.c: which package owns which path */
 const char *package_text(const char *f);   /* a package file's .PKGINFO and .FILES */
