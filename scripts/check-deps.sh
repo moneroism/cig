@@ -7,7 +7,9 @@
 # followed through the other packages given). An undeclared one works only while something
 # else happens to install it, and breaks an install with another selection
 # (mesa/libdisplay-info, gpgv/libassuan, file/liblzma). build-media runs it on every package
-# the installer can install. Needs readelf (binutils). Exit 1 on a problem.
+# the installer can install. A library in none of the packages given is a problem too, unless a
+# dependency of the package was not given: then nobody can tell from here (give it as well).
+# Needs readelf (binutils). Exit 1 on a problem, 2 when something could not be checked.
 set -euo pipefail
 [ $# -gt 0 ] || { echo "usage: check-deps.sh <package.tar.gz>..." >&2; exit 2; }
 command -v readelf >/dev/null || { echo "check-deps: readelf not found (binutils)" >&2; exit 2; }
@@ -39,14 +41,28 @@ closure() {   # closure <name>: the name and everything it depends on, space-sep
     echo "$out"
 }
 
-bad=0
+bad=0 unsure=0
 for name in $(printf '%s\n' "${!dir[@]}" | sort); do
     base=${dir[$name]}
     c=$(closure "$name")
+    absent=""
+    for p in $c; do [ "$p" = musl ] || [ -n "${dir[$p]:-}" ] || absent="$absent $p"; done
     while IFS= read -r -d '' f; do
         while read -r lib; do
             p=${owner[$lib]:-}
-            [ -n "$p" ] || continue          # in no package's /usr/lib: its own RUNPATH (perl)
+            if [ -z "$p" ]; then
+                case "$lib" in libc.so|libc.musl-*|ld-musl-*) continue ;; esac
+                # its own, in a folder of its own (RUNPATH: perl)
+                [ -z "$(find "$base/usr" -name "$lib" -print -quit)" ] || continue
+                if [ -n "$absent" ]; then
+                    echo "$name: /${f#"$base"/} links $lib: not checked, packages not given:$absent"
+                    unsure=1
+                else
+                    echo "$name: /${f#"$base"/} links $lib, which no package it depends on has"
+                    bad=1
+                fi
+                continue
+            fi
             [ "$p" != musl ] || continue      # the C library: under everything
             case "$c" in *" $p "*) continue ;; esac
             echo "$name: /${f#"$base"/} links $lib from $p, which $name does not depend on"
@@ -54,5 +70,6 @@ for name in $(printf '%s\n' "${!dir[@]}" | sort); do
         done < <(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
     done < <(find "$base/usr" -type f -size +1k -print0 2>/dev/null)
 done
-[ $bad = 0 ] && echo "check-deps: $# packages declare the libraries they link"
-exit $bad
+[ $bad = 0 ] || exit 1
+[ $unsure = 0 ] || { echo "check-deps: not everything could be checked"; exit 2; }
+echo "check-deps: $# packages declare the libraries they link"

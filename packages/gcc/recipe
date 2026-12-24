@@ -24,7 +24,7 @@ do_build() {
         --enable-shared --enable-threads=posix --enable-tls --enable-__cxa_atexit \
         --disable-multilib --disable-bootstrap --disable-fixincludes \
         --disable-nls --disable-libsanitizer --disable-libssp --disable-libvtv \
-        --disable-symvers --disable-libstdcxx-pch --with-system-zlib
+        --disable-symvers --disable-libstdcxx-pch --with-system-zlib --without-zstd
     make MAKEINFO=true
 }
 do_install() {
