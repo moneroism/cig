@@ -17,6 +17,7 @@ static bool is_update;
 static void left_over(const struct strv *was, struct strv *out)
 {
 	struct strv used = { 0 };
+	inv_reload();   /* cigbuild's own smoke may have put dependencies in */
 	for (size_t i = 0; i < inv_count(); i++)
 		if (!strcmp(inv_at(i)->reason, "explicit") || sv_has(was, inv_at(i)->name))
 			sv_push(&used, inv_at(i)->name);
@@ -37,6 +38,8 @@ static void left_over(const struct strv *was, struct strv *out)
 static void show_left_over(const struct strv *was)
 {
 	struct strv left = { 0 };
+	if (starts_with(was->v[0], "smoke update"))   /* the rest of it may need them */
+		return;
 	left_over(was, &left);
 	if (left.n) {
 		char *l = xstrdup("");
@@ -91,7 +94,8 @@ void pending_begin(const char *what)
 	inv_init();
 	if (pending_show() && strcmp(what, "smoke update")) {
 		char *f = xasprintf("%s/PENDING", PKGROOT), *was = read_file(f);
-		bool update_open = was && starts_with(was, "smoke update");
+		size_t n = strlen(what);   /* the same command again finishes it */
+		bool update_open = was && starts_with(was, "smoke update") && !(starts_with(was, what) && was[n] == '\n');
 		free(f); free(was);
 		if (update_open)   /* that one is still to be finished: its note stays */
 			return;
@@ -124,4 +128,23 @@ void pending_forget(void)
 	free(f);
 	free(file);
 	file = NULL;
+}
+
+/* is there an update that did not finish? */
+bool pending_update(void)
+{
+	char *f = xasprintf("%s/PENDING", PKGROOT), *was = read_file(f);
+	bool yes = was && starts_with(was, "smoke update");
+	free(f); free(was);
+	return yes;
+}
+
+/* an update found nothing to do: one that was cut off is finished then (if it looked at
+ * everything), an add that was cut off is still to be cleaned up */
+void pending_nothing_to_do(bool everything)
+{
+	if (everything && pending_update())
+		pending_forget();
+	else
+		pending_show();
 }

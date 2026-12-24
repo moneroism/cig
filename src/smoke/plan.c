@@ -110,12 +110,16 @@ void plan_names(struct strv *out)
 		sv_push(out, nodes[i].name);
 }
 
-/* a fetched package says it needs dep, which its recipe does not on this machine */
-void plan_need(const char *name, const char *dep)
+/* what a package itself says it needs, instead of its recipe: the recipe's list may be this
+ * machine's (Mesa and wlroots for its GPU), the package is built already */
+void plan_needs(const char *name, const struct strv *deps)
 {
 	struct node *n = find(name);
-	if (n && !sv_has(&n->deps, dep))
-		sv_push(&n->deps, dep);
+	if (!n)
+		return;
+	sv_free(&n->deps);
+	for (size_t i = 0; i < deps->n; i++)
+		sv_push(&n->deps, deps->v[i]);
 }
 
 /* "a -> b -> name", from the first place start is on the way */

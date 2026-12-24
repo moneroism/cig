@@ -170,8 +170,27 @@ static size_t check(struct claims *c)
 	return bad;
 }
 
+/* .PKGINFO and .FILES of a package file, read once: unpacking a big one takes seconds. NULL if
+ * one of them is not there */
+const char *package_text(const char *f)
+{
+	static struct { char *file, *text; } *known;
+	static size_t n;
+	for (size_t i = 0; i < n; i++)
+		if (!strcmp(known[i].file, f))
+			return known[i].text;
+	char *argv[] = { "tar", "-xzOf", (char *)f, "./.PKGINFO", "./.FILES", NULL };
+	char *text = is_file(f) ? capture(argv) : NULL;
+	if (!text)
+		return NULL;
+	known = xrealloc(known, (n + 1) * sizeof(*known));
+	known[n].file = xstrdup(f);
+	known[n].text = text;
+	return known[n++].text;
+}
+
 /* every installed package's claims, each until its place in order (counted from 1) */
-static void claim_installed(struct claims *c, const struct strv *order, size_t first)
+static void claim_installed(struct claims *c, const struct strv *order, size_t first, const char *name)
 {
 	for (size_t i = 0; i < inv_count(); i++) {
 		const struct inv_ent *e = inv_at(i);
@@ -183,6 +202,9 @@ static void claim_installed(struct claims *c, const struct strv *order, size_t f
 		char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
 		char *l = xasprintf("%s/%s/%s/.meta/LAYOUT", PKGROOT, e->name, e->folder), *layout = read_file(l);
 		char *dirs = layout ? meta_field(layout, "link_dirs") : NULL;
+		/* without its list nobody knows what is its own; it can only be put in again itself */
+		if (!is_file(f) && to == FOREVER && !(name && !strcmp(name, e->name)))
+			die("%s: its file list is missing, nothing changed; smoke add %s puts it in again", e->name, e->name);
 		read_lines(f, &files);
 		claim_files(c, &files, dirs, e->name, 0, to);
 		sv_free(&files);
@@ -204,7 +226,7 @@ void claims_coming(const struct strv *order, size_t first)
 size_t claims_check_one(const char *name, const struct strv *files, const char *linkdirs)
 {
 	struct claims c = { 0 };
-	claim_installed(&c, coming, coming_first);
+	claim_installed(&c, coming, coming_first, name);
 	for (size_t i = 0; i < c.n; i++)   /* its own update is now, the others' are later */
 		c.v[i].to = !strcmp(c.v[i].pkg, name) ? 1 : c.v[i].to == FOREVER ? FOREVER : 2;
 	claim_files(&c, files, linkdirs, name, 1, FOREVER);
@@ -218,14 +240,14 @@ size_t claims_check_one(const char *name, const struct strv *files, const char *
 void claims_check(const struct strv *order)
 {
 	struct claims c = { 0 };
-	claim_installed(&c, order, 0);
+	claim_installed(&c, order, 0, NULL);
 	for (size_t i = 0; i < order->n; i++) {
 		const char *f = plan_file(order->v[i]);
-		char *argv[] = { "tar", "-xzOf", (char *)f, "./.PKGINFO", "./.FILES", NULL };
-		char *text = f && is_file(f) ? capture(argv) : NULL;
+		const char *known = f ? package_text(f) : NULL;
 		struct strv files = { 0 };
-		if (!text)
+		if (!known)
 			die("cannot read %s, nothing changed", f ? f : order->v[i]);
+		char *text = xstrdup(known);
 		char *dirs = meta_field(text, "link_dirs"), *save = NULL;
 		for (char *l = strtok_r(text, "\n", &save); l; l = strtok_r(NULL, "\n", &save))
 			if (starts_with(l, "usr/"))

@@ -293,6 +293,15 @@ static char *join_depends(const char *depends)
 	return out;
 }
 
+/* is the installed package's file list there? Without it, it has to go in again */
+bool has_file_list(const struct inv_ent *e)
+{
+	char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
+	bool yes = is_file(f);
+	free(f);
+	return yes;
+}
+
 void install_pkg(const char *name, const char *reason_in)
 {
 	char hex[65], *reason = xstrdup(reason_in), *f, *tmp, *D, *Dpart, *mypath, *id, *prevD = NULL;
@@ -321,7 +330,7 @@ void install_pkg(const char *name, const char *reason_in)
 	f = pkgfile_of(name, true);
 	if (!sha256_file(f, hex))
 		die("cannot read %s", f);
-	if ((e = inv_get(name)) && !strcmp(e->sha, hex)) {
+	if ((e = inv_get(name)) && !strcmp(e->sha, hex) && has_file_list(e)) {
 		if (!strcmp(reason, "explicit") && strcmp(e->reason, "explicit")) {
 			char *v = xstrdup(e->version), *d = xstrdup(e->depends), *fo = xstrdup(e->folder);
 			inv_put(name, v, "explicit", d, hex, fo);
@@ -531,7 +540,6 @@ void install_pkg(const char *name, const char *reason_in)
 			rmdir_up(dir);
 			free(dir);
 		}
-		rm_rf(prevD);
 		sv_free(&old);
 		free_meta(&om);
 		free(of); free(lp); free(layout); free(into);
@@ -542,6 +550,9 @@ void install_pkg(const char *name, const char *reason_in)
 		inv_put(name, m.version, reason, d, hex, id);
 		free(d);
 	}
+	/* only now: until here the inventory names the previous folder and its file list */
+	if (prevD && strcmp(prevD, D))
+		rm_rf(prevD);
 	rm_rf(tmp);
 
 	if (!*ROOT) {

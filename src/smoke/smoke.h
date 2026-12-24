@@ -83,6 +83,7 @@ size_t ima_sign_tree(const char *dir); /* every such file below dir (not its .me
 int ima_cmd_sign(int n, char **args);  /* smoke sign --all | <file>... */
 
 void inv_init(void);
+void inv_reload(void);   /* another smoke may have changed it */
 bool inv_sealed(void);
 bool inv_changes(struct strv *gone, struct strv *added);
 void inv_reseal(void);   /* smoke seal */
@@ -96,6 +97,7 @@ void needed_by(const char *name, struct strv *out);
 
 /* install.c */
 void install_pkg(const char *name, const char *reason);
+bool has_file_list(const struct inv_ent *e);
 char *pkgfile_of(const char *name, bool build);
 char *link_owner(const char *path);
 
@@ -107,8 +109,11 @@ bool pending_show(void);
 void pending_begin(const char *what);
 void pending_end(void);
 void pending_forget(void);
+bool pending_update(void);
+void pending_nothing_to_do(bool everything);
 
 /* claims.c: which package owns which path */
+const char *package_text(const char *f);   /* a package file's .PKGINFO and .FILES */
 void claims_check(const struct strv *order);   /* before the first install; dies on a conflict */
 size_t claims_check_one(const char *name, const struct strv *files, const char *linkdirs);
 void claims_coming(const struct strv *order, size_t first);   /* an update: these are still to come */
@@ -116,7 +121,7 @@ void claims_coming(const struct strv *order, size_t first);   /* an update: thes
 /* plan.c: worked out from the recipes before anything changes */
 void plan_load(const struct strv *names, bool makedeps);
 void plan_more(const struct strv *names, bool makedeps);
-void plan_need(const char *name, const char *dep);
+void plan_needs(const char *name, const struct strv *deps);
 void plan_order(const struct strv *names, bool installed_too, bool compile, struct strv *order);
 void plan_names(struct strv *out);
 const char *plan_version(const char *name);   /* version-rel; NULL: no recipe */

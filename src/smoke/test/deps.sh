@@ -16,7 +16,7 @@ cat > "$T/cigbuild" <<'CB'
 set -euo pipefail
 cmd=$1 p=${2:-}
 r=$CIG_REPO/packages/$p/recipe
-load() { version=1 rel=1 depends= files="usr/share/$p" broken= pkgdepends= makedepends= linkdirs= copyfiles=; [ -f "$r" ] || { echo "no recipe: $p" >&2; exit 1; }; . "$r"; f=$CIG_VAR/pkgs/$p-$version-$rel.tar.gz; }
+load() { version=1 rel=1 depends= files="usr/share/$p" broken= pkgdepends= makedepends= linkdirs= copyfiles= nested=; [ -f "$r" ] || { echo "no recipe: $p" >&2; exit 1; }; . "$r"; f=$CIG_VAR/pkgs/$p-$version-$rel.tar.gz; }
 case $cmd in
     pkgfile) load; echo "$f" ;;
     info) load; printf 'name:     %s\nversion:  %s-%s\ndepends:  %s\nsource:   \nsignature: -\n' "$p" "$version" "$rel" "${depends:--}" ;;
@@ -33,6 +33,8 @@ case $cmd in
     build|prebuilt)
         load; [ -f "$f" ] && exit 0
         echo "$cmd $p" >> "$CIG_VAR/log"
+        for x in ${nested:-}; do "$SMOKE_UNDER_TEST" install --as dependency "$x"; done   # like the real one
+        [ -z "${powercut:-}" ] || kill -9 $PPID
         [ -z "$broken" ] || exit 1
         d=$(mktemp -d); mkdir -p "$CIG_VAR/pkgs"
         depends="$depends ${pkgdepends:-}"   # the package needs more than the recipe says here
@@ -48,7 +50,9 @@ chmod +x "$T/cigbuild"
 
 new() { rm -rf "$T/r" "$T/repo" "$T/var"; mkdir -p "$T/r/usr/pkg" "$T/repo/packages" "$T/var/pkgs" "$T/var/build"; }
 pkg() { mkdir -p "$T/repo/packages/$1"; printf '%s\n' "${@:2}" > "$T/repo/packages/$1/recipe"; }   # pkg <name> <line>...
-s() { ( ulimit -v 2000000; SMOKE_ROOT=$T/r CIG_REPO=$T/repo CIGBUILD=$T/cigbuild CIG_VAR=$T/var timeout 10 "$SMOKE" "$@" ) > "$T/out" 2>&1 < /dev/null; }
+# against runaway recursion; not where hardened_malloc is preloaded (cig), it reserves far more
+limit=2000000; ( ulimit -v $limit; "$SMOKE" list ) > /dev/null 2>&1 || limit=unlimited
+s() { ( ulimit -v $limit; SMOKE_UNDER_TEST=$SMOKE SMOKE_ROOT=$T/r CIG_REPO=$T/repo CIGBUILD=$T/cigbuild CIG_VAR=$T/var timeout 10 "$SMOKE" "$@" ) > "$T/out" 2>&1 < /dev/null; }
 have() { local n; n=$(grep -v '^#' "$T/r/usr/pkg/INVENTORY" 2>/dev/null | cut -d' ' -f1 | sort | tr '\n' ' '); echo "${n% }"; }
 ok() { count=$((count + 1)); if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     | /' "$T/out" | head -8; echo "     installed: $(have)"; fails=$((fails + 1)); fi; }
 
@@ -242,6 +246,37 @@ new; pkg l; pkg p 'depends=l'; elf f g; s add -p -y p; st=$?
 ok "a program that finds all its functions: nothing said" '[ $st = 0 ] && ! grep -q "does not" "$T/out"'
 new; pkg l; pkg p 'depends=l'; elf f; s add -p -y p; st=$?
 ok "a library without a function the program needs: said" '[ $st = 0 ] && grep -q "/usr/bin/p does not start: its libraries lack g$\|/p/1-1-.*/bin/p does not start: its libraries lack g" "$T/out"'
+
+new; pkg a 'depends="b c"' 'nested=b' 'broken=1'; pkg b; pkg c; s add -c -y a; st=$?
+ok "a failed compile: also what cigbuild put in" '[ $st = 1 ] && grep -q "needed by nothing now:.* b" "$T/out"'
+
+new; pkg a 'files="usr/share/f usr/share/a"'; pkg b; s add -c -y a; s add -c -y b
+pkg a 'version=2' 'files="usr/share/f usr/share/a"' 'depends=b'; pkg b 'version=2' 'files="usr/share/b usr/share/f"'
+s update -c -y; st=$?
+ok "update -c: a file is not taken from a package that may keep it" '[ $st = 1 ] && [ "$(readlink "$T/r/usr/share/f" | cut -d/ -f4)" = a ]'
+s autoremove; st=$?
+ok "autoremove waits for an update that did not finish" '[ $st = 1 ] && [ "$(have)" = "a b" ]'
+
+new; pkg a; pkg b; pkg c; s add -c -y a; s add -c -y b; s add -c -y c
+pkg a 'version=2'; pkg b 'version=2' "$die_in"; pkg c 'version=2'; { s update -c -y a b; } 2> /dev/null
+pkg b 'version=2'; s update -c -y a b; st=$?
+ok "the same update again clears its note" '[ $st = 0 ] && [ ! -e "$T/r/usr/pkg/PENDING" ]'
+
+new; pkg b; pkg a 'depends=b' 'nested=b' 'powercut=1'; { s add -c -y a; } 2> /dev/null
+s update -l; st=$?
+ok "an update with nothing to do names what an add left" '[ $st = 0 ] && grep -q "smoke add a. did not finish" "$T/out" && grep -q "needed by nothing now: b " "$T/out" && [ "$(have)" = b ]'
+s autoremove; st=$?
+ok "and autoremove cleans that up" '[ $st = 0 ] && [ -z "$(have)" ] && [ ! -e "$T/r/usr/pkg/PENDING" ]'
+
+new; pkg a 'files="usr/share/f"'; pkg b 'files="usr/share/f"'; s add -p -y a; rm -f "$T"/r/usr/pkg/a/*/.meta/FILES
+s add -p -y b; st=$?
+ok "a lost file list: nothing else goes in" '[ $st = 1 ] && [ "$(have)" = a ] && [ "$(readlink "$T/r/usr/share/f" | cut -d/ -f4)" = a ]'
+s add -p -y a; s add -p -y b; st=$?
+ok "adding it again restores the list" '[ $st = 1 ] && grep -q "already belongs to a" "$T/out"'
+
+new; pkg a; pkg b 'files="usr/share/a"'; pkg c; s add -p -y a; ( SMOKE_UNDER_TEST= CIG_REPO=$T/repo CIG_VAR=$T/var bash "$T/cigbuild" prebuilt c )
+pkg c 'depends=b'; s add -p -y c; st=$?
+ok "a prebuilt package's own needs count, not its recipe's" '[ $st = 0 ] && [ "$(have)" = "a c" ]'
 
 new; pkg alpine-x; s add -p -y alpine-x; s why x; st=$?
 ok "why x finds alpine-x" '[ $st = 0 ] && grep -q "^alpine-x (explicit)" "$T/out"'

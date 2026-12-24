@@ -480,14 +480,12 @@ enum compile { ASK, YES, NO };
 /* what a package file itself depends on */
 static void file_depends(const char *f, struct strv *out)
 {
-	char *argv[] = { "tar", "-xzOf", (char *)f, "./.PKGINFO", NULL }, *info_out = capture(argv);
-	char *d = info_out ? strstr(info_out, "\ndepends=\"") : NULL;
+	const char *text = package_text(f);
+	char *d = text ? meta_field(text, "depends") : NULL;
 	if (!d)
 		die("%s: no package information in it", f);
-	d += strlen("\ndepends=\"");
-	d[strcspn(d, "\"")] = '\0';
 	sv_words(out, d);
-	free(info_out);
+	free(d);
 }
 
 /* every prebuilt package of order, before the first one goes in: one that cannot be had stops
@@ -515,8 +513,7 @@ static bool fetch_all(struct strv *order, bool yes)
 			continue;
 		}
 		file_depends(f, &deps);
-		for (size_t j = 0; j < deps.n; j++)
-			plan_need(n, deps.v[j]);
+		plan_needs(n, &deps);
 		for (size_t j = 0; j < deps.n; j++)
 			if (!inv_get(deps.v[j]) && !sv_has(order, deps.v[j]))
 				sv_push(&more, deps.v[j]);
@@ -788,7 +785,7 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 
 	if ((e = inv_get(name)) && compile != YES) {
 		f = pkgfile_of(name, false);
-		if (is_file(f) && sha256_file(f, hex) && !strcmp(hex, e->sha)) {
+		if (is_file(f) && sha256_file(f, hex) && !strcmp(hex, e->sha) && has_file_list(e)) {
 			if (strcmp(e->reason, "explicit"))
 				mark_pkg("explicit", name);
 			info("%s is already added", name);
@@ -1053,8 +1050,8 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 
 	if (!todo.n) {
 		puts("Everything installed matches its recipe.");
-		if (!argc && !check)
-			pending_forget();
+		if (!check)
+			pending_nothing_to_do(!argc);
 		sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
 		return 0;
 	}
@@ -1108,7 +1105,8 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	pending_begin(what);
 	free(what);
 	for (size_t i = 0; i < going.n; i++) {
-		claims_coming(&going, i + 1);
+		if (compile == NO)   /* proven above; what a compiled one will contain is not known */
+			claims_coming(&going, i + 1);
 		install_pkg(going.v[i], inv_get(going.v[i]) ? "keep" : "dependency");
 	}
 	claims_coming(NULL, 0);
@@ -1455,8 +1453,11 @@ int main(int argc, char **argv)
 		busybox_links();
 	} else if (!strcmp(cmd, "autoremove")) {
 		size_t before = inv_count();
+		if (pending_update())   /* a file may have moved to a package that only the rest of it needs */
+			die("an update did not finish: smoke update first");
 		autoremove(NULL);
 		remove_build_deps();   /* a failed add leaves them */
+		pending_forget();
 		if (inv_count() != before)
 			busybox_links();
 	} else if (!strcmp(cmd, "update")) {

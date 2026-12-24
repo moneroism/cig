@@ -153,6 +153,11 @@ void inv_init(void)
 	}
 }
 
+void inv_reload(void)
+{
+	unload();
+}
+
 size_t inv_count(void)
 {
 	load();
