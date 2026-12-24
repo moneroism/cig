@@ -1,0 +1,31 @@
+# tor - hides the sites you visit, only for programs set to use it (SOCKS proxy 127.0.0.1:9050)
+#
+# The network's operator can still see that Tor is used, and a program that is not told to use the
+# proxy goes out directly. Upstream's defaults, no /etc/tor/torrc: a client that listens on this
+# computer only. Not started by itself: ln -s /etc/sv/tor /etc/service/
+name=tor
+version=0.4.9.18
+license="BSD-3-Clause AND LGPL-3.0-only"
+source="https://dist.torproject.org/tor-$version.tar.gz"
+signature="sums=https://dist.torproject.org/tor-$version.tar.gz.sha256sum"
+keys="B74417EDDF22AC9F9E90F49142E86A2A11F48D36"
+sha256="d40321e3b9fadd8783e2c9d1606586592f2c65184b1c6e81d1fbe3fd586cdc59"
+depends="openssl libevent zlib"
+style=gnu
+group="privacy"
+autostart=ask
+# --enable-gpl: the proof of work that onion services under attack ask their visitors for
+# without libcap (it would be picked up from the building machine): only a relay that listens on a port
+# below 1024 needs it (KeepBindCapabilities)
+configure_args="ac_cv_lib_cap_cap_init=no --sysconfdir=/etc --localstatedir=/var --enable-gpl --disable-asciidoc --disable-systemd
+    --disable-seccomp --disable-libscrypt --disable-lzma --disable-zstd --disable-unittests"
+do_install() {
+    make DESTDIR="$DEST" install
+    cp -R "$PKGDIR/files/etc" "$DEST/"
+}
+post_install() {
+    grep -q '^tor:' /etc/group || addgroup -S tor
+    grep -q '^tor:' /etc/passwd || adduser -S -D -H -h /var/lib/tor -s /bin/false -G tor tor
+    install -d -o tor -g tor -m 700 /var/lib/tor
+    install -d -m 750 /var/log/tor
+}

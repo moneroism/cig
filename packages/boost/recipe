@@ -1,0 +1,22 @@
+# boost - C++ libraries, of them only program_options (static), to build i2pd with
+#
+# Only a build dependency: i2pd carries the part it uses, so no installed system has this package.
+# An update here needs a new rel of i2pd. No signature found upstream (docs/sources.md)
+name=boost
+version=1.93.0
+license="BSL-1.0"
+source="https://github.com/boostorg/boost/releases/download/boost-$version/boost-$version-b2-nodocs.tar.xz"
+sha256="1baff5ff15cf3a36b09711761b2487bab4ad8a32b752419e60ea0c99ee04320f"
+wrksrc="boost-$version"
+makedepends="gcc"
+style=custom
+keep_static=1
+do_build() {
+    ./bootstrap.sh --with-toolset=gcc --with-libraries=program_options
+    ./b2 -j"$(nproc)" variant=release link=static threading=multi cxxflags="$CXXFLAGS -fPIC" stage
+}
+do_install() {
+    mkdir -p "$DEST/usr/include" "$DEST/usr/lib"
+    cp -RL boost "$DEST/usr/include/"
+    cp stage/lib/libboost_program_options.a "$DEST/usr/lib/"
+}

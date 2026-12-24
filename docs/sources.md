@@ -55,6 +55,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 
 | Package | Why authenticity is not established | Way out |
 |---|---|---|
+| boost | no signature found for its releases (checksum files on the same host only). Compiled into i2pd only: no installed system has the package | a signed release or tag |
 | libpng | release files (SourceForge) unsigned; the git tags are signed, but the current key (1FED507E…B292C64843FF5BCF) is published only on GitHub and not certified by the maintainer's keyserver key (F57A5503…C9E384533403C2F8) | maintainer publishes the key on a keyserver or cross-certifies it |
 | libxml2 | GNOME does not sign tarballs; its sha256sum file is on the same host (the pin matches it) | signed git tags with an independently published key |
 | glib | GNOME's release tarball is not the signed tag's tree (it bundles subprojects); GNOME does not sign tarballs | build from the signed tag with its subprojects pinned |
@@ -93,6 +94,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | binutils | ftp.gnu.org | upstream GPG signature |
 | bison | ftp.gnu.org | upstream GPG signature |
 | bluez | cdn.kernel.org | upstream GPG signature |
+| boost | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | brightnessctl | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | busybox | busybox.net | upstream GPG signature |
 | ca-certificates | curl.se | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -141,6 +143,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | harfbuzz | github.com | signed git tag (archive = tag tree) |
 | htop | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | hwdata | github.com | signed git tag (archive = tag tree) |
+| i2pd | github.com | signed git tag (archive = tag tree) |
 | iniparser | gitlab.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | iwd | cdn.kernel.org | upstream GPG signature |
 | jq | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -232,6 +235,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | swaylock | github.com | upstream GPG signature |
 | tllist | codeberg.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | tmux | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| tor | dist.torproject.org | signed checksum file |
 | tree | oldmanprogrammer.net | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | typescript-go | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | typescript-go | proxy.golang.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -254,4 +258,4 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | zlib | github.com | upstream GPG signature |
 | zstd | github.com | upstream GPG signature |
 
-107 sources verified, 519 flagged.
+109 sources verified, 520 flagged.

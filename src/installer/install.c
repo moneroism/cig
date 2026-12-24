@@ -1070,6 +1070,16 @@ void do_install(struct state *s)
 
 	step("Network");
 	mkdirs(TARGET "/etc/service");
+	for (int i = 0; i < s->ncomp; i++) {   /* chosen services that wait for the user's word */
+		const struct comp *c = &s->comps[i];
+		if (!c->on || !c->ask_start || !c->start)
+			continue;
+		char *to = xasprintf("/etc/sv/%s", c->name), *at = xasprintf(TARGET "/etc/service/%s", c->name);
+		if (symlink(to, at) != 0 && errno != EEXIST)
+			fail(xasprintf("cannot enable the service %s", c->name));
+		free(to);
+		free(at);
+	}
 	if (s->dns != DNS_DHCP && target_has("/usr/sbin/unbound")) {   /* the local validating resolver answers all DNS */
 		if (s->dns == DNS_TLS) {   /* unbound.conf includes every unbound.conf.d file; without one it recurses */
 			mkdirs(TARGET "/etc/unbound/unbound.conf.d");

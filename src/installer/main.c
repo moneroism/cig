@@ -128,6 +128,23 @@ static void components_screen(struct state *s)
 	ui_catalog("Components", text, groups, names, descs, on, s->ncomp);
 	for (int i = 0; i < s->ncomp; i++)
 		s->comps[i].on = on[i];
+	/* chosen services that do not start by themselves: at every boot? */
+	int nask = 0;
+	for (int i = 0; i < s->ncomp; i++)
+		if (s->comps[i].on && s->comps[i].ask_start) {
+			names[nask] = s->comps[i].name;
+			on[nask++] = s->comps[i].start;
+		}
+	if (nask) {
+		ui_checklist("Components: start at boot",
+		             "These run in the background and connect to their network whenever they run. Ticked: "
+		             "started at every boot. Not ticked: only installed.\n"
+		             "Later: ln -s /etc/sv/<name> /etc/service/ starts one now and at every boot.", names, on, nask);
+		nask = 0;
+		for (int i = 0; i < s->ncomp; i++)
+			if (s->comps[i].on && s->comps[i].ask_start)
+				s->comps[i].start = on[nask++];
+	}
 	/* which desktop starts by itself after logging in on tty1 */
 	const char **items = xmalloc((m + 1) * sizeof(char *));
 	int n = 0, sel = 0;
@@ -639,6 +656,7 @@ static void preflight(struct state *s)
  *   components = -openssh +labwc   changes to the default selection
  *   session = dwl | none  the desktop started after login on tty1 (default: the first chosen)
  *   alpine = jq htop      packages from Alpine Linux (prebuilt by Alpine; needs its key and a network)
+ *   start = i2pd tor      chosen services that start at every boot (default: only installed)
  *   firmware = detected | none
  *   wifi_ssid = ...  wifi_psk = ...
  *   dns = tls | recursive | dhcp
@@ -754,6 +772,16 @@ static void read_answers(struct state *s, const char *path)
 			}
 			free(s->alpine);
 			s->alpine = list;
+		} else if (!strcmp(k, "start")) {
+			char *w2 = NULL;
+			for (char *w = strtok_r(v, " \t", &w2); w; w = strtok_r(NULL, " \t", &w2)) {
+				int i = 0;
+				while (i < s->ncomp && (strcmp(s->comps[i].name, w) || !s->comps[i].ask_start))
+					i++;
+				if (i == s->ncomp)
+					bad_answer(path, ln, "start: components that are services not started by themselves");
+				s->comps[i].start = true;
+			}
 		} else if (!strcmp(k, "firmware")) {
 			if (strcmp(v, "detected") && strcmp(v, "none"))
 				bad_answer(path, ln, "firmware: detected or none");

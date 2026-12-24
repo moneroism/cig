@@ -1,0 +1,36 @@
+# i2pd - I2P, a hidden network of its own; passes on others' traffic too (HTTP proxy 127.0.0.1:4444)
+#
+# The C++ router: the original one needs Java. Not a way to normal websites (that is tor), and the
+# network's operator can see that I2P is used. Upstream's defaults: passing on others' traffic is part
+# of how it hides yours; notransit = true in /etc/i2pd/i2pd.conf stops it. Its console is at
+# 127.0.0.1:7070. Not started by itself: ln -s /etc/sv/i2pd /etc/service/
+name=i2pd
+version=3.0.0
+license="BSD-3-Clause"
+source="i2pd-$version.tar.gz::https://github.com/PurpleI2P/i2pd/archive/refs/tags/$version.tar.gz"
+signature="tag=https://github.com/PurpleI2P/i2pd.git#$version"
+keys="951928BB317024EFD053D73C66F6C87B98EBCFE2"
+sha256="3bebc9567658944d388c382fbec61b7bc583dfa9982028b42b96eeb354f79bd3"
+depends="openssl zlib gcc-libs"
+makedepends="boost"
+style=custom
+group="privacy"
+autostart=ask
+config_files="etc/i2pd/i2pd.conf etc/i2pd/tunnels.conf"
+# without UPnP (it would open ports on the router at home) and the torrent client
+do_build() { make USE_UPNP=no TORRENTS=no CXXFLAGS="$CXXFLAGS" LDFLAGS="$LDFLAGS" i2pd; }
+do_install() {
+    install -D -m 755 i2pd "$DEST/usr/bin/i2pd"
+    install -D -m 644 contrib/i2pd.conf "$DEST/etc/i2pd/i2pd.conf"
+    install -D -m 644 contrib/tunnels.conf "$DEST/etc/i2pd/tunnels.conf"
+    install -D -m 644 debian/i2pd.1 "$DEST/usr/share/man/man1/i2pd.1"
+    mkdir -p "$DEST/usr/share/i2pd"
+    cp -R contrib/certificates "$DEST/usr/share/i2pd/"
+    cp -R "$PKGDIR/files/etc" "$DEST/"
+}
+post_install() {
+    grep -q '^i2pd:' /etc/group || addgroup -S i2pd
+    grep -q '^i2pd:' /etc/passwd || adduser -S -D -H -h /var/lib/i2pd -s /bin/false -G i2pd i2pd
+    install -d -o i2pd -g i2pd -m 700 /var/lib/i2pd
+    install -d -m 750 /var/log/i2pd
+}

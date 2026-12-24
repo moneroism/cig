@@ -495,14 +495,14 @@ Moved to Phase 6 (2026-12-24), not done yet:
   update remove packages installed only to compile something afterwards, unless
   /etc/cig/keep-build-deps exists)
 
-**0.7.0: Tor and I2P** (developer's request 2026-12-24; evaluated, not packaged yet). Both optional,
+**0.7.0: Tor and I2P** (developer's request 2026-12-24; recipes and installer part written). Both optional,
 never ticked by default, in a Privacy category of the installer's component screen, listed first in it.
 - Tor 0.4.9.18: C; needs openssl, zlib and libevent, which cig has recipes for. Signed upstream: a signed
   checksum file (`sums=`). Alpine ships the same version on musl.
 - I2P: i2pd 3.0.0, the C++ router (the original one needs Java). Its git tag is signed (`tag=`). Needs
-  gcc-libs, openssl, zlib and Boost (program_options, json, url), which cig does not have: a large source
-  to build with, checksums on its release page but no signature found there. miniupnpc (opens ports on
-  the home router) can be left out.
+  gcc-libs, openssl, zlib and, to compile, Boost (program_options only, linked in: no installed system
+  carries Boost; no signature found on its release page). Built without miniupnpc (it opens ports on the
+  home router) and without the torrent client.
 - Memory, Alpine's builds in the dev VM without a network (Tor 0.4.9.18, i2pd 2.60.0): 46 MB and 15 MB
   resident. Connected, both use more: not measured.
 - What the descriptions have to say: neither makes the whole system anonymous, only programs that are

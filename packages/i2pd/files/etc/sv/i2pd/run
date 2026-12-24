@@ -1,0 +1,4 @@
+#!/bin/sh
+[ -e /var/lib/i2pd/certificates ] || ln -s /usr/share/i2pd/certificates /var/lib/i2pd/certificates
+exec chpst -u i2pd i2pd --datadir=/var/lib/i2pd --conf=/etc/i2pd/i2pd.conf \
+    --tunconf=/etc/i2pd/tunnels.conf --log=stdout 2>&1

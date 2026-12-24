@@ -30,6 +30,7 @@ busybox.net                 BusyBox
 musl.libc.org               musl
 dl-cdn.alpinelinux.org      Alpine Linux's packages (cigbuild alpine: checked against Alpine's signed index)
 nlnetlabs.nl                unbound
+dist.torproject.org         Tor
 cdn.openbsd.org             OpenSSH (OpenBSD)
 curl.se                     curl, ca-certificates
 www.python.org              Python

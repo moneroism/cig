@@ -305,7 +305,7 @@ char *size_text(long kib, int unknown, int n)
 static int group_order(const char *g)
 {
 	static const char *order[] = { "desktop", "wayland", "terminal", "fonts", "graphics", "editors",
-	                               "tools", "development", "network", "sound", "security", "build" };
+	                               "tools", "development", "network", "privacy", "sound", "security", "build" };
 	int n = (int)(sizeof(order) / sizeof(*order));
 	for (int i = 0; i < n; i++)
 		if (!strcmp(g, order[i]))
@@ -317,7 +317,11 @@ static int cmp_comp(const void *a, const void *b)
 {
 	const struct comp *x = a, *y = b;
 	int d = group_order(x->group) - group_order(y->group);
-	return d ? d : strcmp(x->name, y->name);
+	if (d)
+		return d;
+	if (x->ask_start != y->ask_start)   /* Tor and I2P first in their category */
+		return x->ask_start ? -1 : 1;
+	return strcmp(x->name, y->name);
 }
 
 int load_components(const char *share, struct comp **out, char **base)
@@ -354,6 +358,9 @@ int load_components(const char *share, struct comp **out, char **base)
 			snprintf(c[n].group, sizeof(c[n].group), "%s", g);
 			c[n].on = !strcmp(def, "on");
 			recipe_value(text, "session", c[n].session, sizeof(c[n].session));
+			char start[8];
+			recipe_value(text, "autostart", start, sizeof(start));
+			c[n].ask_start = !strcmp(start, "ask");
 			/* description: the first comment line of the recipe, "# name - what it is" */
 			if (text[0] == '#') {
 				const char *s = text + 1 + strspn(text + 1, " "), *dash = strstr(s, " - ");

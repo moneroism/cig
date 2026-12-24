@@ -150,7 +150,7 @@ static int load_index(const struct state *s, struct apk **out)
 				                                                : xasprintf("%ld KiB", (I + 1023) / 1024);
 				v[n].name = P;
 				v[n].group = group;
-				v[n].desc = xasprintf("%9s  %s (%s)", size, T, V);
+				v[n].desc = xasprintf("%9s  alpine  %s (%s)", size, T, V);
 				free(size);
 				n++;
 			}
