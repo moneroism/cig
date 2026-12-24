@@ -38,7 +38,7 @@ static void left_over(const struct strv *was, struct strv *out)
 static void show_left_over(const struct strv *was)
 {
 	struct strv left = { 0 };
-	if (starts_with(was->v[0], "smoke update"))   /* the rest of it may need them */
+	if (starts_with(was->v[0], "smoke update") || starts_with(was->v[0], "smoke rollback"))   /* the rest of it may need them */
 		return;
 	left_over(was, &left);
 	if (left.n) {
@@ -64,7 +64,8 @@ bool pending_show(void)
 	if (!was.n)
 		return false;
 	warn("'%s' did not finish%s", was.v[0],
-	     starts_with(was.v[0], "smoke update") ? ": some packages may still be the old ones (smoke update goes on)" : "");
+	     starts_with(was.v[0], "smoke update") ? ": some packages may still be the old ones (smoke update goes on)" :
+	     starts_with(was.v[0], "smoke rollback") ? ": some packages may still be the newer ones (smoke rollback goes on)" : "");
 	show_left_over(&was);
 	sv_free(&was);
 	return true;
@@ -92,10 +93,10 @@ void pending_begin(const char *what)
 	if (file)
 		return;
 	inv_init();
-	if (pending_show() && strcmp(what, "smoke update")) {
+	if (pending_show() && strcmp(what, "smoke update") && strcmp(what, "smoke rollback")) {
 		char *f = xasprintf("%s/PENDING", PKGROOT), *was = read_file(f);
 		size_t n = strlen(what);   /* the same command again finishes it */
-		bool update_open = was && starts_with(was, "smoke update") && !(starts_with(was, what) && was[n] == '\n');
+		bool update_open = was && (starts_with(was, "smoke update") || starts_with(was, "smoke rollback")) && !(starts_with(was, what) && was[n] == '\n');
 		free(f); free(was);
 		if (update_open)   /* that one is still to be finished: its note stays */
 			return;
@@ -107,7 +108,7 @@ void pending_begin(const char *what)
 		s = n;
 	}
 	file = xasprintf("%s/PENDING", PKGROOT);
-	is_update = starts_with(what, "smoke update");
+	is_update = starts_with(what, "smoke update") || starts_with(what, "smoke rollback");
 	write_file(file, s);
 	free(s);
 	atexit(failed);
@@ -135,6 +136,15 @@ bool pending_update(void)
 {
 	char *f = xasprintf("%s/PENDING", PKGROOT), *was = read_file(f);
 	bool yes = was && starts_with(was, "smoke update");
+	free(f); free(was);
+	return yes;
+}
+
+/* or a rollback? */
+bool pending_rollback(void)
+{
+	char *f = xasprintf("%s/PENDING", PKGROOT), *was = read_file(f);
+	bool yes = was && starts_with(was, "smoke rollback");
 	free(f); free(was);
 	return yes;
 }

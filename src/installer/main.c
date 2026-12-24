@@ -413,6 +413,13 @@ static void build_screen(struct state *s)
 			         "install media, not one unique to this machine.\n\nUse the generic kernel anyway?", false) &&
 			generic_kernel_ok(s);
 	}
+	static const char *const rb[] = { "keep the old versions at every update (smoke rollback)" };
+	ui_checklist("Build: updates",
+	             "An update replaces programs with their new versions. With this on, the versions before it "
+	             "stay until the next update: smoke rollback undoes the last update as a whole, and the "
+	             "previous kernel stays in the firmware's boot menu, for a new one that does not start.\n"
+	             "It takes disk space: a second copy of everything the last update changed. "
+	             "Later: rollback=yes or no in /etc/smoke/smoke.conf.", rb, &s->rollback, 1);
 }
 
 /* the chosen components (base packages are always installed) */
@@ -635,6 +642,7 @@ static void preflight(struct state *s)
  *   noexec = yes | no     Layer 1, only installed programs run (default yes)
  *   listed_services = yes | no   Layer 2, only package services start (default yes)
  *   lock_modules = yes | no   (default no)
+ *   rollback = yes | no   updates keep the old versions for smoke rollback (default no)
  *   layer3 = yes | no     Layer 3, only files signed by this machine's key run (default no; needs
  *                         kernel = local); layer3_key = always | boot | none (when the passphrase
  *                         is asked, default always); layer3_passphrase = ... (not with none)
@@ -774,6 +782,8 @@ static void read_answers(struct state *s, const char *path)
 			s->listed_services = yes_no(v, path, ln);
 		} else if (!strcmp(k, "lock_modules")) {
 			s->lock_modules = yes_no(v, path, ln);
+		} else if (!strcmp(k, "rollback")) {
+			s->rollback = yes_no(v, path, ln);
 		} else if (!strcmp(k, "layer3")) {
 			s->layer3 = yes_no(v, path, ln);
 		} else if (!strcmp(k, "layer3_key")) {
@@ -828,10 +838,10 @@ static int install_answers(struct state *s, const char *path)
 	char *lv = libre_value(s), *al = alpine_value(s);
 	printf("cig %s: installing on /dev/%s (ERASED), host %s, user %s, root %s\ncomponents: %s\nAlpine: %s\n"
 	       "libre-meter: %s\n"
-	       "security: Layer 1 %s, Layer 2 %s, Layer 3 %s, module lock %s\n",
+	       "security: Layer 1 %s, Layer 2 %s, Layer 3 %s, module lock %s\nold versions kept at updates (smoke rollback): %s\n",
 	       s->version, s->disk, s->host, s->user, s->root_lock ? "locked" : "with password", pk, al, lv,
 	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->layer3 ? "on" : "off",
-	       s->lock_modules ? "on" : "off");
+	       s->lock_modules ? "on" : "off", s->rollback ? "yes" : "no");
 	free(lv);
 	free(al);
 	free(pk);
@@ -935,8 +945,9 @@ int main(int argc, char **argv)
 		v[5] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
 		                 "Layer 3 (only signed files run) %s, module lock %s", s.noexec ? "on" : "off",
 		                 s.listed_services ? "on" : "off", s.layer3 ? "on" : "off", s.lock_modules ? "on" : "off");
-		v[6] = xasprintf("packages %s, kernel %s", s.compile_pkgs ? "compiled here" : "prebuilt",
-		                 s.generic_kernel ? "generic" : "compiled for this machine");
+		v[6] = xasprintf("packages %s, kernel %s%s", s.compile_pkgs ? "compiled here" : "prebuilt",
+		                 s.generic_kernel ? "generic" : "compiled for this machine",
+		                 s.rollback ? ", updates keep the old versions" : "");
 		v[7] = libre_value(&s);
 		v[8] = xstrdup("");
 		v[9] = xstrdup("");

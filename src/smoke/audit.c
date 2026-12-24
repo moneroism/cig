@@ -413,7 +413,7 @@ int audit(bool quick)
 					if (be->d_name[0] == '.')
 						continue;
 					char *bd = xasprintf("%s/%s", pd, be->d_name);
-					if (is_real_dir(bd) && strcmp(be->d_name, f))
+					if (is_real_dir(bd) && strcmp(be->d_name, f) && !rollback_keeps(e->d_name, be->d_name))
 						flag("/usr/pkg/%s/%s: stale build folder", e->d_name, be->d_name);
 					free(bd);
 				}

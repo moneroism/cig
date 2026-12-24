@@ -283,6 +283,8 @@ smoke update [-c|-p] [-y] [<pkg>...]
                                rebuild packages whose recipe changed (dependencies first),
                                report newer upstream releases, then check that every
                                program still finds its libraries; --check only reports
+smoke rollback [-y]            undo the last update as a whole; off by default: rollback=yes in
+                               /etc/smoke/smoke.conf (keeps the replaced versions)
 smoke list [-a [<word>]]       packages, reason, who needs them (-a: every available recipe
                                by category; a word searches name, description and category,
                                and Alpine's packages once `cigbuild alpine --index` ran)
@@ -361,8 +363,9 @@ system: it must contain exactly what was chosen. Log: `/var/log/cig-install.log`
 
 The kernel is installed as `EFI/BOOT/BOOTX64.EFI`, the path every UEFI firmware finds
 (some find no other), and the installer also adds a firmware boot entry "cig" for that
-file. The previous kernel stays as `EFI/cig/vmlinuz-old.efi` (choose it in the firmware's
-boot menu).
+file. The previous kernel stays as `EFI/cig/vmlinuz-old.efi`. With `rollback=yes` in
+`/etc/smoke/smoke.conf` it also has an entry in the firmware's boot menu ("cig previous
+kernel") and keeps its modules until the next update.
 
 ### Libre-meter
 

@@ -49,6 +49,7 @@ struct state {
 	int l3_mode;              /* its passphrase: 0 at every smoke change, 1 once per boot, 2 none */
 	char l3pass[256];
 	char warnings[1024];      /* optional steps that did not work (shown at the end) */
+	bool rollback;            /* updates keep the old versions for smoke rollback (/etc/smoke/smoke.conf) */
 	bool generic_kernel;      /* only if the media kernel finds root by name */
 };
 

@@ -3,12 +3,24 @@
 # cig-kernel-install [version] - put a built kernel on the EFI system partition.
 #   /boot/EFI/BOOT/BOOTX64.EFI      the kernel: the path every UEFI firmware finds, also
 #                                   without a boot entry (some find no other path)
-#   /boot/EFI/cig/vmlinuz-old.efi   previous kernel (choose it in the firmware's boot menu)
+#   /boot/EFI/cig/vmlinuz-old.efi   previous kernel (with rollback=yes in
+#                                   /etc/smoke/smoke.conf: in the firmware's boot menu)
 # Installs from before 2026-10-07 also had /boot/EFI/cig/vmlinuz.efi with a boot entry
 # pointing there: if it exists it is kept up to date.
 set -e
 M=/usr/lib/modules
-kver=${1:-$(ls -t "$M"/*/vmlinuz 2>/dev/null | head -n1 | cut -d/ -f5)}
+# the installed package's kernel: the one before it may still be there too, for smoke rollback
+installed() {
+    f=$(awk '$1 == "linux" { print $6; exit }' /usr/pkg/INVENTORY 2>/dev/null)
+    [ -n "$f" ] || return 0
+    for l in "$M"/*; do
+        case "$(readlink "$l")" in
+            "/usr/pkg/linux/$f/"*) if [ -f "$l/vmlinuz" ]; then echo "${l##*/}"; return 0; fi ;;
+        esac
+    done
+}
+kver=${1:-$(installed)}
+[ -n "$kver" ] || kver=$(ls -t "$M"/*/vmlinuz 2>/dev/null | head -n1 | cut -d/ -f5)
 [ -n "$kver" ] && [ -f "$M/$kver/vmlinuz" ] || { echo "cig-kernel-install: no kernel found" >&2; exit 1; }
 
 depmod "$kver" 2>/dev/null || true
@@ -40,6 +52,8 @@ if [ -f /boot/EFI/cig/vmlinuz.efi ]; then
     cp "$K" /boot/EFI/cig/vmlinuz.efi.new || fail "kernel $kver is at $K, but EFI/cig/vmlinuz.efi was NOT updated"
     mv /boot/EFI/cig/vmlinuz.efi.new /boot/EFI/cig/vmlinuz.efi
 fi
+# rollback=yes there: the previous kernel gets its own entry in the firmware's boot menu; no: it goes
+[ ! -f /etc/smoke/smoke.conf ] || smoke _previous-kernel-entry || true
 sync
 [ "$mounted" = 1 ] && umount /boot
 echo "cig-kernel-install: $kver deployed to the EFI partition ($K)"

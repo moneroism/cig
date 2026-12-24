@@ -84,7 +84,10 @@ with a firmware boot entry
 .Dq cig
 for it.
 The previous kernel stays as
-.Pa EFI/cig/vmlinuz-old.efi .
+.Pa EFI/cig/vmlinuz-old.efi ;
+with
+.Sy rollback = yes
+it gets a boot entry of its own at the first kernel update.
 .Ss Answers file
 .Fl -answers Ar file
 installs without screens or keys and writes its progress as plain text.
@@ -154,6 +157,12 @@ Layer 1, Layer 2, the module lock:
 .Sy yes
 or
 .Sy no .
+.It Sy rollback
+.Sy yes :
+updates keep the versions they replace, for
+.Xr smoke 8 Cm rollback
+(default
+.Sy no ) .
 .It Sy layer3
 .Sy yes
 needs

@@ -37,6 +37,8 @@ static const char usage_text[] =
 	"                                 its recipes changed, report new upstream releases\n"
 	"                                 (-l/--local: the installed recipes only, no download)\n"
 	"  smoke update --check [<pkg>..] only report\n"
+	"  smoke rollback [-y]            undo the last update as a whole (off by default: rollback=yes in\n"
+	"                                 /etc/smoke/smoke.conf keeps the old versions, which takes space)\n"
 	"  smoke list [-a [<word>]]       installed packages, reason, who needs them\n"
 	"                                 (-a: all available by category; a word searches them,\n"
 	"                                 and Alpine's packages after cigbuild alpine --index)\n"
@@ -377,7 +379,7 @@ static void mark_pkg(const char *reason, const char *name)
 /* ---------------- add ---------------- */
 
 /* non-interactive -> the default */
-static bool ask_yn(const char *q, bool def)
+bool ask_yn(const char *q, bool def)
 {
 	char buf[64];
 	if (!isatty(0))
@@ -1059,8 +1061,11 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	}
 	if (!todo.n) {
 		puts("Everything installed matches its recipe.");
-		if (!check)
+		if (!check) {
 			pending_nothing_to_do(what);
+			if (!pending_update())
+				rollback_finished();
+		}
 		free(what);
 		sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
 		return 0;
@@ -1106,7 +1111,9 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		claims_check(&going);
 	}
 	orphans(&left);
+	bool unfinished = pending_update();
 	pending_begin(what);
+	rollback_begin(what, &going, unfinished);
 	free(what);
 	for (size_t i = 0; i < going.n; i++) {
 		claims_coming(&going, i + 1, compile == NO);
@@ -1114,7 +1121,10 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	}
 	claims_coming(NULL, 0, false);
 	pending_end();
+	rollback_finished();
 	info("%zu package(s) updated", todo.n);
+	if (rollback_on())
+		info("the versions before it are kept until the next update (smoke rollback goes back)");
 	orphans(&unneeded);
 	for (size_t i = 0; i < unneeded.n; i++)
 		if (!sv_has(&left, unneeded.v[i]))
@@ -1404,7 +1414,7 @@ int main(int argc, char **argv)
 	if (!strcmp(cmd, "install") && !(n >= 2 && !strcmp(args[0], "--as")))
 		cmd = "add";   /* smoke install <pkg>: the same as add */
 	bool check_only = !strcmp(cmd, "update") && n > 0 && (!strcmp(args[0], "--check") || !strcmp(args[0], "-n"));
-	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "mark", "seal",
+	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "rollback", "mark", "seal",
 	                                          "hooks", "audit", "services", "sign" };
 	bool need_root = false;
 	for (size_t i = 0; i < sizeof(privileged) / sizeof(*privileged); i++)
@@ -1458,6 +1468,8 @@ int main(int argc, char **argv)
 		size_t before = inv_count();
 		if (pending_update())   /* a file may have moved to a package that only the rest of it needs */
 			die("an update did not finish: smoke update first");
+		if (pending_rollback())
+			die("a rollback did not finish: smoke rollback first");
 		autoremove(NULL);
 		remove_build_deps();   /* a failed add leaves them */
 		pending_forget();
@@ -1488,6 +1500,19 @@ int main(int argc, char **argv)
 			pledge_refresh();
 		}
 		return st;
+	} else if (!strcmp(cmd, "rollback")) {
+		bool yes = n == 1 && (!strcmp(args[0], "-y") || !strcmp(args[0], "--yes"));
+		if (n > yes)
+			usage();
+		if (!rollback(yes))
+			return 0;
+		busybox_links();
+		services_refresh();
+		pledge_refresh();
+		puts("-- libraries");
+		return audit_libraries(NULL) ? 1 : 0;   /* something added after the update may need its libraries */
+	} else if (!strcmp(cmd, "_previous-kernel-entry") && n == 0) {   /* for cig-kernel-install */
+		return previous_kernel_entry();
 	} else if (!strcmp(cmd, "list")) {
 		if (n >= 1 && n <= 2 && (!strcmp(args[0], "-a") || !strcmp(args[0], "--all")))
 			list_available(n == 2 ? args[1] : "");

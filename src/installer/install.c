@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "state.h"
+#include "../efi/efi.h"
 #include "ui.h"
 #include "wifi.h"
 
@@ -287,56 +288,7 @@ static char *cigbuild_pkgfile(const char *pkg, const char *cig_var)
 
 /* Many laptops only boot internal disks through an NVRAM boot entry, not through the
  * fallback path alone: write one, as efibootmgr would, for the same file: the kernel lives at
- * EFI/BOOT/BOOTX64.EFI (some firmware finds nothing else). Not fatal. Load option:
- * attributes, file path list length, description (UCS-2), then the device path
- * HD(partition, GPT GUID)/File(\EFI\BOOT\BOOTX64.EFI)/End. */
-#define EFI_GLOBAL "8be4df61-93ca-11d2-aa0d-00e098032b8c"
-#define EFIVARS "/sys/firmware/efi/efivars"
-
-static void put16(unsigned char **p, unsigned v) { *(*p)++ = v & 0xff; *(*p)++ = (v >> 8) & 0xff; }
-static void put32(unsigned char **p, unsigned long v) { for (int i = 0; i < 4; i++) *(*p)++ = (v >> (8 * i)) & 0xff; }
-static void put64(unsigned char **p, unsigned long long v) { for (int i = 0; i < 8; i++) *(*p)++ = (v >> (8 * i)) & 0xff; }
-static void put_ucs2(unsigned char **p, const char *s) { do put16(p, (unsigned char)*s); while (*s++); }
-
-/* the GUID as text (lower case), from the 16 bytes as stored */
-static void guid_text(const unsigned char b[16], char out[37])
-{
-	snprintf(out, 37, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
-	         b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
-}
-
-/* "EE32C236-4DA2-..." -> the 16 bytes as stored (first three fields little-endian) */
-static bool guid_bytes(const char *g, unsigned char out[16])
-{
-	static const int order[16] = { 3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15 };
-	unsigned char raw[16];
-	int n = 0;
-	for (const char *c = g; *c && n < 16; c++) {
-		if (*c == '-')
-			continue;
-		unsigned v;
-		if (sscanf(c, "%2x", &v) != 1)
-			return false;
-		raw[n++] = (unsigned char)v;
-		c++;
-	}
-	if (n != 16)
-		return false;
-	for (int i = 0; i < 16; i++)
-		out[i] = raw[order[i]];
-	return true;
-}
-
-static bool write_var(const char *name, const unsigned char *data, size_t len)
-{
-	char *path = xasprintf(EFIVARS "/%s-" EFI_GLOBAL, name);
-	FILE *f = fopen(path, "wb");
-	bool ok = f && fwrite(data, 1, len, f) == len;   /* efivarfs wants one write */
-	if (f && fclose(f) != 0)
-		ok = false;
-	free(path);
-	return ok;
-}
+ * EFI/BOOT/BOOTX64.EFI (some firmware finds nothing else). Not fatal (src/efi). */
 
 static bool was_dropped(int num, const int *dropped, int n)
 {
@@ -366,23 +318,17 @@ static char *old_table;
 static void drop_old_entries(const struct state *s, const unsigned char esp_guid[16], int keep,
                              int *dropped, int *ndropped)
 {
-	static const unsigned char desc[] = { 'c', 0, 'i', 0, 'g', 0, 0, 0 };
 	char *now = disk_table(s->disk);
 	for (int i = 0; i < 0x1000 && *ndropped < 64; i++) {
 		if (i == keep)
 			continue;
-		char *v = xasprintf(EFIVARS "/Boot%04X-" EFI_GLOBAL, i), g[37];
-		unsigned char buf[512];
-		FILE *f = fopen(v, "rb");
-		size_t n = f ? fread(buf, 1, sizeof(buf), f) : 0;
-		if (f)
-			fclose(f);
-		/* efivarfs attributes (4), load option attributes (4), path length (2), description,
-		 * then the first device path node: hard drive (type 4, subtype 1), GUID at +24 */
-		if (n >= 10 + sizeof(desc) + 42 && !memcmp(buf + 10, desc, sizeof(desc)) &&
-		    buf[18] == 4 && buf[19] == 1) {
-			guid_text(buf + 18 + 24, g);
-			bool mine = !memcmp(buf + 18 + 24, esp_guid, 16);
+		char *v = xasprintf(EFIVARS "/Boot%04X-" EFI_GLOBAL, i), g[37], name[16];
+		unsigned char buf[512], guid[16];
+		snprintf(name, sizeof(name), "Boot%04X", i);
+		size_t n = efi_read(name, buf, sizeof(buf));
+		if (efi_is_entry(buf, n, EFI_MAIN, guid) || efi_is_entry(buf, n, EFI_PREVIOUS, guid)) {
+			efi_guid_text(guid, g);
+			bool mine = !memcmp(guid, esp_guid, 16);
 			bool gone = old_table && now && strstr(old_table, g) && !strstr(now, g);
 			if ((mine || gone) && unlink(v) == 0) {
 				dropped[(*ndropped)++] = i;
@@ -396,10 +342,11 @@ static void drop_old_entries(const struct state *s, const unsigned char esp_guid
 
 static void efi_boot_entry(struct state *s, const struct part *esp)
 {
-	unsigned char guid[16], buf[512], *p = buf, *fpl, order[256];
+	struct efi_part part = { .num = (unsigned)esp->num, .start = esp->pstart, .size = esp->psize };
+	unsigned char buf[512], order[256];
 	char *d = xasprintf("/dev/%s", s->disk), *n = xasprintf("%d", esp->num), *uuid, name[16];
 	char *argv[] = { "sfdisk", "--part-uuid", d, n, NULL };
-	int num = -1;
+	int num;
 
 	if (!file_exists(EFIVARS "/BootOrder-" EFI_GLOBAL) && !file_exists(EFIVARS)) {
 		logf_("    ! no EFI variables: no boot entry (the fallback path is used)\n");
@@ -412,67 +359,37 @@ static void efi_boot_entry(struct state *s, const struct part *esp)
 	uuid = capture(argv);
 	free(d);
 	free(n);
-	if (!uuid || !guid_bytes(uuid, guid)) {
+	if (!uuid || !efi_guid_bytes(uuid, part.guid)) {
 		logf_("    ! cannot read the ESP's partition GUID: no boot entry\n");
 		free(uuid);
 		return;
 	}
 	free(uuid);
 	int dropped[64], ndropped = 0;
-	for (int i = 0; i < 0x1000 && num < 0; i++) {   /* a free Boot#### */
-		char *v = xasprintf(EFIVARS "/Boot%04X-" EFI_GLOBAL, i);
-		if (!file_exists(v))
-			num = i;
-		free(v);
-	}
+	num = efi_free_number();
 	if (num < 0)
 		return;
 
-	put32(&p, 7);                       /* efivarfs: NV | BS | RT */
-	put32(&p, 1);                       /* LOAD_OPTION_ACTIVE */
-	unsigned char *lenpos = p;
-	put16(&p, 0);                       /* FilePathListLength, filled in below */
-	put_ucs2(&p, "cig");
-	fpl = p;
-	*p++ = 4; *p++ = 1; put16(&p, 42);  /* hard drive media device path */
-	put32(&p, (unsigned long)esp->num);
-	put64(&p, esp->pstart);
-	put64(&p, esp->psize);
-	memcpy(p, guid, 16);
-	p += 16;
-	*p++ = 2;                           /* GPT */
-	*p++ = 2;                           /* signature is a GUID */
-	const char *file = "\\EFI\\BOOT\\BOOTX64.EFI";
-	*p++ = 4; *p++ = 4; put16(&p, (unsigned)(4 + 2 * (strlen(file) + 1)));
-	put_ucs2(&p, file);
-	*p++ = 0x7f; *p++ = 0xff; put16(&p, 4);   /* end of the device path */
-	unsigned fl = (unsigned)(p - fpl);
-	lenpos[0] = fl & 0xff;
-	lenpos[1] = (fl >> 8) & 0xff;
-
+	size_t len = efi_load_option(EFI_MAIN, "\\EFI\\BOOT\\BOOTX64.EFI", &part, buf);
 	snprintf(name, sizeof(name), "Boot%04X", num);
-	if (!write_var(name, buf, (size_t)(p - buf))) {
+	if (!efi_write(name, buf, len)) {
 		logf_("    ! the firmware did not accept a boot entry (the fallback path is used)\n");
 		return;
 	}
 	/* only now that the new entry exists: a failed write leaves the old ones */
-	drop_old_entries(s, guid, num, dropped, &ndropped);
+	drop_old_entries(s, part.guid, num, dropped, &ndropped);
 	/* first in BootOrder (attributes, then 16-bit entry numbers) */
-	char *op = xasprintf(EFIVARS "/BootOrder-" EFI_GLOBAL);
-	FILE *f = fopen(op, "rb");
-	size_t olen = f ? fread(order, 1, sizeof(order), f) : 0;
-	if (f)
-		fclose(f);
-	free(op);
+	size_t olen = efi_read("BootOrder", order, sizeof(order));
 	unsigned char nb[260], *q = nb;
-	put32(&q, 7);
-	put16(&q, (unsigned)num);
+	const unsigned char head[] = { 7, 0, 0, 0, num & 0xff, (num >> 8) & 0xff };
+	memcpy(q, head, sizeof(head));
+	q += sizeof(head);
 	for (size_t i = 4; i + 1 < olen && q - nb < (long)sizeof(nb) - 2; i += 2)
 		if ((order[i] | order[i + 1] << 8) != num && !was_dropped(order[i] | order[i + 1] << 8, dropped, ndropped)) {
 			*q++ = order[i];
 			*q++ = order[i + 1];
 		}
-	if (!write_var("BootOrder", nb, (size_t)(q - nb)))
+	if (!efi_write("BootOrder", nb, (size_t)(q - nb)))
 		logf_("    ! could not put the boot entry first in BootOrder\n");
 	logf_("boot entry %s \"cig\" -> \\EFI\\BOOT\\BOOTX64.EFI on partition %d\n", name, esp->num);
 }
@@ -1058,6 +975,16 @@ void do_install(struct state *s)
 	 * medium's prebuilt packages are no longer kept on the new system (they were ~300 MiB). Its
 	 * verified pool index stays in /var/cig/pool: an older one is refused from now on */
 	RUN("sh", "-c", "rm -rf " TARGET "/var/cig/build/*");
+
+	if (s->rollback) {   /* cig-tools' own file with the one setting changed */
+		char *conf = read_text(TARGET "/etc/smoke/smoke.conf"), *at = conf ? strstr(conf, "\nrollback=no\n") : NULL;
+		char *n = at ? xasprintf("%.*s\nrollback=yes\n%s", (int)(at - conf), conf, at + strlen("\nrollback=no\n"))
+		             : xstrdup("rollback=yes\n");
+		mkdirs(TARGET "/etc/smoke");
+		put_file(TARGET "/etc/smoke/smoke.conf", n, 0644);
+		free(conf);
+		free(n);
+	}
 
 	step("Running package setup inside the new system");
 	RUN("mount", "--bind", "/dev", TARGET "/dev");

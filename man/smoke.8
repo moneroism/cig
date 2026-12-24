@@ -178,6 +178,23 @@ uses the installed recipes, with no download.
 Only report what an update would do.
 .Fl n
 is the same.
+.It Cm rollback Op Fl y
+Undo the last update as a whole: every package it changed goes back to the version
+before, and packages that came with it are removed again.
+Also an update that failed halfway.
+It undoes the update's security fixes too; the next
+.Cm update
+installs it again.
+Files under
+.Pa /etc
+the user changed stay as they are.
+Nothing changes when it cannot be done for all of them.
+.Pp
+Off by default, because it takes disk space for a second copy of what an update
+changes: see
+.Pa /etc/smoke/smoke.conf .
+While it is on, the previous kernel has an entry in the firmware's boot menu,
+.Dq cig previous kernel .
 .It Cm list
 The installed packages, why each is installed and what needs it.
 .It Cm list Fl a Op Ar word
@@ -289,6 +306,13 @@ files.
 What is installed and why.
 .It Pa /usr/pkg/INVENTORY.sha256
 Its checksum (the seal).
+.It Pa /usr/pkg/ROLLBACK
+What the last update replaced, while its old versions are kept.
+.It Pa /etc/smoke/smoke.conf
+Settings:
+.Ql rollback=yes
+keeps the versions an update replaces until the next one
+.Pq Cm rollback .
 .It Pa /etc/smoke/names
 The user's own words:
 .Dq Ar word target Op Ar key

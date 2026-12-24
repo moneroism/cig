@@ -61,10 +61,13 @@ For 0.7.0, in this order:
    installed that nothing needs now, and `smoke autoremove` takes them, build tools too. While an add or
    update changes the system there is a note in `/usr/pkg/PENDING`; after a power cut or a failed
    update `smoke audit` and the next command report it, and `smoke update` finishes the rest.
-3. **An update is not one transaction.** Each package switches atomically, the set does not. Plan: keep
-   the previous folder of each package until the whole update and its library check passed, then drop
-   them; `smoke rollback` switches the links and the inventory back. It needs disk space for one old copy
-   of what is updated, so it has to be a choice.
+3. **Undoing an update** (done, `src/smoke/rollback.c`; off by default, it needs disk space for one old copy
+   of what is updated). Each package switches atomically, the set does not. With `rollback=yes` in
+   `/etc/smoke/smoke.conf` an update writes `/usr/pkg/ROLLBACK` before its first change and keeps the old
+   package folders until the next update has finished. `smoke rollback` checks first (kept files intact,
+   dependencies there, no file that belongs to another package now), then puts the whole update back, in the
+   reverse order: also one that failed halfway. Files the user edited stay, as in an update. The kernel
+   before keeps its modules and gets an entry in the firmware's boot menu.
 4. **What the pool's packages need, known before a download** (done; in the pool from the first
    publication with 0.7.0 on): a list `DEPENDS`, whose SHA256 is in the signed index as a comment line that
    0.6 ignores (a fifth field would have broken its reader). One signature covers both, so an old list

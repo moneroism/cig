@@ -15,12 +15,13 @@ source=""
 sha256=""
 style=custom
 group="base"
+config_files="etc/smoke/smoke.conf"
 nostrip=1
 keep_man=1   # cig's own manual pages (man/): always shipped
 do_build() {
     rm -rf "$WORK/src"
-    mkdir -p "$WORK/src"   # with src/libre, the libre-meter it shares with the installer
-    cp -R "$CIG_REPO/src/smoke" "$CIG_REPO/src/libre" "$CIG_REPO/src/pledge" "$WORK/src/"
+    mkdir -p "$WORK/src"   # with src/libre and src/efi, shared with the installer
+    cp -R "$CIG_REPO/src/smoke" "$CIG_REPO/src/libre" "$CIG_REPO/src/efi" "$CIG_REPO/src/pledge" "$WORK/src/"
     make -C "$WORK/src/smoke" clean    # copied from the checkout: drop any host build first
     make -C "$WORK/src/smoke" smoke
     make -C "$WORK/src/pledge" clean
@@ -38,6 +39,7 @@ do_install() {
     for d in "$s"/src/*/; do [ ! -f "$d/Makefile" ] || make -C "$d" clean >/dev/null; done
     chmod -R u+rwX,go+rX,go-w "$s"          # readable for all, keep execute bits
     chmod 755 "$s/cigbuild" "$s/smoke"
+    install -D -m 644 "$PKGDIR/files/etc/smoke/smoke.conf" "$DEST/etc/smoke/smoke.conf"
     ln -s ../share/cig/cigbuild "$DEST/usr/bin/cigbuild"
     ln -s ../share/cig/smoke "$DEST/usr/bin/smoke"
     install -m 755 "$WORK/src/pledge/pledge" "$DEST/usr/bin/pledge"

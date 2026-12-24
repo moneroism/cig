@@ -32,6 +32,7 @@ smoke update [<pkg>...]       fetch cig's newest release (signed),      (done; a
                               rebuild what its recipes changed, report   upstream releases on
                               new upstream releases (--check: report;    the device: planned)
                               -l: installed recipes only, no download)
+smoke rollback                undo the last update as a whole (off by default)
 smoke list [-a [<word>]]      packages, reason, who needs them          (done)
 smoke search <word>           cig's recipes and Alpine's packages       (done)
                               (-a: every recipe by category, with its size and

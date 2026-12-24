@@ -1,0 +1,103 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+#
+# rollback.sh <smoke> - smoke rollback against made-up packages in a throwaway root
+# (make -C src/smoke test). No root rights, no network
+set -uo pipefail
+. "$(dirname "$(readlink -f "$0")")/common.sh"
+R=$T/r
+on() { mkdir -p "$R/etc/smoke"; echo "rollback=${1:-yes}" > "$R/etc/smoke/smoke.conf"; }
+ver() { awk -v p="$1" '$1 == p { print $2 }' "$R/usr/pkg/INVENTORY"; }
+builds() { find "$R/usr/pkg/$1" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l; }
+says() { local l; l=$(readlink "$R/usr/share/$1"); cat "$R$l"; }     # what the program's link leads to
+clean() { s audit; ! grep -q '!!\|stale\|broken\|not managed' "$T/out"; }
+snap() { ( cd "$R" && find usr etc \( -type l -printf '%p -> %l\n' \) -o \( -type f ! -path 'usr/pkg/INVENTORY*' -printf '%p\n' \) | sort; grep -v '^#' usr/pkg/INVENTORY | sort ); }
+
+new; on; pkg a 'depends="b"'; pkg b; s add -p -y a; before=$(snap)
+pkg a version=2 'depends="b c"' 'files="usr/share/a usr/share/a2"'; pkg b version=2; pkg c; s update -p -y; st=$?
+ok "an update with rollback on keeps the old builds" '[ $st = 0 ] && [ "$(ver a) $(ver b)" = "2-1 2-1" ] && [ "$(builds a) $(builds b)" = "2 2" ]'
+ok "the audit knows them" clean
+s rollback < /dev/null
+ok "it shows what goes back and asks" 'grep -q "a .*2-1 -> 1-1" "$T/out" && grep -q "c .*removed again" "$T/out" && grep -q "security fixes" "$T/out" && [ "$(ver a)" = 2-1 ]'
+s rollback -y; st=$?
+ok "everything is as before the update" '[ $st = 0 ] && [ "$(snap)" = "$before" ] && [ "$(says a)" = "a 1" ]'
+ok "and clean" clean
+s rollback -y; st=$?
+ok "a second time: nothing to go back to" '[ $st != 0 ] && grep -q "nothing to go back to" "$T/out" && [ "$(ver a)" = 1-1 ]'
+s update -p -y
+ok "the update can be done again" '[ "$(ver a) $(ver b) $(ver c)" = "2-1 2-1 1-1" ]'
+
+new; on no; pkg a; s add -p -y a; pkg a version=2; s update -p -y
+ok "off: nothing is kept" '[ "$(builds a)" = 1 ] && [ ! -e "$R/usr/pkg/ROLLBACK" ]'
+s rollback -y; st=$?
+ok "off: it says how to switch it on" '[ $st != 0 ] && grep -q "rollback=yes" "$T/out"'
+
+new; on; pkg a; pkg b; s add -p -y a; s add -p -y b
+pkg a version=2; s update -p -y; pkg b version=2; s update -p -y
+ok "only the last update is kept" '[ "$(builds a) $(builds b)" = "1 2" ] && [ ! -e "$R/usr/pkg/ROLLBACK.prev" ]'
+s rollback -y
+ok "only the last update is undone" '[ "$(ver a) $(ver b)" = "2-1 1-1" ]'
+
+new; on; pkg a; s add -p -y a; pkg a version=2; s update -p -y; on no; pkg a version=3; s update -p -y
+ok "switched off: the next update deletes the copies" '[ "$(builds a)" = 1 ] && [ ! -e "$R/usr/pkg/ROLLBACK" ]'
+
+# an update that fails halfway (compiled: found out only while it runs)
+new; on; pkg a; pkg b 'depends="a"'; s add -p -y b; pkg a version=2; s update -p -y; one=$(snap)
+pkg a version=3; pkg b version=2 'depends="a"' broken=1; s update -c -y; st=$?
+ok "a failed update leaves both records" '[ $st != 0 ] && [ "$(ver a) $(ver b)" = "3-1 1-1" ] && [ -e "$R/usr/pkg/ROLLBACK.prev" ]'
+s rollback -y; st=$?
+ok "it can be undone" '[ $st = 0 ] && [ "$(ver a)" = 2-1 ] && [ ! -e "$R/usr/pkg/PENDING" ] && [ "$(snap)" = "$one" ]'
+s rollback -y
+ok "and then the one before it" '[ "$(ver a)" = 1-1 ]'
+new; on; pkg a; pkg b 'depends="a"'; s add -p -y b
+pkg a version=3; pkg b version=2 'depends="a"' broken=1; s update -c -y
+pkg b version=2 'depends="a"'; s update -c -y; st=$?
+ok "a failed update that is finished later is one update" '[ $st = 0 ] && [ "$(ver a) $(ver b)" = "3-1 2-1" ] && s rollback -y && [ "$(ver a) $(ver b)" = "1-1 1-1" ] && clean'
+
+# power cut in the middle of going back: the record and the note are there, one package is back
+new; on; pkg a; pkg b; s add -p -y a; s add -p -y b; pkg a version=2; pkg b version=2; s update -p -y
+cp "$R/usr/pkg/ROLLBACK" "$T/rec"; cp -a "$R/usr/pkg/a" "$T/a.keep"; s rollback -y
+ok "both are back" '[ "$(ver a) $(ver b)" = "1-1 1-1" ]'
+cp "$T/rec" "$R/usr/pkg/ROLLBACK"; printf 'smoke rollback\na\nb\n' > "$R/usr/pkg/PENDING"
+s audit; ok "a rollback that was cut off is reported" 'grep -q "smoke rollback goes on" "$T/out"'
+s autoremove; ok "autoremove waits for it" 'grep -q "smoke rollback first" "$T/out"'
+s rollback -y; ok "and finished by the same command" '[ ! -e "$R/usr/pkg/PENDING" ] && [ ! -e "$R/usr/pkg/ROLLBACK" ]'
+
+# refused as a whole, before anything changes
+new; on; pkg a; pkg b; s add -p -y a; s add -p -y b; pkg a version=2; pkg b version=2; s update -p -y
+f=$(ls -d "$R"/usr/pkg/a/1-1-*); echo x >> "$f/share/a"; now=$(snap); s rollback -y; st=$?
+ok "a kept file that was changed: refused, nothing changes" '[ $st != 0 ] && grep -q "nothing changed" "$T/out" && [ "$(snap)" = "$now" ]'
+new; on; pkg a 'depends="x"'; pkg x; s add -p -y a; pkg a version=2; s update -p -y; s autoremove
+now=$(snap); s rollback -y; st=$?
+ok "a dependency removed since: refused, and it says what to add" '[ $st != 0 ] && grep -q "smoke add x" "$T/out" && [ "$(snap)" = "$now" ]'
+s add -p -y x; s rollback -y
+ok "after adding it, it works" '[ "$(ver a)" = 1-1 ]'
+
+# a file that moved to a package of its own goes back (gcc's libraries to gcc-libs)
+new; on; pkg g 'files="usr/bin/g usr/lib/libg"'; s add -p -y g; before=$(snap)
+pkg g version=2 'files="usr/bin/g"' 'depends="gl"'; pkg gl 'files="usr/lib/libg"'; s update -p -y
+ok "the file moved" '[ "$(have)" = "g gl" ] && readlink "$R/usr/lib/libg" | grep -q /gl/'
+s rollback -y
+ok "and is back" '[ "$(snap)" = "$before" ]'
+s update -p -y; pkg z 'depends="gl"'; s add -p -y z; now=$(snap); s rollback -y; st=$?
+ok "not when something added since needs its new place" '[ $st != 0 ] && grep -q "belongs to gl now" "$T/out" && [ "$(snap)" = "$now" ]'
+
+# removing a package removes its old build
+new; on; pkg a; pkg b; s add -p -y a; s add -p -y b; pkg a version=2; pkg b version=2; s update -p -y; s remove a
+ok "remove takes the kept build too" '[ ! -e "$R/usr/pkg/a" ] && clean'
+s rollback -y
+ok "and rollback leaves it alone" '[ "$(have)" = b ] && [ "$(ver b)" = 1-1 ]'
+
+# the kernel before keeps its modules (whole-folder links), the next update takes them
+new; on; pkg linux 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k usr/lib/modules/1/m"'; pkg o; s add -p -y linux; s add -p -y o
+pkg linux version=2 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k usr/lib/modules/2/m"'; s update -p -y
+ok "the old kernel's modules stay" '[ -L "$R/usr/lib/modules/1" ] && [ -L "$R/usr/lib/modules/2" ] && clean'
+pkg o version=2; s update -p -y
+ok "until the next update" '[ ! -L "$R/usr/lib/modules/1" ] && [ -L "$R/usr/lib/modules/2" ] && [ "$(builds linux)" = 1 ] && clean'
+new; pkg linux 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k"'; s add -p -y linux
+pkg linux version=2 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k"'; s update -p -y
+ok "off: they go at once, as before" '[ ! -L "$R/usr/lib/modules/1" ] && clean'
+
+echo "$((count - fails)) of $count passed"
+[ $fails = 0 ]

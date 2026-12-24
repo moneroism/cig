@@ -33,6 +33,8 @@ extern const char *PKGROOT;   /* $ROOT/usr/pkg */
 extern const char *INV;       /* $PKGROOT/INVENTORY */
 extern const char *CIG_VAR, *CIG_REPO, *CIGBUILD;
 
+bool ask_yn(const char *q, bool def);   /* main.c */
+
 /* util.c */
 _Noreturn void die(const char *fmt, ...);
 void info(const char *fmt, ...);
@@ -97,6 +99,8 @@ void needed_by(const char *name, struct strv *out);
 
 /* install.c */
 void install_pkg(const char *name, const char *reason);
+void restore_pkg(const char *name, const char *version, const char *reason, const char *depends,
+                 const char *sha, const char *folder);   /* smoke rollback */
 bool has_file_list(const struct inv_ent *e);
 char *pkgfile_of(const char *name, bool build);
 char *link_owner(const char *path);
@@ -109,8 +113,20 @@ bool pending_show(void);
 void pending_begin(const char *what);
 void pending_end(void);
 void pending_forget(void);
+bool pending_rollback(void);
 bool pending_update(void);
 void pending_nothing_to_do(const char *what);
+
+/* rollback.c: undo the last update (optional: rollback=yes in /etc/smoke/smoke.conf) */
+bool rollback_on(void);
+void rollback_begin(const char *what, const struct strv *going, bool again);
+void rollback_finished(void);
+bool rollback_keeps(const char *name, const char *folder);
+void rollback_forget(const char *name);
+bool rollback(bool yes);
+
+/* bootentry.c: the previous kernel in the firmware's boot menu */
+int previous_kernel_entry(void);
 
 /* claims.c: which package owns which path */
 const char *package_text(const char *f);   /* a package file's .PKGINFO and .FILES */

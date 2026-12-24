@@ -312,11 +312,175 @@ bool has_file_list(const struct inv_ent *e)
 	return yes;
 }
 
+/* the package folder D becomes the installed build: its links and its files outside /usr, then what
+ * only the build before it (prevD, NULL: none) had goes */
+static void place(const char *name, const char *D, const struct meta *m, const struct strv *files, const char *prevD)
+{
+	const char *mypath = D + strlen(ROOT);
+	struct strv done_dirs = { 0 };
+
+	/* links (whole directories for link_dirs, real copies for copy_files) */
+	for (size_t i = 0; i < files->n; i++) {
+		const char *p = files->v[i], *rel = p + 4;
+		if (!starts_with(p, "usr/"))
+			continue;
+		char *dst = xasprintf("%s/%s", ROOT, p), *top = link_dir_top(p, m->linkdirs);
+		if (top) {
+			if (!sv_has(&done_dirs, top)) {
+				char *tdst = xasprintf("%s/%s", ROOT, top), *t = xasprintf("%s/%s", mypath, top + 4);
+				sv_push(&done_dirs, top);
+				mkdir_parent(tdst);
+				swap_in(tdst, true, t);
+				free(tdst); free(t);
+			}
+		} else {
+			mkdir_parent(dst);
+			if (*m->copy && matches_any(p, m->copy)) {
+				char *src = xasprintf("%s/%s", D, rel);
+				swap_in(dst, false, src);
+				free(src);
+			} else {
+				char *t = xasprintf("%s/%s", mypath, rel);
+				swap_in(dst, true, t);
+				free(t);
+			}
+		}
+		free(top); free(dst);
+	}
+
+	/* files outside /usr: real copies; changed config files are kept */
+	for (size_t i = 0; i < files->n; i++) {
+		const char *p = files->v[i];
+		if (starts_with(p, "usr/"))
+			continue;
+		char *dst = xasprintf("%s/%s", ROOT, p), *src = xasprintf("%s/.meta/root/%s", D, p);
+		bool keep = false;
+		mkdir_parent(dst);
+		/* a config file is only protected if the USER changed it: compare with what
+		 * the previous build of this package installed (its pristine copy) */
+		if (is_file(dst) && !is_link(dst) && matches_any(p, m->config) && !same_content(src, dst)) {
+			char *prev = prevD ? xasprintf("%s/.meta/root/%s", prevD, p) : NULL;
+			if (!(prev && is_file(prev) && same_content(prev, dst))) {
+				char *nw = xasprintf("%s.new", dst);
+				copy_file(src, nw);
+				warn("%s: /%s was changed locally, kept it. New version: /%s.new", name, p, p);
+				keep = true;
+				free(nw);
+			}
+			free(prev);
+		}
+		if (!keep) {
+			char *t = read_link(src);
+			if (t)
+				swap_in(dst, true, t);
+			else
+				swap_in(dst, false, src);
+			free(t);
+		}
+		free(dst); free(src);
+	}
+
+	/* previous build: drop what the new one no longer has, then its folder */
+	if (prevD && is_real_dir(prevD) && strcmp(prevD, D)) {
+		struct strv old = { 0 };
+		struct meta om = { 0 };
+		char *of = xasprintf("%s/.meta/FILES", prevD);
+		char *lp = xasprintf("%s/.meta/LAYOUT", prevD), *layout = read_file(lp);
+		bool kept = rollback_keeps(name, strrchr(prevD, '/') + 1);
+		char *into = xasprintf("%s/", prevD + strlen(ROOT));   /* what its links start with */
+		if (layout)
+			parse_assignments(layout, &om, NULL);
+		read_lines(of, &old);
+		for (size_t i = 0; i < old.n; i++) {
+			const char *p = old.v[i];
+			if (sv_has(files, p))
+				continue;
+			char *dst = xasprintf("%s/%s", ROOT, p);
+			if (starts_with(p, "usr/")) {
+				/* below one of its link_dirs the link is the folder itself: it goes if it
+				 * still points into the old build (the modules of the kernel before; kept for
+				 * smoke rollback they stay, so that kernel still works from the boot menu) */
+				char *top = om.linkdirs ? link_dir_top(p, om.linkdirs) : NULL;
+				if (top) {
+					char *tdst = xasprintf("%s/%s", ROOT, top), *t = read_link(tdst);
+					if (t && starts_with(t, into) && !(kept && starts_with(top, "usr/lib/modules/")))
+						unlink(tdst);
+					free(tdst); free(t);
+				} else if (owned_by(dst, name)) {
+					unlink(dst);
+				}
+				free(top);
+			} else {
+				char *prist = xasprintf("%s/.meta/root/%s", prevD, p);
+				if (is_file(prist) && same_content(prist, dst))
+					unlink(dst);
+				free(prist);
+			}
+			free(dst);
+			/* its folder too, once the last file is gone */
+			char *dir = dir_name(p);
+			rmdir_up(dir);
+			free(dir);
+		}
+		sv_free(&old);
+		free_meta(&om);
+		free(of); free(lp); free(layout); free(into);
+	}
+	sv_free(&done_dirs);
+}
+
+static void post_install(const char *name, const char *D)
+{
+	if (*ROOT)
+		return;
+	char *inst = xasprintf("%s/.meta/INSTALL", D);
+	if (is_file(inst)) {
+		char *argv[] = { "bash", "-c", ". \"$0\"; post_install", inst, NULL };
+		if (run(argv, -1) != 0)
+			warn("%s: post_install failed", name);
+	}
+	free(inst);
+}
+
+/* smoke rollback: an earlier build, whose folder was kept, becomes the installed one again */
+void restore_pkg(const char *name, const char *version, const char *reason_in, const char *depends,
+                 const char *sha, const char *folder)
+{
+	const struct inv_ent *e = inv_get(name);
+	char *D = xasprintf("%s/%s/%s", PKGROOT, name, folder);
+	char *prevD = e ? xasprintf("%s/%s/%s", PKGROOT, name, e->folder) : NULL;
+	char *reason = xstrdup(e && !strcmp(e->reason, "explicit") ? "explicit" : reason_in);
+	char *ff = xasprintf("%s/.meta/FILES", D), *lp = xasprintf("%s/.meta/LAYOUT", D), *layout = read_file(lp);
+	struct strv files = { 0 };
+	struct meta m = { 0 };
+
+	if (!layout)
+		die("%s: no layout kept for %s", lp, name);
+	parse_assignments(layout, &m, NULL);
+	char **fields[] = { &m.config, &m.linkdirs, &m.copy };
+	for (size_t i = 0; i < sizeof(fields) / sizeof(*fields); i++)
+		if (!*fields[i])
+			*fields[i] = xstrdup("");
+	read_lines(ff, &files);
+	for (size_t i = 0; i < files.n; i++)
+		if (!safe_relpath(files.v[i]))
+			die("%s: unsafe path: %s", ff, files.v[i]);
+	info("%s: back to %s", name, version);
+	place(name, D, &m, &files, prevD);
+	inv_put(name, version, reason, depends, sha, folder);
+	if (prevD && strcmp(prevD, D) && !rollback_keeps(name, strrchr(prevD, '/') + 1))
+		rm_rf(prevD);
+	post_install(name, D);
+	free_meta(&m);
+	sv_free(&files);
+	free(D); free(prevD); free(reason); free(ff); free(lp); free(layout);
+}
+
 void install_pkg(const char *name, const char *reason_in)
 {
 	char hex[65], *reason = xstrdup(reason_in), *f, *tmp, *D, *Dpart, *mypath, *id, *prevD = NULL;
 	const struct inv_ent *e;
-	struct strv files = { 0 }, deps = { 0 }, done_dirs = { 0 };
+	struct strv files = { 0 }, deps = { 0 };
 	struct meta m;
 	static struct strv active;   /* the installs this one is a dependency of */
 
@@ -455,111 +619,7 @@ void install_pkg(const char *name, const char *reason_in)
 		free(root); free(usr);
 	}
 
-	/* 2. links (whole directories for link_dirs, real copies for copy_files) */
-	for (size_t i = 0; i < files.n; i++) {
-		const char *p = files.v[i], *rel = p + 4;
-		if (!starts_with(p, "usr/"))
-			continue;
-		char *dst = xasprintf("%s/%s", ROOT, p), *top = link_dir_top(p, m.linkdirs);
-		if (top) {
-			if (!sv_has(&done_dirs, top)) {
-				char *tdst = xasprintf("%s/%s", ROOT, top), *t = xasprintf("%s/%s", mypath, top + 4);
-				sv_push(&done_dirs, top);
-				mkdir_parent(tdst);
-				swap_in(tdst, true, t);
-				free(tdst); free(t);
-			}
-		} else {
-			mkdir_parent(dst);
-			if (*m.copy && matches_any(p, m.copy)) {
-				char *src = xasprintf("%s/%s", D, rel);
-				swap_in(dst, false, src);
-				free(src);
-			} else {
-				char *t = xasprintf("%s/%s", mypath, rel);
-				swap_in(dst, true, t);
-				free(t);
-			}
-		}
-		free(top); free(dst);
-	}
-
-	/* 3. files outside /usr: real copies; changed config files are kept */
-	for (size_t i = 0; i < files.n; i++) {
-		const char *p = files.v[i];
-		if (starts_with(p, "usr/"))
-			continue;
-		char *dst = xasprintf("%s/%s", ROOT, p), *src = xasprintf("%s/%s", tmp, p);
-		bool keep = false;
-		mkdir_parent(dst);
-		/* a config file is only protected if the USER changed it: compare with what
-		 * the previous build of this package installed (its pristine copy) */
-		if (is_file(dst) && !is_link(dst) && matches_any(p, m.config) && !same_content(src, dst)) {
-			char *prev = prevD ? xasprintf("%s/.meta/root/%s", prevD, p) : NULL;
-			if (!(prev && is_file(prev) && same_content(prev, dst))) {
-				char *nw = xasprintf("%s.new", dst);
-				copy_file(src, nw);
-				warn("%s: /%s was changed locally, kept it. New version: /%s.new", name, p, p);
-				keep = true;
-				free(nw);
-			}
-			free(prev);
-		}
-		if (!keep) {
-			char *t = read_link(src);
-			if (t)
-				swap_in(dst, true, t);
-			else
-				swap_in(dst, false, src);
-			free(t);
-		}
-		free(dst); free(src);
-	}
-
-	/* 4. previous build: drop what the new one no longer has, then its folder */
-	if (prevD && is_real_dir(prevD) && strcmp(prevD, D)) {
-		struct strv old = { 0 };
-		struct meta om = { 0 };
-		char *of = xasprintf("%s/.meta/FILES", prevD);
-		char *lp = xasprintf("%s/.meta/LAYOUT", prevD), *layout = read_file(lp);
-		char *into = xasprintf("%s/", prevD + strlen(ROOT));   /* what its links start with */
-		if (layout)
-			parse_assignments(layout, &om, NULL);
-		read_lines(of, &old);
-		for (size_t i = 0; i < old.n; i++) {
-			const char *p = old.v[i];
-			if (sv_has(&files, p))
-				continue;
-			char *dst = xasprintf("%s/%s", ROOT, p);
-			if (starts_with(p, "usr/")) {
-				/* below one of its link_dirs the link is the folder itself: it goes if it
-				 * still points into the old build (the modules of the kernel before) */
-				char *top = om.linkdirs ? link_dir_top(p, om.linkdirs) : NULL;
-				if (top) {
-					char *tdst = xasprintf("%s/%s", ROOT, top), *t = read_link(tdst);
-					if (t && starts_with(t, into))
-						unlink(tdst);
-					free(tdst); free(t);
-				} else if (owned_by(dst, name)) {
-					unlink(dst);
-				}
-				free(top);
-			} else {
-				char *prist = xasprintf("%s/.meta/root/%s", prevD, p);
-				if (is_file(prist) && same_content(prist, dst))
-					unlink(dst);
-				free(prist);
-			}
-			free(dst);
-			/* its folder too, once the last file is gone */
-			char *dir = dir_name(p);
-			rmdir_up(dir);
-			free(dir);
-		}
-		sv_free(&old);
-		free_meta(&om);
-		free(of); free(lp); free(layout); free(into);
-	}
+	place(name, D, &m, &files, prevD);
 
 	{
 		char *d = join_depends(m.depends);
@@ -567,22 +627,14 @@ void install_pkg(const char *name, const char *reason_in)
 		free(d);
 	}
 	/* only now: until here the inventory names the previous folder and its file list */
-	if (prevD && strcmp(prevD, D))
+	if (prevD && strcmp(prevD, D) && !rollback_keeps(name, strrchr(prevD, '/') + 1))
 		rm_rf(prevD);
 	rm_rf(tmp);
 
-	if (!*ROOT) {
-		char *inst = xasprintf("%s/.meta/INSTALL", D);
-		if (is_file(inst)) {
-			char *argv[] = { "bash", "-c", ". \"$0\"; post_install", inst, NULL };
-			if (run(argv, -1) != 0)
-				warn("%s: post_install failed", name);
-		}
-		free(inst);
-	}
+	post_install(name, D);
 	info("%s %s: installed (%s)", name, m.version, reason);
 
 	free_meta(&m);
-	sv_free(&files); sv_free(&deps); sv_free(&done_dirs);
+	sv_free(&files); sv_free(&deps);
 	free(f); free(tmp); free(D); free(Dpart); free(mypath); free(id); free(prevD); free(reason);
 }
