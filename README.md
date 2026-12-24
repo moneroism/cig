@@ -490,6 +490,20 @@ udhcpc -i usb0                   # address, route and DNS by DHCP (BusyBox; ther
 ln -s /etc/sv/udhcpc-usb0 /etc/service/     # do it at every boot
 ```
 
+`wlan0` is there but nothing connects: the system has no saved WiFi network (none was chosen in the
+installer). Save one, as root:
+
+```
+wpa_passphrase "network name" >> /etc/wpa_supplicant/wpa_supplicant.conf   # then type the password, Enter
+sv restart wpa_supplicant
+wpa_cli status                   # wpa_state=COMPLETED: connected; ip_address= follows
+```
+
+The name is case-sensitive, and the password is not asked for: the command just waits for it. A network
+that is WPA3 only also needs three lines inside its `network={ }` block: `key_mgmt=SAE`, `ieee80211w=2`
+and `sae_password="the password"`.
+With iwd installed instead: `iwctl station wlan0 connect "network name"`.
+
 No `wlan0` usually means the WiFi chip's firmware is missing: `dmesg | grep -i firmware` (as root) names
 the file. Up to 0.6.0 Intel WiFi was installed without most of its firmware (issue #3). On such a
 system get online with a cable or a phone, update, and add the firmware the driver asks for:

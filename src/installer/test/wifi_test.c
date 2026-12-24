@@ -2,6 +2,7 @@
 /* Copyright (C) 2026 moneroism */
 /* wifi_test.c - wifi_parse() on `wpa_cli scan_results` output */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../sys.h"
@@ -11,9 +12,19 @@
 bool file_exists(const char *p) { return false; }
 int run(char *const argv[]) { return 1; }
 char *capture(char *const argv[]) { return NULL; }
+void *xmalloc(size_t n) { void *p = malloc(n); if (!p) abort(); return p; }
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+static bool is(char *got, const char *want)
+{
+	bool ok = !strcmp(got, want);
+	if (!ok)
+		printf("got: %s\n", got);
+	free(got);
+	return ok;
+}
 
 int main(void)
 {
@@ -49,6 +60,14 @@ int main(void)
 	CHECK(wifi_parse("", n, WIFI_MAX) == 0);
 	CHECK(wifi_parse("header only\n", n, WIFI_MAX) == 0);
 	CHECK(wifi_parse(NULL, n, WIFI_MAX) == 0);
+	/* iwd's file for the chosen network */
+	CHECK(is(iwd_file_name("My Home_5-G"), "My Home_5-G.psk"));
+	CHECK(is(iwd_file_name("a.b"), "=612e62.psk"));
+	CHECK(is(iwd_file_name("../x"), "=2e2e2f78.psk"));          /* never another folder */
+	CHECK(is(iwd_file_name("\xd0\x94"), "=d094.psk"));
+	CHECK(is(iwd_file_text("secret 123"), "[Security]\nPassphrase=secret 123\n"));
+	CHECK(is(iwd_file_text("  a b\\c"), "[Security]\nPassphrase=\\s\\sa b\\\\c\n"));
+	CHECK(is(iwd_file_text("        "), "[Security]\nPassphrase=\\s\\s\\s\\s\\s\\s\\s\\s\n"));
 	if (!fails)
 		printf("wifi: all checks pass\n");
 	return fails != 0;

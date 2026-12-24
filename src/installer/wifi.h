@@ -23,4 +23,9 @@ int wifi_parse(const char *results, struct wifi_net *nets, int max);
  * could be started, else as wifi_parse */
 int wifi_scan(const char *ifname, struct wifi_net *nets, int max);
 
+/* iwd's file for a WPA2/WPA3-Personal network in /var/lib/iwd, its name and its text (malloc;
+ * the text holds the password: the caller wipes it) */
+char *iwd_file_name(const char *ssid);
+char *iwd_file_text(const char *psk);
+
 #endif

@@ -104,6 +104,43 @@ int wifi_parse(const char *results, struct wifi_net *nets, int max)
 	return n;
 }
 
+/* iwd's storage.c: letters, digits, "-", "_" and spaces stay, any other name is "=" and its bytes
+ * in hex */
+char *iwd_file_name(const char *ssid)
+{
+	size_t len = strlen(ssid), n = 2 * len + sizeof("=.psk");
+	char *out = xmalloc(n);
+	if (strspn(ssid, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_ ") == len) {
+		snprintf(out, n, "%s.psk", ssid);
+		return out;
+	}
+	size_t k = 0;
+	out[k++] = '=';
+	for (size_t i = 0; i < len; i++, k += 2)
+		snprintf(out + k, n - k, "%02x", (unsigned char)ssid[i]);
+	snprintf(out + k, n - k, ".psk");
+	return out;
+}
+
+/* ell's settings.c: a backslash is doubled, a space at the start is \s */
+char *iwd_file_text(const char *psk)
+{
+	const char head[] = "[Security]\nPassphrase=";
+	size_t n = sizeof(head) + 2 * strlen(psk) + 1, k = sizeof(head) - 1;
+	char *out = xmalloc(n);
+	bool start = true;
+	memcpy(out, head, k);
+	for (; *psk; psk++) {
+		start = start && *psk == ' ';
+		if (start || *psk == '\\')
+			out[k++] = '\\';
+		out[k++] = start ? 's' : *psk;
+	}
+	out[k++] = '\n';
+	out[k] = '\0';
+	return out;
+}
+
 int wifi_scan(const char *ifname, struct wifi_net *nets, int max)
 {
 	char sock[64];

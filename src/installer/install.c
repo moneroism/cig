@@ -15,6 +15,7 @@
 
 #include "state.h"
 #include "ui.h"
+#include "wifi.h"
 
 static struct state *S;
 static char step_name[256];
@@ -512,6 +513,25 @@ static char *wifi_block(struct state *s, bool in_target)
 		free(net);
 	}
 	return b;
+}
+
+/* the WiFi network chosen at the start, for iwd: /var/lib/iwd/<network>.psk, root only */
+static bool iwd_network(const struct state *s)
+{
+	char *name = iwd_file_name(s->ssid), *path = xasprintf(TARGET "/var/lib/iwd/%s", name);
+	char *text = iwd_file_text(s->psk);
+	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+	FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
+	bool ok = f && fputs(text, f) >= 0;
+	if (f)
+		ok = fclose(f) == 0 && ok;
+	else if (fd >= 0)
+		close(fd);
+	memset(text, 0, strlen(text));
+	free(text);
+	free(path);
+	free(name);
+	return ok;
 }
 
 /* does the medium carry prebuilt packages (an offline medium)? A netinstall medium has none */
@@ -1164,8 +1184,18 @@ void do_install(struct state *s)
 	bool iwd = target_has("/usr/lib/iwd/iwd");
 	if (file_exists("/sys/class/net/wlan0") && (iwd || target_has("/usr/sbin/wpa_supplicant")))
 		RUN("ln", "-sfn", "/etc/sv/udhcpc-wlan0", TARGET "/etc/service/udhcpc-wlan0");
-	if (iwd && *s->ssid)
-		logf_("    ! iwd is installed: join the WiFi network with iwctl after booting\n");
+	if (iwd && *s->ssid && !iwd_network(s)) {
+		logf_("    ! the WiFi network could not be set up\n");
+		snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
+		         "The WiFi network \"%s\" could not be set up. After the first boot: iwctl\n", s->ssid);
+	}
+	/* a WiFi card and no network for it: said here, or the new system just seems to have no WiFi */
+	if (!*s->ssid && file_exists("/sys/class/net/wlan0") && (iwd || target_has("/usr/sbin/wpa_supplicant")))
+		snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
+		         "No WiFi network was chosen: the new system joins none by itself. After the first boot%s\n",
+		         iwd ? ": iwctl" : ", as root:\n"
+		               "  wpa_passphrase \"<network>\" >> /etc/wpa_supplicant/wpa_supplicant.conf\n"
+		               "  (type the password, Enter), then: sv restart wpa_supplicant");
 	if (file_exists("/sys/class/net/wlan0") && !iwd && target_has("/usr/sbin/wpa_supplicant")) {
 		RUN("ln", "-sfn", "/etc/sv/wpa_supplicant", TARGET "/etc/service/wpa_supplicant");
 		if (*s->ssid) {
@@ -1187,7 +1217,8 @@ void do_install(struct state *s)
 				logf_("    ! the WiFi network could not be set up\n");
 				snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
 				         "The WiFi network \"%s\" could not be set up. After the first boot, as root:\n"
-				         "  wpa_passphrase \"<network>\" >> /etc/wpa_supplicant/wpa_supplicant.conf\n", s->ssid);
+				         "  wpa_passphrase \"<network>\" >> /etc/wpa_supplicant/wpa_supplicant.conf\n"
+				         "  (type the password, Enter), then: sv restart wpa_supplicant\n", s->ssid);
 			}
 		}
 	}

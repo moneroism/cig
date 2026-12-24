@@ -899,7 +899,8 @@ int main(int argc, char **argv)
 	} else if (offline ? ui_yesno("Network", "No network cable found. Packages come from the network (this medium "
 	                                         "carries none).\n\nChoose a WiFi network now? The new system keeps it.",
 	                              true)
-	                   : ui_yesno("Network", "Set up a WiFi network for the new system? (WPA2/WPA3-Personal)", false))
+	                   : ui_yesno("Network", "Set up a WiFi network for the new system? (WPA2/WPA3-Personal)\n\n"
+	                                         "Without one it has no WiFi until you add a network by hand.", true))
 		wifi_screen(&s);
 
 	/* the sections one after the other, from the first: finishing one opens the next, up to
