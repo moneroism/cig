@@ -6,13 +6,12 @@
  *   - a program's loader /lib/ld-musl-x86_64.so.1 becomes <loader>, a path in that folder: musl
  *     takes its library list from <folder>/etc/ld-musl-x86_64.path then, so nothing has to be
  *     set in the environment, where programs of cig's own started from it would see it;
- *   - "/usr/lib/" becomes "/lib/alp/" (as long; /usr/lib/alp leads to /usr/lib/alpine/lib):
- *     RPATHs, Mesa's and GTK's plugin folders; "/usr/libexec/" becomes "/lib/alpexec/" the same
- *     way: a program's helpers (WebKit's processes, GStreamer's scanner). Both also where they are
- *     the whole string: the rest of the path is put to it later (GEGL's operations);
- *   - "/usr/share/<name>" becomes "/lib/alpsh/<name>" (as long too; /usr/lib/alpsh leads to
- *     /usr/lib/alpine/share) where the package has that folder itself: a program's own data.
- *     The others (fonts, zoneinfo, ...) stay the system's. */
+ *   - "/usr" becomes "/lib" before "/lib/", "/libexec/" and "/share/<name>": /usr/lib/lib,
+ *     /usr/lib/libexec and /usr/lib/share are links into /usr/lib/alpine. RPATHs, plugin
+ *     folders, helpers (WebKit's processes), and of share only what the package brings itself:
+ *     the others (fonts, zoneinfo, ...) stay the system's. "/usr/lib" and "/usr/libexec" also
+ *     where they are the whole string: the rest of the path is put to it later (GEGL).
+ * Nothing after "/usr" may change: compilers let "lib" be the end of "/usr/lib" (GTK does). */
 #define _GNU_SOURCE   /* memmem */
 #include <dirent.h>
 #include <elf.h>
@@ -48,20 +47,17 @@ static bool own_data(const char *top, const char *p, const char *end)
 	return own;
 }
 
-/* from becomes to, of the same length, where it is a string of its own in m */
-static void whole_strings(char *m, size_t len, const char *from, const char *to)
+/* "/usr" becomes "/lib" at every what in m that own_data() agrees to (top) */
+static void move(char *m, size_t len, const char *what, size_t l, const char *top)
 {
-	size_t l = strlen(from) + 1;   /* with the end */
-	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), from, l)); p += l)
-		if (p > m && !p[-1])
-			memcpy(p, to, l);
+	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), what, l)); p += l)
+		if (what[l - 1] ? !top || own_data(top, p, end) : p > m && !p[-1])   /* with its end: a whole string */
+			memcpy(p, "/lib", 4);
 }
 
 static void one_file(const char *top, const char *path, const char *loader)
 {
-	static const char share[] = "/usr/share/", ours[] = "/lib/alpsh/";
-	static const char exec[] = "/usr/libexec/", helpers[] = "/lib/alpexec/";
-	static const char theirs[] = "/lib/ld-musl-x86_64.so.1", from[] = "/usr/lib/", to[] = "/lib/alp/";
+	static const char theirs[] = "/lib/ld-musl-x86_64.so.1";
 	struct stat st;
 	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
 	if (fd < 0 || fstat(fd, &st) != 0)
@@ -95,15 +91,11 @@ static void one_file(const char *top, const char *path, const char *loader)
 				die("%s: not a program for musl's loader", path);
 			memcpy(m + ph.p_offset, done, sizeof(done));
 		}
-	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), from, sizeof(from) - 1)); p += sizeof(to) - 1)
-		memcpy(p, to, sizeof(to) - 1);
-	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), exec, sizeof(exec) - 1)); p += sizeof(helpers) - 1)
-		memcpy(p, helpers, sizeof(helpers) - 1);
-	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), share, sizeof(share) - 1)); p += sizeof(ours) - 1)
-		if (own_data(top, p, end))
-			memcpy(p, ours, sizeof(ours) - 1);
-	whole_strings(m, len, "/usr/lib", "/lib/alp");
-	whole_strings(m, len, "/usr/libexec", "/lib/alpexec");
+	move(m, len, "/usr/lib/", 9, NULL);
+	move(m, len, "/usr/libexec/", 13, NULL);
+	move(m, len, "/usr/share/", 11, top);
+	move(m, len, "/usr/lib", 9, NULL);
+	move(m, len, "/usr/libexec", 13, NULL);
 	if (munmap(m, len) != 0)
 		die("cannot write %s: %s", path, strerror(errno));
 	if (!(st.st_mode & S_IWUSR) && chmod(path, st.st_mode & 07777) != 0)

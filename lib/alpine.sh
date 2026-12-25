@@ -327,9 +327,9 @@ do_install() {
     mkdir -p "\$DEST$ALPINE_ROOT/lib" "\$DEST$ALPINE_ROOT/etc"
     ln -s /usr/lib/libc.so "\$DEST$ALPINE_ROOT/lib/ld.so"
     echo $ALPINE_ROOT/lib > "\$DEST$ALPINE_ROOT/etc/ld-musl-x86_64.path"
-    ln -s $ALPINE_ROOT/lib "\$DEST/usr/lib/alp"   # the whole path: a relative one stays in this package
-    ln -s $ALPINE_ROOT/share "\$DEST/usr/lib/alpsh"
-    ln -s $ALPINE_ROOT/libexec "\$DEST/usr/lib/alpexec"
+    ln -s $ALPINE_ROOT/lib "\$DEST/usr/lib/lib"   # the whole path: a relative one stays in this package
+    ln -s $ALPINE_ROOT/share "\$DEST/usr/lib/share"
+    ln -s $ALPINE_ROOT/libexec "\$DEST/usr/lib/libexec"
 }
 EOF
 }

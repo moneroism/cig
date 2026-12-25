@@ -32,13 +32,15 @@ alpine_desktop "$F"; is "a desktop program" $? 0
 apart_place "$F" /lib/alpine/lib/ld.so
 is "loader" "$(readelf -l "$R/bin/prog" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "a second name of the same file" "$(readelf -l "$R/bin/prog2" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
-is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/alp/app
-is "strings" "$(strings "$R/bin/prog" | grep gbm)" "/lib/alp/gbm /usr/lib /usr/share/x"
-is "its own data" "$(strings "$R/bin/prog" | grep -E '^/(usr/share|lib/alpsh)/' | tr '\n' ' ')" "/lib/alpsh/own/data /lib/alpsh/own /usr/share/owner/y /usr/share/fonts "
-is "whole strings" "$(strings "$R/bin/prog" | grep -E "^/(usr/lib|usr/libexec|lib/alp|lib/alpexec)$" | sort | tr '\n' ' ')" "/lib/alp /lib/alpexec "
+is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/lib/app
+is "strings" "$(strings "$R/bin/prog" | grep gbm)" "/lib/lib/gbm /usr/lib /usr/share/x"
+is "its own data" "$(strings "$R/bin/prog" | grep -E '^/(usr/share|lib/share)/' | tr '\n' ' ')" "/lib/share/own/data /lib/share/own /usr/share/owner/y /usr/share/fonts "
+# only "usr" -> "lib" (and the loader's path): the end of a string can be a word of its own (GTK's "lib" in "/usr/lib")
+is "nothing else is changed" "$(cmp -l "$F/usr/bin/prog" "$R/bin/prog" | awk '{print $2 ">" $3}' | sort | uniq -c | awk '$1 > 3 {print $2}' | sort | tr '\n' ' ')" "162>142 163>151 165>154 "
+is "whole strings" "$(strings "$R/bin/prog" | grep -E "^/(usr/lib|usr/libexec|lib/lib|lib/libexec)$" | sort | tr '\n' ' ')" "/lib/lib /lib/libexec "
 is "a script's interpreter" "$(head -n 1 "$R/share/app/js") $(head -n 1 "$R/bin/py") $(head -n 1 "$R/bin/script")" "#!/usr/lib/alpine/bin/gjs -m #!/usr/lib/alpine/bin/python3 #!/bin/sh"
 is "a script's folders" "$(tail -n 1 "$R/share/app/js")" "f({prefix: '/usr/lib/alpine', libdir: \"/usr/lib/alpine/lib\", x: '/usr/local'})"
-is "its own data in quotes, its helpers" "$(strings "$R/bin/prog" | grep -E "^'|exec/own" | tr '\n' ' ')" "'/lib/alpsh/own' /lib/alpexec/own/help "
+is "its own data in quotes, its helpers" "$(strings "$R/bin/prog" | grep -E "^'|exec/own" | tr '\n' ' ')" "'/lib/share/own' /lib/libexec/own/help "
 is "previews" "$(cat "$R/share/thumbnailers/t.thumbnailer" | tr '\n' ' ')" "TryExec=/usr/lib/alpine/bin/th Exec=/usr/lib/alpine/bin/th %u "
 is "same size" "$(stat -c %s "$R/bin/prog")" "$size"
 is "/lib and /usr/lib are one" "$(cat "$R/lib/liba.so.1")" lib
@@ -82,7 +84,7 @@ caches 1 0; is "setup without a build user" $? 1
 caches 0 1; is "setup whose tools fail" $? 1
 caches 0 0; is "setup" "$? $(cat "$T/var/schemas/gschemas.compiled" "$T/var/share/mime/mime.cache" | tr -d '\n')" "0 sm"
 (CIG_VAR=$T/cv; apart_loader_recipe; . "$T/cv/local/packages/alpine-app-loader/recipe"; DEST=$T/ld; do_install)
-is "the short name leads to the folder for all" "$(readlink "$T/ld/usr/lib/alp")" /usr/lib/alpine/lib
+is "the short name leads to the folder for all" "$(readlink "$T/ld/usr/lib/lib")" /usr/lib/alpine/lib
 # packages that need each other: no circle left, the program names all of it
 circle() { printf 'top b lib\nb c lib\nc d\nd b lib\nlib\n' | alpine_uncircle top; }
 is "a circle" "$(circle | tr '\n' ';')" "top b lib c d;b lib;c;d lib;lib;"
