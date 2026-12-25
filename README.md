@@ -440,6 +440,9 @@ Each release also carries `cig-release.tar.gz` (the tag's tree) and its signatur
 docs/smoke.md), accepting it only with a valid signature by a key listed in `release-key`
 and never older than what is installed.
 
+Coming from 0.6.1 or older to 0.7.0, run `smoke update` twice: the first run updates only smoke, the second
+the rest (it says so; why: docs/smoke.md, "Updates").
+
 The developer signs with `CIG_SIGNING_KEY=<fingerprint> scripts/sign-release.sh
 cig-<version>.iso` (the key must be listed in `release-key` with its public half in
 `keys/<fingerprint>.gpg`, both committed; makes or checks the tag on the current commit,

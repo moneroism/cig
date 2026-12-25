@@ -178,6 +178,11 @@ cig's own system packages are recipes in the cig repository.
   PyPI; `track=` keeps a recipe in its series). It ends with audit's library check: a
   package that was not rebuilt but needs a library version the update replaced fails the
   update (fix: declare the dependency in its recipe, bump its rel). (done)
+- **From 0.6.1 and older to 0.7.0: two steps.** The smoke of those releases refuses a file that moves
+  from one package to another, and 0.7.0 moves gcc's runtime libraries into `gcc-libs`. So the new release
+  offers an old smoke only cig-tools and what it needs, and says so; `smoke update` once more, now with
+  the new smoke, updates the rest (`_step_one` in lib/common.sh, `src/smoke/test/twostep.sh`). Later
+  updates need one step.
 - **New upstream releases on the device** (planned): the recipe is updated on the device
   (new version, pinned SHA256, the signature checked with `gpgv` against the key seen
   before; a different key is a loud warning, default *no*), then built like any update.
