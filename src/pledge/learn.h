@@ -30,6 +30,8 @@ int profile_links(const char *pledge_bin, int verbose);
  * program line, if any, goes into program. */
 int profile_load(const char *name, char *promises, size_t psize, char *program, int *noauto,
                  char *err, size_t esize);
+/* only root can change path: 0, else -1 (err) */
+int profile_roots(const char *path, char *err, size_t esize);
 /* no own profile and setuid (or with capabilities): the default one is not applied */
 int profile_exempt(const char *name, const char *exe);
 

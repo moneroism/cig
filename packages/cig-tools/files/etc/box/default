@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# Desktop programs from Alpine Linux run in a box (docs/box.md): each believes ~/.boxes/<name> is
+# your home folder and cannot open your real files. This holds for every box;
+# /etc/box/<name> (same lines) for one program: cig-box writes it.
+#   on | off               off here: no program is boxed unless its own file says on
+#   unveil <perms> <path>  what the box sees besides its own folder; perms r w x c (c: create and
+#                          remove; a folder of yours is made if missing), ~ is your real home
+# Files you name when you start a program (loupe photo.jpg, a click in a file manager) need no
+# line here: it gets those files, and nothing next to them.
+unveil rwc ~/Shared

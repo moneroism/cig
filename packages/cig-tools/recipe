@@ -15,7 +15,7 @@ source=""
 sha256=""
 style=custom
 group="base"
-config_files="etc/smoke/smoke.conf"
+config_files="etc/smoke/smoke.conf etc/box/default"
 nostrip=1
 keep_man=1   # cig's own manual pages (man/): always shipped
 do_build() {
@@ -42,6 +42,8 @@ do_install() {
     install -D -m 644 "$PKGDIR/files/etc/smoke/smoke.conf" "$DEST/etc/smoke/smoke.conf"
     ln -s ../share/cig/cigbuild "$DEST/usr/bin/cigbuild"
     ln -s ../share/cig/smoke "$DEST/usr/bin/smoke"
+    install -D -m 644 "$PKGDIR/files/etc/box/default" "$DEST/etc/box/default"
+    install -m 755 "$PKGDIR/files/usr/bin/cig-box" "$DEST/usr/bin/cig-box"
     install -m 755 "$WORK/src/pledge/pledge" "$DEST/usr/bin/pledge"
     install -D -m 644 "$WORK/src/pledge/pledge.so" "$DEST/usr/lib/cig/pledge.so"
     install -m 755 "$WORK/src/pledge/pledge-ui" "$DEST/usr/lib/cig/pledge-ui"

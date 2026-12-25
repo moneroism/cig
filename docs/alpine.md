@@ -115,6 +115,8 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - The program's own settings in `/etc` lie there as usual; those of its libraries in `/usr/lib/alpine/etc`.
 - Some programs, KDE's Koko for one, do not start without a D-Bus session: `smoke add dbus` and log in again,
   the desktop then has one. Most only warn.
+- **They run in a box** ([box.md](box.md)): each has a home folder of its own and does not see your files, except
+  `~/Shared` and what you open with it. File managers and terminals have none.
 - **WebKit's programs do not work** (tried: GNOME Web, Epiphany): WebKit insists on bubblewrap,
   thus on user namespaces. Whole desktops (GNOME Shell, Plasma) do not either: they need logind and D-Bus's
   system bus, which cig does not have. Their programs work in dwl, sway and labwc.

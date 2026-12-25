@@ -87,6 +87,8 @@ src/pledge/pledge-ui
 src/pledge/bwrap
 src/pledge/pledge.so
 src/pledge/test/api
+src/pledge/test/box/
+src/pledge/test/box.d/
 __pycache__/
 src/libre/libre-test
 

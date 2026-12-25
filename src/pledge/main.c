@@ -17,6 +17,7 @@
 
 #include "pledge.h"
 #include "learn.h"
+#include "box.h"
 
 #ifndef PLEDGE_PRELOAD
 #define PLEDGE_PRELOAD "/usr/lib/cig/pledge.so"
@@ -40,6 +41,8 @@ static _Noreturn void usage(void)
             "       pledge -L [-p ceiling] [-v perms:path]... [-o profile] [-u user] -- command...\n"
             "       pledge -l     (the promises and the system calls they allow)\n"
             "       pledge -a -- command [argument...]   (its profile, or the default one)\n"
+            "       pledge -B name -- command [argument...]   (in a home folder of its own; -b: only if\n"
+            "                                                  " BOX_SETTINGS "/<name> says on)\n"
             "       pledge -i     (profiles and pledged processes)\n"
             "       pledge -U     (root: the links in " PLEDGE_PROFILES "/bin, made again)\n"
             "  -p  OpenBSD promises, e.g. \"stdio rpath inet dns\"\n"
@@ -143,8 +146,8 @@ static const char *base(const char *p)
 
 int main(int argc, char **argv)
 {
-    const char *promises = NULL, *learn_out = NULL, *learn_user = NULL;
-    int noauto = 0, verbose = 0, debug = 0, learn = 0, automatic = 0, unveils = 0, i;
+    const char *promises = NULL, *box = NULL, *learn_out = NULL, *learn_user = NULL;
+    int noauto = 0, verbose = 0, debug = 0, learn = 0, automatic = 0, unveils = 0, boxed = 0, box_on = 0, i;
     static char exe[PATH_MAX], interp[PATH_MAX], loader[PATH_MAX];
     static char prom[4096], err[PATH_MAX + 128];
 
@@ -165,6 +168,7 @@ int main(int argc, char **argv)
             die(PLEDGE_UI, strerror(errno));
         }
         else if (!strcmp(a, "-a")) automatic = 1;
+        else if ((!strcmp(a, "-B") || !strcmp(a, "-b")) && i + 1 < argc) { box_on = a[1] == 'B'; box = argv[++i]; }
         else if (!strcmp(a, "-U")) {
             if (getuid() != 0) die("-U", "needs root");
             char self[PATH_MAX];
@@ -191,7 +195,7 @@ int main(int argc, char **argv)
 profile:
     /* pledge -a (launchers) and the links: the command's own profile, or the default one */
     if (automatic) {
-        if (promises || unveils || learn) die("-a takes the profile: no -p, -v or -L with it", NULL);
+        if (promises || unveils || learn || box) die("-a takes the profile: no -p, -v or -L with it", NULL);
         const char *name = base(argv[i]);
         unveils = profile_load(name, prom, sizeof prom, exe, &noauto, err, sizeof err);
         if (unveils == -1) die(err, NULL);
@@ -208,6 +212,16 @@ profile:
         goto run;
     }
     if (find(argv[i], exe) < 0) die(argv[i], strerror(errno));
+    if (box) {
+        if (promises || unveils || learn || noauto) die("-B goes alone", NULL);
+        if (box_names(argv + i + 1) < 0) die("out of memory", NULL);
+        boxed = box_enter(box, box_on, argv + i + 1, err, sizeof err);
+        if (boxed < 0) die(err, NULL);
+        if (boxed && unveil_commit(1, 1, 0) < 0) die(pledge_errmsg(), NULL);
+        if (verbose) fprintf(stderr, "pledge: box %s%s\n", box, boxed ? "" : ": none (off, root, or already in one)");
+        execve(exe, argv + i, environ);
+        die(exe, strerror(errno));
+    }
     if (learn) {
         /* the ceiling: -p's promises, or all of them */
         uint64_t within = 0;

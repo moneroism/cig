@@ -23,7 +23,7 @@ ln -s /usr/bin/prog "$F/usr/lib/app/prog"; echo '/usr/lib/text' > "$F/usr/share/
 printf '#!/bin/sh\nexec /usr/lib/app/prog /usr/share/y /usr/local/z "$@"\n' > "$F/usr/bin/script"; chmod 755 "$F/usr/bin/script"
 mkdir -p "$F/usr/share/own" "$F/usr/share/thumbnailers"; printf 'TryExec=/usr/bin/th\nExec=/usr/bin/th %%u\n' > "$F/usr/share/thumbnailers/t.thumbnailer"
 echo 'Exec=/usr/libexec/loader' > "$F/usr/share/glycin-loaders/2/conf.d/a.conf"
-printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\n' > "$F/usr/share/applications/p.desktop"
+printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\nDBusActivatable=true\n' > "$F/usr/share/applications/p.desktop"
 ln "$F/usr/bin/prog" "$F/usr/bin/prog2"   # one file, two names (unzip, zipinfo)
 mkdir -p "$F/usr/share/app"; printf '#!/usr/bin/gjs -m\nf({prefix: %s, libdir: "/usr/lib", x: %s})\n' "'/usr'" "'/usr/local'" > "$F/usr/share/app/js"; chmod 755 "$F/usr/share/app/js"
 ln -s ../share/app/js "$F/usr/bin/js"; printf '#!/usr/bin/env python3\n' > "$F/usr/bin/py"; chmod 755 "$F/usr/bin/py"
@@ -55,20 +55,20 @@ is "no manual pages" "$([ -e "$R/share/man" ] && echo there)" ""
 mv "$R/lib" "$T/lib"; (set -e; apart_programs); is "a package without libraries" $? 0; mv "$T/lib" "$R/lib"
 mv "$DEST/usr/share/applications" "$R/share/"; apart_programs
 is "its own settings, not those of all" "$(cat "$DEST/etc/own/rc") $([ -e "$DEST/etc/fonts" ] || echo none) $(ls "$R/etc" | tr '\n' ' ')" "set none fonts "
-is "start script" "$(tail -n 1 "$DEST/usr/bin/prog")" 'exec $A/bin/prog "$@"'
-is "start script of a program behind a link" "$(tail -n 1 "$DEST/usr/bin/js")" 'exec $A/bin/js "$@"'
+is "start script" "$(tail -n 1 "$DEST/usr/bin/prog")" 'exec pledge -B test -- $A/bin/prog "$@"'
+is "start script of a program behind a link" "$(tail -n 1 "$DEST/usr/bin/js")" 'exec pledge -B test -- $A/bin/js "$@"'
 is "no library folder of its own" "$(grep -c LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 0
 mkdir -p "$R/lib/moz"; : > "$R/lib/moz/libxul.so"; mkdir -p "$R/share/applications"; cp "$F/usr/share/applications/p.desktop" "$R/share/applications/"; rm -r "$DEST/usr/share/applications"; apart_programs
 is "Mozilla's own folder" "$(grep LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 'export LD_LIBRARY_PATH=$A/lib/moz'
 sh -n "$DEST/usr/bin/prog"; is "start script is valid" $? 0
-printf '#!/bin/sh\necho "$QML_IMPORT_PATH $GI_TYPELIB_PATH $XDG_CONFIG_DIRS"\n' > "$R/bin/env"; chmod 755 "$R/bin/env"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=/A R=$R,; s,exec \$A,exec \$R," "$DEST/usr/bin/env"
+printf '#!/bin/sh\necho "$QML_IMPORT_PATH $GI_TYPELIB_PATH $XDG_CONFIG_DIRS"\n' > "$R/bin/env"; chmod 755 "$R/bin/env"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=/A R=$R,; s,exec .* \$A,exec \$R," "$DEST/usr/bin/env"
 is "where Qt's and GNOME's modules are" "$(env -u XDG_CONFIG_DIRS sh "$DEST/usr/bin/env")" "/A/lib/qt6/qml /A/lib/girepository-1.0 /A/etc/xdg:/etc/xdg"
-printf '#!/bin/sh\necho "$PATH"\n' > "$R/bin/path"; chmod 755 "$R/bin/path"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=$R," "$DEST/usr/bin/path"
+printf '#!/bin/sh\necho "$PATH"\n' > "$R/bin/path"; chmod 755 "$R/bin/path"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=$R,; s,pledge -[Bb] test -- ,," "$DEST/usr/bin/path"
 is "image loaders' bwrap, last" "$(PATH=/usr/bin:/bin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
 is "and only once" "$(PATH=/usr/bin:/bin:/usr/lib/cig/glycin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
 # ICU's data: the start script says where it is, and nothing when there is none
 printf '#!/bin/sh\necho "$ICU_DATA"\n' > "$R/bin/icu"; chmod 755 "$R/bin/icu"; apart_programs
-sed -i "s,^A=/usr/lib/alpine,A=$R," "$DEST/usr/bin/icu"
+sed -i "s,^A=/usr/lib/alpine,A=$R,; s,pledge -[Bb] test -- ,," "$DEST/usr/bin/icu"
 is "no ICU data" "$(env -u ICU_DATA sh "$DEST/usr/bin/icu")" ""
 mkdir -p "$R/share/icu/78.1"; : > "$R/share/icu/78.1/icudt78l.dat"
 is "ICU data" "$(sh "$DEST/usr/bin/icu")" "$R/share/icu/78.1"
@@ -93,6 +93,16 @@ is "a circle" "$(circle | tr '\n' ';')" "top b lib c d;b lib;c;d lib;lib;"
 is "a circle, asked from another side" "$(printf 'a d\nd b lib\nc d\nb c lib\nlib\n' | alpine_uncircle a | sort | tr '\n' ';')" "a d c b;b lib;c;d lib;lib;"
 is "no circle" "$(printf 'a b c\nb c\nc\n' | alpine_uncircle a | tr '\n' ';')" "a b c;b c;c;"
 is "menu entry" "$(grep -c '^\(Try\)\{0,1\}Exec=prog' "$DEST/usr/share/applications/p.desktop")" 2
+is "not through D-Bus" "$(grep -c DBusActivatable "$DEST/usr/share/applications/p.desktop")" 0
+# a box by default (docs/box.md): desktop programs; file managers, terminals and a desktop's own parts not
+k=0; box() { rm -rf "$T/b"; mkdir -p "$T/b/share/applications"; for x in "$@"; do printf "[Desktop Entry]\n$x\n" > "$T/b/share/applications/$((k += 1)).desktop"; done; apart_box "$T/b"; }
+is "box: a program" "$(box 'Categories=Graphics;Viewer;')" B
+is "box: with a hidden entry too" "$(box 'NoDisplay=true' 'Categories=Network;')" B
+is "box: a file manager" "$(box 'Categories=Qt;KDE;System;FileManager;')" b
+is "box: a file manager with other entries" "$(box 'Categories=FileManager;Core;' 'Categories=Utility;')" b
+is "box: a terminal" "$(box 'Categories=TerminalEmulator')" b
+is "box: only a desktop's own part" "$(box 'NoDisplay=true')" b
+is "box: for the terminal, or no entry" "$(box 'Terminal=true')$(box)" bb
 printf 'Terminal=true\n' >> "$F/usr/share/applications/p.desktop"
 alpine_desktop "$F"; is "a terminal program is none" $? 1
 sum=$(cd "$R" && find . -type f -exec sha256sum {} + | sort | sha256sum); "$SMOKE" _apart "$R" /lib/alpine/lib/ld.so

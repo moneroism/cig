@@ -25,11 +25,15 @@
 #include "pledge.h"
 #include "learn.h"
 
-static int roots(const char *path, char *err, size_t esize)
+#ifndef PROFILE_OWNER         /* the test has its own */
+#define PROFILE_OWNER 0
+#endif
+
+int profile_roots(const char *path, char *err, size_t esize)
 {
     struct stat st;
     if (stat(path, &st) < 0) { snprintf(err, esize, "%s: %s", path, strerror(errno)); return -1; }
-    if (st.st_uid != 0 || st.st_mode & 022) {
+    if (st.st_uid != PROFILE_OWNER || st.st_mode & 022) {
         snprintf(err, esize, "%s: not root's alone (owner and mode): refused", path);
         return -1;
     }
@@ -80,7 +84,7 @@ int profile_load(const char *name, char *promises, size_t psize, char *program, 
         if (getuid() == 0 || is_off(file)) return -2;
         dflt = 1;
     }
-    if (roots(PLEDGE_PROFILES, err, esize) < 0 || roots(file, err, esize) < 0) return -1;
+    if (profile_roots(PLEDGE_PROFILES, err, esize) < 0 || profile_roots(file, err, esize) < 0) return -1;
     FILE *f = fopen(file, "re");
     if (!f) { snprintf(err, esize, "%s: %s", file, strerror(errno)); return -1; }
     const char *home = NULL;

@@ -282,9 +282,23 @@ apart_place() {
     "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
 }
 
+# apart_box <Alpine package's desktop files>: B, a box by default (docs/box.md); b, only when the user
+# turns it on: file managers and terminals are of no use in one, and a desktop's own parts would
+# take everything started from them along
+apart_box() {
+    local f b=b
+    for f in "$1"/share/applications/*.desktop; do
+        [ -f "$f" ] || continue
+        ! grep -qE '^Categories=(.*;)?(FileManager|TerminalEmulator)(;|$)' "$f" || { echo b; return 0; }
+        grep -qiE '^(NoDisplay|Terminal)=true' "$f" || b=B
+    done
+    echo $b
+}
+
 # apart_programs: /usr/bin/<program> for each of the package's own, its settings and menu entries
 apart_programs() {
-    local f own R=$DEST$ALPINE_ROOT
+    local f own box R=$DEST$ALPINE_ROOT
+    box=$(apart_box "$R")
     mkdir -p "$DEST/usr/bin"
     # Mozilla's programs load libraries from a folder of their own
     own=$(cd "$R/lib" 2>/dev/null && for f in */libxul.so; do [ ! -f "$f" ] || echo "export LD_LIBRARY_PATH=\$A/lib/${f%/*}"; done) || own=
@@ -305,7 +319,7 @@ case ":\$PATH:" in *:/usr/lib/cig/glycin:*) ;; *) export PATH="\$PATH:/usr/lib/c
 # ICU looks for its data only where Alpine has it (Thunderbird crashes without)
 for d in \$A/share/icu/*/icudt*.dat; do [ ! -f "\$d" ] || export ICU_DATA="\${d%/*}"; done
 $own
-exec \$A/bin/${f##*/} "\$@"
+exec pledge -$box ${name#alpine-} -- \$A/bin/${f##*/} "\$@"
 EOF
         chmod 755 "$DEST/usr/bin/${f##*/}"
     done
@@ -317,7 +331,8 @@ EOF
     if [ -d "$R/share/applications" ]; then
         mkdir -p "$DEST/usr/share"
         mv "$R/share/applications" "$DEST/usr/share/"
-        sed -i "s,^\(Try\)\{0\,1\}Exec=/usr/bin/,\1Exec=," "$DEST"/usr/share/applications/*.desktop
+        # started by its command, and not through D-Bus (GNOME's: no service of theirs is installed)
+        sed -i -e "s,^\(Try\)\{0\,1\}Exec=/usr/bin/,\1Exec=," -e /^DBusActivatable=/d "$DEST"/usr/share/applications/*.desktop
     fi
 }
 
