@@ -180,6 +180,9 @@ static const struct rule rules[] = {
      * or Landlock ruleset only takes away. So a program with a profile, started by a pledged
      * one, gets its own profile on top */
     EQ(P_ALWAYS, seccomp, 0, ALL, SECCOMP_SET_MODE_FILTER),
+    /* libseccomp asks first what the kernel can do: answers, nothing else */
+    EQ(P_ALWAYS, seccomp, 0, ALL, 2 /* SECCOMP_GET_ACTION_AVAIL */),
+    EQ(P_ALWAYS, seccomp, 0, ALL, 3 /* SECCOMP_GET_NOTIF_SIZES */),
     EQ(P_ALWAYS, prctl, 0, ALL, PR_SET_NO_NEW_PRIVS),
     A(P_ALWAYS, landlock_create_ruleset), A(P_ALWAYS, landlock_add_rule),
     A(P_ALWAYS, landlock_restrict_self),

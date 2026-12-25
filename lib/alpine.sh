@@ -178,8 +178,10 @@ own_libs() {
 
 # Programs that cannot run with hardened_malloc, by Alpine package name: they get Alpine's own
 # loader, which knows no /etc/ld-musl-x86_64.preload. Everything else keeps it (developer,
-# 2026-12-24: only LibreWolf, whose own allocator then gets memory that is not its own)
-ALPINE_NO_HARDENED_MALLOC="librewolf"
+# 2026-12-24: only LibreWolf, whose own allocator then gets memory that is not its own). And the
+# image loaders: glycin gives them a memory limit below what hardened_malloc reserves. They are
+# not the programs, but small processes of their own, shut in by src/pledge/glycin.c
+ALPINE_NO_HARDENED_MALLOC="librewolf glycin-image-rs glycin-svg glycin-heif glycin-jxl"
 ALPINE_ROOT=/usr/lib/alpine      # known to src/smoke/apart.c too
 
 # alpine_name <Alpine's name>: the package here (the program asked for is always alpine-<name>)
@@ -203,6 +205,13 @@ alpine_extras() {
     local r
     case "$ALPINE_DONE" in *" qt5-qtwayland "*) ;; *" qt5-qtbase-x11 "*) echo qt5-qtwayland ;; esac
     case "$ALPINE_DONE" in *" qt6-qtwayland "*) ;; *" qt6-qtbase-x11 "*) echo qt6-qtwayland ;; esac
+    # glycin's other formats (HEIC: photos of phones; JPEG XL), which Alpine leaves out until asked,
+    # and its previews for file managers
+    case "$ALPINE_DONE" in *" glycin-image-rs "*)
+        for r in glycin-heif glycin-jxl glycin-thumbnailer; do
+            case "$ALPINE_DONE" in *" $r "*) ;; *) echo $r ;; esac
+        done ;;
+    esac
     for r in $ALPINE_REPOS; do
         alpine_index "$r" > /dev/null
         awk -v have="$ALPINE_DONE" 'BEGIN { n = split(have, a, " "); for (k = 1; k <= n; k++) h[a[k]] = 1 }
@@ -274,6 +283,8 @@ A=$ALPINE_ROOT V=/var/lib/alpine-apps
 export XDG_DATA_DIRS="\$A/share:\$V/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export GSETTINGS_SCHEMA_DIR=\$V/schemas QT_PLUGIN_PATH=\$A/lib/qt5/plugins:\$A/lib/qt6/plugins
 export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-wayland}"
+# only bwrap is there: what starts GNOME's image loaders shut in (src/pledge/glycin.c)
+case ":\$PATH:" in *:/usr/lib/cig/glycin:*) ;; *) export PATH="\$PATH:/usr/lib/cig/glycin" ;; esac
 # ICU looks for its data only where Alpine has it (Thunderbird crashes without)
 for d in \$A/share/icu/*/icudt*.dat; do [ ! -f "\$d" ] || export ICU_DATA="\${d%/*}"; done
 $own
@@ -305,30 +316,7 @@ do_install() {
     mkdir -p "\$DEST$ALPINE_ROOT/lib" "\$DEST$ALPINE_ROOT/etc"
     ln -s /usr/lib/libc.so "\$DEST$ALPINE_ROOT/lib/ld.so"
     echo $ALPINE_ROOT/lib > "\$DEST$ALPINE_ROOT/etc/ld-musl-x86_64.path"
-    ln -s alpine/lib "\$DEST/usr/lib/alp"
-}
-EOF
-}
-
-# apart_pixbuf_recipe: alpine-app-gdk-pixbuf, the image loading of every GTK program there, is cig's
-# own library: PNG only, read in the program. Alpine's starts a helper for each image
-# (glycin) in a sandbox made with user namespaces, which cig's kernel refuses, and with a memory
-# limit below what hardened_malloc reserves: a file dialog then ended the program. The other
-# libraries it needs are Alpine's, as for everything in that folder
-apart_pixbuf_recipe() {
-    mkdir -p "$CIG_VAR/local/packages/alpine-app-gdk-pixbuf"
-    cat > "$CIG_VAR/local/packages/alpine-app-gdk-pixbuf/recipe" <<EOF
-# alpine-app-gdk-pixbuf - cig's gdk-pixbuf for Alpine's desktop programs (lib/alpine.sh, docs/alpine.md)
-name=alpine-app-gdk-pixbuf
-version=1
-license="GPL-3.0-or-later"
-depends="musl alpine-app-loader gdk-pixbuf alpine-app-glib alpine-app-libpng"
-style=custom
-alpine_sum=none
-do_build() { :; }
-do_install() {
-    mkdir -p "\$DEST$ALPINE_ROOT/lib"
-    ln -s /usr/lib/libgdk_pixbuf-2.0.so.0 "\$DEST$ALPINE_ROOT/lib/libgdk_pixbuf-2.0.so.0"
+    ln -s $ALPINE_ROOT/lib "\$DEST/usr/lib/alp"   # the whole path: a relative one stays in this package
 }
 EOF
 }
@@ -353,26 +341,62 @@ post_install() {
             && install -m 644 "$t/mime/mime.cache" "$V/share/mime/mime.cache" || bad=1
     fi
     rm -rf "$t"
-    # cig's image library with Alpine's GLib: everything it needs must be there, or no GTK program starts
-    if [ -e $A/lib/libgdk_pixbuf-2.0.so.0 ]; then
-        smoke _as-builder _cigbuild -- $A/lib/ld.so --list $A/lib/libgdk_pixbuf-2.0.so.0 > /dev/null || bad=1
-    fi
     return $bad
 }
 EOF
 }
 
+# alpine_settle <package>: the dependencies of all recipes this import wrote, now that all are known.
+# Some of Alpine's packages need each other (Qt 6: qtbase-x11 and qtbase-wayland), which smoke
+# refuses. Inside such a circle no package names another; <package>, the one asked for, names them
+# all. The same whichever of them came first, so two programs agree on it
+declare -A ALPINE_DEPS=()
+alpine_uncircle() {   # "name dep dep ..." a line, on stdin; the same, without circles
+    awk -v top="$1" '
+        function visit(v, k, w, c) {
+            idx[v] = low[v] = ++count; stack[++sp] = v; on[v] = 1
+            for (k = 1; k <= n[v]; k++) {
+                w = dep[v, k]
+                if (!(w in idx)) { visit(w); if (low[w] < low[v]) low[v] = low[w] }
+                else if (on[w] && idx[w] < low[v]) low[v] = idx[w]
+            }
+            if (low[v] == idx[v]) {
+                do { w = stack[sp--]; on[w] = 0; comp[w] = v; size[v]++ } while (w != v)
+            }
+        }
+        { name[NR] = $1; n[$1] = NF - 1; for (k = 2; k <= NF; k++) dep[$1, k - 1] = $k }
+        END {
+            for (r = 1; r <= NR; r++) if (!(name[r] in idx)) visit(name[r])
+            for (r = 1; r <= NR; r++) {
+                v = name[r]; out = v; split("", has)
+                for (k = 1; k <= n[v]; k++)
+                    if (comp[dep[v, k]] != comp[v]) { out = out " " dep[v, k]; has[dep[v, k]] = 1 }
+                if (v == top)
+                    for (q = 1; q <= NR; q++)
+                        if (name[q] != v && size[comp[name[q]]] > 1 && !(name[q] in has)) out = out " " name[q]
+                print out
+            }
+        }'
+}
+alpine_settle() {
+    local n deps r file2
+    while read -r n deps; do
+        r="$CIG_VAR/local/packages/$n/recipe"
+        sed -i "s|^depends=.*|depends=\"$deps\"|" "$r"
+        # packed earlier, when this system had other libraries: the package must name today's
+        file2="$CIG_VAR/pkgs/$n-$(sed -n 's/^version=//p' "$r")-1.tar.gz"
+        if [ -f "$file2" ] && [ "$(tar -xzOf "$file2" ./.PKGINFO | sed -n 's/^depends="\(.*\)"$/\1/p')" != "$deps" ]; then
+            rm -f "$file2" "$file2.sha256"
+        fi
+    done < <(for n in "${!ALPINE_DEPS[@]}"; do echo "$n ${ALPINE_DEPS[$n]}"; done | sort | alpine_uncircle "$1")
+}
+
 ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=
 # alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
 alpine_import() {
-    local file2 want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra
+    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra
     case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
     ALPINE_DONE="$ALPINE_DONE$want "
-    if [ -n "$ALPINE_APART" ] && [ "$want" = gdk-pixbuf ]; then
-        alpine_import glib; alpine_import libpng
-        apart_pixbuf_recipe
-        return 0
-    fi
     alpine_find P "$want" || die "$want: no such package in Alpine $ALPINE_BRANCH ($ALPINE_REPOS)"
     repo=$FOUND_REPO; rec=$FOUND_REC
     P=$(field P "$rec"); V=$(field V "$rec"); C=$(field C "$rec"); D=$(field D "$rec")
@@ -415,7 +439,6 @@ alpine_import() {
         if [ -n "$ALPINE_APART" ]; then
             case "$dn" in
                 so:libc.musl-*|pc:*|/*|musl|busybox*|alpine-baselayout*) continue ;;
-                glycin-svg) continue ;;   # the icons' wish: only of use with Alpine's gdk-pixbuf
                 cmd:*) [ ! -e "${SMOKE_ROOT:-}/usr/bin/${dn#cmd:}" ] || continue ;;
                 # two packages have this file, English only or everything, and some programs name
                 # the second: in one folder for all it is always that one
@@ -461,6 +484,8 @@ alpine_import() {
         while extra=$(alpine_extras | head -n1); [ -n "$extra" ]; do   # one may bring the next
             alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
         done
+    fi
+    if [ -n "$ALPINE_APART" ]; then
         case " $ALPINE_NO_HARDENED_MALLOC " in *" $P "*)
             loader=/lib/alpine/lib/ldp.so
             alpine_import musl; deps="$deps alpine-app-musl" ;;
@@ -468,11 +493,7 @@ alpine_import() {
     fi
     deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
 
-    # packed earlier, when this system had other libraries: the package must name today's
-    file2="$CIG_VAR/pkgs/$n-${V//-/_}-1.tar.gz"
-    if [ -f "$file2" ] && [ "$(tar -xzOf "$file2" ./.PKGINFO | sed -n 's/^depends="\(.*\)"$/\1/p')" != "$deps" ]; then
-        rm -f "$file2" "$file2.sha256"
-    fi
+    ALPINE_DEPS[$n]=$deps
     mkdir -p "$CIG_VAR/local/packages/$n"
     cat > "$CIG_VAR/local/packages/$n/recipe" <<EOF
 # $n - $T
@@ -518,8 +539,9 @@ alpine_main() {
         return 0
     fi
     for p in "$@"; do
-        ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$p
+        ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$p ALPINE_DEPS=()
         alpine_import "$p"
+        alpine_settle "alpine-$(tr 'A-Z' 'a-z' <<< "$p")"
     done
     for p in "$@"; do pkg_build "alpine-$(tr 'A-Z' 'a-z' <<< "$p")"; done
     [ -n "${CIG_ALPINE_QUIET:-}" ] ||   # smoke add installs it itself

@@ -45,6 +45,9 @@ is "no library folder of its own" "$(grep -c LD_LIBRARY_PATH "$DEST/usr/bin/prog
 mkdir -p "$R/lib/moz"; : > "$R/lib/moz/libxul.so"; mkdir -p "$R/share/applications"; cp "$F/usr/share/applications/p.desktop" "$R/share/applications/"; rm -r "$DEST/usr/share/applications"; apart_programs
 is "Mozilla's own folder" "$(grep LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 'export LD_LIBRARY_PATH=$A/lib/moz'
 sh -n "$DEST/usr/bin/prog"; is "start script is valid" $? 0
+printf '#!/bin/sh\necho "$PATH"\n' > "$R/bin/path"; chmod 755 "$R/bin/path"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=$R," "$DEST/usr/bin/path"
+is "image loaders' bwrap, last" "$(PATH=/usr/bin:/bin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
+is "and only once" "$(PATH=/usr/bin:/bin:/usr/lib/cig/glycin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
 # ICU's data: the start script says where it is, and nothing when there is none
 printf '#!/bin/sh\necho "$ICU_DATA"\n' > "$R/bin/icu"; chmod 755 "$R/bin/icu"; apart_programs
 sed -i "s,^A=/usr/lib/alpine,A=$R," "$DEST/usr/bin/icu"
@@ -56,22 +59,21 @@ mkdir -p "$R/share/glib-2.0/schemas" "$R/share/mime/packages"
 printf '#!/bin/sh\nexit 1\n' > "$R/bin/glib-compile-schemas"; cp "$R/bin/glib-compile-schemas" "$R/bin/update-mime-database"; chmod 755 "$R"/bin/*
 caches() (
     eval "$(apart_caches | sed "s,A=/usr/lib/alpine V=/var/lib/alpine-apps,A=$R V=$T/var,")"
-    local owner=$1 tools=$2 load=${3:-0}
+    local owner=$1 tools=$2
     chown() { return $owner; }
-    smoke() { [ $tools = 0 ] || return 1; case "$*" in *--list*) return $load ;; *mime*) mkdir "$t/mime"; echo m > "$t/mime/mime.cache" ;; *) echo s > "$t/gschemas.compiled" ;; esac; }
+    smoke() { [ $tools = 0 ] || return 1; case "$*" in *mime*) mkdir "$t/mime"; echo m > "$t/mime/mime.cache" ;; *) echo s > "$t/gschemas.compiled" ;; esac; }
     post_install
 )
 caches 1 0; is "setup without a build user" $? 1
 caches 0 1; is "setup whose tools fail" $? 1
 caches 0 0; is "setup" "$? $(cat "$T/var/schemas/gschemas.compiled" "$T/var/share/mime/mime.cache" | tr -d '\n')" "0 sm"
-mkdir -p "$R/lib"; : > "$R/lib/libgdk_pixbuf-2.0.so.0"
-caches 0 0; is "setup, image library loads" $? 0
-caches 0 0 127; is "setup, image library does not fit" $? 1
-# GTK's image library: cig's own, for whatever program asks for it
-(CIG_VAR=$T/cv ALPINE_APART=1 ALPINE_TOP=browser ALPINE_DONE=" glib libpng "; alpine_import gdk-pixbuf
- . "$T/cv/local/packages/alpine-app-gdk-pixbuf/recipe"; echo "$depends" > "$T/dep"; DEST=$T/pb; do_install)
-is "image library is cig's" "$(readlink "$T/pb/usr/lib/alpine/lib/libgdk_pixbuf-2.0.so.0")" /usr/lib/libgdk_pixbuf-2.0.so.0
-is "and brings cig's package" "$(cat "$T/dep")" "musl alpine-app-loader gdk-pixbuf alpine-app-glib alpine-app-libpng"
+(CIG_VAR=$T/cv; apart_loader_recipe; . "$T/cv/local/packages/alpine-app-loader/recipe"; DEST=$T/ld; do_install)
+is "the short name leads to the folder for all" "$(readlink "$T/ld/usr/lib/alp")" /usr/lib/alpine/lib
+# packages that need each other: no circle left, the program names all of it
+circle() { printf 'top b lib\nb c lib\nc d\nd b lib\nlib\n' | alpine_uncircle top; }
+is "a circle" "$(circle | tr '\n' ';')" "top b lib c d;b lib;c;d lib;lib;"
+is "a circle, asked from another side" "$(printf 'a d\nd b lib\nc d\nb c lib\nlib\n' | alpine_uncircle a | sort | tr '\n' ';')" "a d c b;b lib;c;d lib;lib;"
+is "no circle" "$(printf 'a b c\nb c\nc\n' | alpine_uncircle a | tr '\n' ';')" "a b c;b c;c;"
 is "menu entry" "$(grep -c '^\(Try\)\{0,1\}Exec=prog' "$DEST/usr/share/applications/p.desktop")" 2
 printf 'Terminal=true\n' >> "$F/usr/share/applications/p.desktop"
 alpine_desktop "$F"; is "a terminal program is none" $? 1

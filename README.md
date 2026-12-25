@@ -173,7 +173,8 @@ src/installer/      cig-install, the installer (C, ncurses; package cig-installe
                     test/run.sh checks the partition logic against reference results
 src/pixel/          pixel, terminal animations (C; package pixel)
 src/clock/          clock, the time in large digits for the terminal (C; package clock)
-src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools)
+src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools);
+                    glycin.c starts GNOME's image loaders shut in (docs/alpine.md)
 packages/<name>/    one recipe per package (+ files/ for extra files)
 man/                cig's manual pages (mdoc): cig(7), smoke(8), cigbuild(8), cig-recipe(5),
                     pledge(1), pledge(5) (cig-tools) and cig-install(8) (cig-installer)

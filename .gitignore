@@ -84,6 +84,7 @@ src/pixel/pixel
 src/clock/clock
 src/pledge/pledge
 src/pledge/pledge-ui
+src/pledge/bwrap
 src/pledge/pledge.so
 src/pledge/test/api
 __pycache__/

@@ -82,7 +82,7 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 
 - Everything it needs is imported as `alpine-app-<name>` and lies in `/usr/lib/alpine`; several
   programs share it. KeePassXC, Thunderbird and LibreWolf together take about 1.1 GB.
-  Only musl and GTK's image library are cig's.
+  Only musl is cig's.
 - The programs in there start with `/lib/alpine/lib/ld.so`: cig's musl under another name, which
   makes musl read the library list `/usr/lib/alpine/etc/ld-musl-x86_64.path`. cig's own programs
   never see these libraries, not even when one of Alpine's programs starts them.
@@ -93,14 +93,17 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - GTK's settings and the list of file types are compiled into `/var/lib/alpine-apps` at the
   installation, by Alpine's tools running as the build user.
 - **LibreWolf runs without hardened_malloc**: it crashes with it at the start. It uses Alpine's own
-  musl, which does not load it. This is the only exception (`ALPINE_NO_HARDENED_MALLOC` in
-  `lib/alpine.sh`); every other program keeps hardened_malloc.
-- **Images in GTK programs** (icons, previews in file dialogs) are read by cig's own gdk-pixbuf, for
-  every GTK program and browser in there (`alpine-app-gdk-pixbuf`, a link to it). Alpine's starts a
-  separate program for each image in a sandbox made with user namespaces, which cig's kernel refuses;
-  a file dialog then ended the program. cig's reads PNG only, inside the program: other formats have no
-  preview, web pages are not affected. Programs that use Alpine's image loader (glycin) directly,
-  such as GNOME's Files and Loupe, still cannot show images.
+  musl, which does not load it. No other program is excepted (`ALPINE_NO_HARDENED_MALLOC` in
+  `lib/alpine.sh`); the image loaders below are.
+- **Images** (icons, previews, image viewers) in GNOME's and other GTK programs are decoded by glycin, each
+  in a small process of its own. glycin starts it with bubblewrap, which needs user namespaces, and cig's
+  kernel refuses those: a file dialog ended LibreWolf. `/usr/lib/cig/glycin/bwrap`
+  (`src/pledge/glycin.c`) takes bubblewrap's place for these loaders, and for nothing else. The loader
+  can read `/usr` and what else glycin names, and nothing in the home folder; it has no sockets, cannot
+  signal other programs, and glycin's own system call filter and memory limit stay as they are.
+  That limit is below what hardened_malloc reserves at the start, so the loaders run without it.
+  Weaker than bubblewrap in two points: the loader can find out that a file outside exists (not read
+  it), and it sees the same process numbers as everyone else (but not `/proc`).
 - Updates of these libraries come only with `smoke add <program>` again, like for all of Alpine's.
 
 `src/smoke/test/apart.sh` tests this.

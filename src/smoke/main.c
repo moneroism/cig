@@ -625,6 +625,8 @@ static bool alpine_record(const char *name, char **P, char **V, char **T)
 /* a program built elsewhere (Alpine's) may need what a library here does not have */
 static void fits(const char *name)
 {
+	if (!inv_get("musl"))   /* a new system, being filled: its libraries come later */
+		return;
 	if (audit_libraries(name))
 		warn("%s: installed, but it does not fit this system (smoke remove %s)", name, name);
 }

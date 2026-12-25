@@ -45,6 +45,7 @@ do_install() {
     install -m 755 "$WORK/src/pledge/pledge" "$DEST/usr/bin/pledge"
     install -D -m 644 "$WORK/src/pledge/pledge.so" "$DEST/usr/lib/cig/pledge.so"
     install -m 755 "$WORK/src/pledge/pledge-ui" "$DEST/usr/lib/cig/pledge-ui"
+    install -D -m 755 "$WORK/src/pledge/bwrap" "$DEST/usr/lib/cig/glycin/bwrap"   # for GNOME's image loaders
     local m
     for m in "$CIG_REPO"/man/*.[1-8]; do
         [ "${m##*/}" != cig-install.8 ] || continue   # cig-installer's

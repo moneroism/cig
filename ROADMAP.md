@@ -513,8 +513,7 @@ never ticked by default, in a Privacy category of the installer's component scre
 - The Privacy category also has unbound, torsocks and wireguard-tools (upstream's wg-quick with iproute2, nftables,
   openresolv, for Mullvad's, Proton's or an own server's file), and from Alpine, labelled so: KeePassXC,
   Thunderbird, LibreWolf, with their libraries apart from cig's in `/usr/lib/alpine` (decided 2026-12-24; nothing ticked by default except unbound).
-  Images in every GTK program there are read by cig's own gdk-pixbuf (2026-12-25: Alpine's needs user namespaces, and a
-  file dialog ended LibreWolf).
+  GNOME's image loaders run shut in without user namespaces (2026-12-25, `src/pledge/glycin.c`: Landlock, no sockets, glycin's own filter).
 - Decided (2026-12-24): both in 0.7.0, Boost comes in as a library for i2pd, flagged in `docs/sources.md`. The
   installer asks whether a ticked one starts at every boot. unbound moves into Privacy too, with other
   privacy tools; packages from Alpine carry a small "alpine" label wherever the installer lists them.
