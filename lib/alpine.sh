@@ -276,7 +276,7 @@ apart_place() {
     "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
 }
 
-# apart_programs: /usr/bin/<program> for each of the package's own, and its menu entries
+# apart_programs: /usr/bin/<program> for each of the package's own, its settings and menu entries
 apart_programs() {
     local f own R=$DEST$ALPINE_ROOT
     mkdir -p "$DEST/usr/bin"
@@ -302,6 +302,11 @@ $own
 exec \$A/bin/${f##*/} "\$@"
 EOF
         chmod 755 "$DEST/usr/bin/${f##*/}"
+    done
+    # the program's own settings: where it reads them and a user edits them (/etc/gimp)
+    for f in "$R"/etc/*; do
+        case "${f##*/}" in xdg|ssl|fonts|dbus-1|pam.d|"*") continue ;; esac
+        mkdir -p "$DEST/etc"; mv "$f" "$DEST/etc/"
     done
     if [ -d "$R/share/applications" ]; then
         mkdir -p "$DEST/usr/share"

@@ -111,6 +111,12 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
   the program names them all.
 - Not from Alpine's own dependencies, but added: GTK's icons (`adwaita-icon-theme`), the image loaders for
   HEIC and JPEG XL, and the program that makes previews for file managers.
+- The program's own settings in `/etc` lie there as usual; those of its libraries in `/usr/lib/alpine/etc`.
+- Some programs, KDE's Koko for one, do not start without a D-Bus session: `smoke add dbus`, then
+  `dbus-run-session koko`. Most only warn.
+- **WebKit's programs do not work** (GNOME Web/Epiphany, Evolution's mail view): WebKit insists on bubblewrap,
+  thus on user namespaces. Whole desktops (GNOME Shell, Plasma) do not either: they need logind and D-Bus's
+  system bus, which cig does not have. Their programs work in dwl, sway and labwc.
 - Updates of these libraries come only with `smoke add <program>` again, like for all of Alpine's.
 
 `src/smoke/test/apart.sh` tests this.

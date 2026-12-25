@@ -27,6 +27,7 @@ printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\n' > "$F/
 ln "$F/usr/bin/prog" "$F/usr/bin/prog2"   # one file, two names (unzip, zipinfo)
 mkdir -p "$F/usr/share/app"; printf '#!/usr/bin/gjs -m\nf({prefix: %s, libdir: "/usr/lib", x: %s})\n' "'/usr'" "'/usr/local'" > "$F/usr/share/app/js"; chmod 755 "$F/usr/share/app/js"
 ln -s ../share/app/js "$F/usr/bin/js"; printf '#!/usr/bin/env python3\n' > "$F/usr/bin/py"; chmod 755 "$F/usr/bin/py"
+mkdir -p "$F/etc/own" "$F/etc/fonts"; echo set > "$F/etc/own/rc"; : > "$F/etc/fonts/x"
 size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
 apart_place "$F" /lib/alpine/lib/ld.so
@@ -53,6 +54,7 @@ is "image loaders" "$(cat "$R"/share/glycin-loaders/2/conf.d/a.conf)" Exec=/usr/
 is "no manual pages" "$([ -e "$R/share/man" ] && echo there)" ""
 mv "$R/lib" "$T/lib"; (set -e; apart_programs); is "a package without libraries" $? 0; mv "$T/lib" "$R/lib"
 mv "$DEST/usr/share/applications" "$R/share/"; apart_programs
+is "its own settings, not those of all" "$(cat "$DEST/etc/own/rc") $([ -e "$DEST/etc/fonts" ] || echo none) $(ls "$R/etc" | tr '\n' ' ')" "set none fonts "
 is "start script" "$(tail -n 1 "$DEST/usr/bin/prog")" 'exec $A/bin/prog "$@"'
 is "start script of a program behind a link" "$(tail -n 1 "$DEST/usr/bin/js")" 'exec $A/bin/js "$@"'
 is "no library folder of its own" "$(grep -c LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 0
