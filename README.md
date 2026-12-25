@@ -31,9 +31,9 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
-> **Status:** 0.6.1 (beta): fixes for WiFi firmware, USB tethering and the idle lock, security
-> patches for musl and BusyBox. Since 0.6.0: every user program under pledge, hardened_malloc,
-> builds as an unprivileged user, Python only while compiling. Signed releases since 0.4.1.
+> **Status:** 0.7.0 (beta): Tor, I2P, WireGuard and other privacy tools as optional components, updates that
+> can be undone (`smoke rollback`), file conflicts found before anything changes, cig's own kernel
+> configuration. Signed releases since 0.4.1.
 > The netinstall medium (hybrid ISO: CD/DVD or USB stick) runs a live system, and its installer
 > installs a system that boots on its own with its own linux-hardened kernel, signed modules and
 > lockdown, and a Wayland desktop with the components chosen (sway, labwc, PipeWire, Bluetooth,

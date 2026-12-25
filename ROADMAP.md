@@ -40,7 +40,8 @@ into `/usr/lib/os-release` of every installed system.
 | 0.4.1 | netinstall medium and the signed package pool; the first signed release |
 | 0.5.0 | Phase 5: security layers |
 | 0.6.0 | Phase 6 work: pledge for every user program, hardened_malloc, unprivileged builds |
-| 0.6.1 | fixes: Intel WiFi firmware and USB tethering (issue #3), security fixes for musl and BusyBox, the idle lock locks again (0.6.0's default pledge profile stopped it), smoke plans an install or update before it changes anything, faster boot, updates ← current |
+| 0.6.1 | fixes: Intel WiFi firmware and USB tethering (issue #3), security fixes for musl and BusyBox, the idle lock locks again (0.6.0's default pledge profile stopped it), smoke plans an install or update before it changes anything, faster boot, updates |
+| 0.7.0 | Phase 6 work: privacy tools (Tor, I2P, WireGuard, programs from Alpine), smoke finds file conflicts first and can undo an update, an installer that asks about skipped steps, cig's own kernel configuration ← current |
 | 1.0.0 | stable on real hardware |
 
 ## Names
