@@ -284,6 +284,25 @@ static bool depends_on(const char *name, const char *want)
 	return found;
 }
 
+/* Some of Alpine's packages need each other. cigbuild takes such a circle apart: they no longer
+ * name one another, the program they came with names them all (alpine_uncircle in lib/alpine.sh).
+ * True if every program that brought name in brought want too: it cannot be missing then */
+static bool comes_with(const char *name, const char *want)
+{
+	bool any = false;
+	if (!starts_with(name, "alpine-app-") || !starts_with(want, "alpine-app-"))
+		return false;
+	for (size_t i = 0; i < inv_count(); i++) {
+		const struct inv_ent *e = inv_at(i);
+		if (strcmp(e->reason, "explicit") || !depends_on(e->name, name))
+			continue;
+		if (!depends_on(e->name, want))
+			return false;
+		any = true;
+	}
+	return any;
+}
+
 /* a name musl's loader takes as itself (ldso/dynlink.c, "reserved"): lib + c, pthread, rt, m,
  * dl, util or xnet, then a dot. Programs built elsewhere for musl (Alpine's) need
  * libc.musl-x86_64.so.1, which is no file on cig */
@@ -322,7 +341,8 @@ int audit_libraries(const char *only)
 					/* from a package it declares (or musl, under everything): otherwise it works
 					 * only while something else installs that library (scripts/check-deps.sh) */
 					char *at = xasprintf("%s%s", ROOT, lib), *from = link_owner(at);
-					if (from && !musl_itself(need.v[k]) && !depends_on(e->name, from))
+					if (from && !musl_itself(need.v[k]) && !depends_on(e->name, from) &&
+					    !comes_with(e->name, from))
 						flag("%s links %s from %s, which %s does not depend on", files.v[j], need.v[k],
 						     from, e->name);
 					free(from);
