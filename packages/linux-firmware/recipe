@@ -12,14 +12,13 @@
 # What got installed is listed in /usr/share/cig/firmware.list, and each file's licence (from
 # WHENCE: free or non-free, for the libre-meter) in /usr/share/cig/firmware.licenses
 name=linux-firmware
-version=20261124
-rel=2
+version=20261224
 # license: per file, listed in WHENCE; many files are not free (redistributable only)
 license="LicenseRef-linux-firmware"
 source="https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-$version.tar.xz"
 signature="https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-$version.tar.sign"
 keys="4CDE8575E547BF835FE15807A31B6BD72486CFD6"
-sha256="2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54"
+sha256="c87e3991a53c78308c1eaa96d2ccf546980593eb09831fdba0a100acde37500c"
 style=custom
 nostrip=1
 noextract=1          # the archive is large; unpack only the selected files
