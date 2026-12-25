@@ -145,7 +145,9 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   any user's `socket()` call would load them.
 - Built-in command line: `slab_nomerge`, `init_on_alloc`, `init_on_free`,
   `page_alloc.shuffle`, `randomize_kstack_offset`, `vsyscall=none`.
-- Not in the kernel at all: kexec, crash dumps, hibernation, kprobes, debugfs.
+- Not in the kernel at all: kexec, crash dumps, hibernation, kprobes, debugfs; file servers inside the kernel
+  (NFS, SMB, iSCSI; connecting to one works), InfiniBand, TV and radio receivers, and the filesystems HFS, HFS+,
+  JFS, UFS, EFS, Minix, OMFS, ROMFS, NILFS2, JFFS2, UBIFS.
 - sysctl: restricted kernel pointers and dmesg, ptrace scope 2, no unprivileged
   BPF or user namespaces, no SysRq, IPv6 privacy addresses
   (`/etc/sysctl.conf`, additions in `/etc/sysctl.d/`).

@@ -451,7 +451,8 @@ the live or the installed system, linux 6.18.65.hardened1-4, 63 MB with dwl, aud
 Moved to Phase 6 (2026-12-24), not done yet:
 - read-only root filesystem
 - cig's own kernel base config: ~~replacing Alpine's~~ (0.7.0: frozen from it, without kexec, crash dumps,
-  hibernation, kprobes and debugfs), reviewed group by group from here on, with loadpin and safesetid
+  hibernation, kprobes and debugfs, and since 2026-12-25 without in-kernel file servers, InfiniBand, TV and
+  radio receivers and eleven old or flash filesystems: 276 modules fewer), reviewed group by group from here on, with loadpin and safesetid
 - ~~module loading locked after boot as an installer option~~ (done, 0.5.0)
 - the install medium verified before it starts: the initramfs holds a hash of the ISO's
   filesystem (or a dm-verity root hash) and starts only a medium that matches (since
