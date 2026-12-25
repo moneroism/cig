@@ -500,7 +500,7 @@ Moved to Phase 6 (2026-12-24), not done yet:
 never ticked by default, in a Privacy category of the installer's component screen, listed first in it.
 - Tor 0.4.9.18: C; needs openssl, zlib and libevent, which cig has recipes for. Signed upstream: a signed
   checksum file (`sums=`). Alpine ships the same version on musl.
-- I2P: i2pd 3.0.0, the C++ router (the original one needs Java). Its git tag is signed (`tag=`). Needs
+- I2P: i2pd 3.0.0.1, the C++ router (the original one needs Java). Its git tag is signed (`tag=`). Needs
   gcc-libs, openssl, zlib and, to compile, Boost (program_options only, linked in: no installed system
   carries Boost; no signature found on its release page). Built without miniupnpc (it opens ports on the
   home router) and without the torrent client.

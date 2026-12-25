@@ -5,12 +5,12 @@
 # of how it hides yours; notransit = true in /etc/i2pd/i2pd.conf stops it. Its console is at
 # 127.0.0.1:7070. Not started by itself: ln -s /etc/sv/i2pd /etc/service/
 name=i2pd
-version=3.0.0
+version=3.0.0.1
 license="BSD-3-Clause"
 source="i2pd-$version.tar.gz::https://github.com/PurpleI2P/i2pd/archive/refs/tags/$version.tar.gz"
 signature="tag=https://github.com/PurpleI2P/i2pd.git#$version"
 keys="951928BB317024EFD053D73C66F6C87B98EBCFE2"
-sha256="3bebc9567658944d388c382fbec61b7bc583dfa9982028b42b96eeb354f79bd3"
+sha256="e82d4cdcce71180a42f89a753012db9aa303a792afc3e442802761f099ee39e4"
 depends="openssl zlib gcc-libs"
 makedepends="boost"
 style=custom
