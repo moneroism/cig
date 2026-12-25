@@ -114,7 +114,7 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - The program's own settings in `/etc` lie there as usual; those of its libraries in `/usr/lib/alpine/etc`.
 - Some programs, KDE's Koko for one, do not start without a D-Bus session: `smoke add dbus`, then
   `dbus-run-session koko`. Most only warn.
-- **WebKit's programs do not work** (GNOME Web/Epiphany, Evolution's mail view): WebKit insists on bubblewrap,
+- **WebKit's programs do not work** (tried: GNOME Web, Epiphany): WebKit insists on bubblewrap,
   thus on user namespaces. Whole desktops (GNOME Shell, Plasma) do not either: they need logind and D-Bus's
   system bus, which cig does not have. Their programs work in dwl, sway and labwc.
 - Updates of these libraries come only with `smoke add <program>` again, like for all of Alpine's.
