@@ -31,6 +31,9 @@
 /* gnome-desktop's previews: a new folder of this name is the program's /tmp, and the picture is in it */
 #define PREVIEW "/tmp/gnome-desktop-thumbnailer-"
 #define PICTURE "/tmp/gnome-desktop-file-to-thumbnail"
+/* what an Alpine program knows of file types (mime.cache) and its settings' defaults: made by smoke,
+ * root's, readable by everyone. Without it a preview fails with "Unknown image format" */
+#define TYPES "/var/lib/alpine-apps"
 #define N(a) (sizeof (a) / sizeof *(a))
 
 /* how many values an option of bubblewrap takes, for those used here; -1: unknown */
@@ -133,6 +136,7 @@ int main(int argc, char **argv)
     if (!len || len % sizeof *prog || len == sizeof prog) return fail("--seccomp", "not a filter");
 
     if (unveil(name, "rx") < 0) return fail(name, strerror(errno));
+    if (picture && access(TYPES, F_OK) == 0 && unveil(TYPES, "r") < 0) return fail(TYPES, strerror(errno));
     for (size_t k = 0; k < N(dev); k++)
         if (unveil(dev[k], k < 3 ? "rw" : "r") < 0) return fail(dev[k], strerror(errno));
     if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) < 0 || chdir("/") < 0) return fail("start", strerror(errno));

@@ -214,6 +214,12 @@ alpine_extras() {
             case "$ALPINE_DONE" in *" $r "*) ;; *) echo $r ;; esac
         done ;;
     esac
+    # the same for KDE's previews: Qt alone reads neither webp and tiff nor avif, HEIC and JPEG XL
+    case "$ALPINE_DONE" in *" kio-extras "*)
+        for r in qt6-qtimageformats kimageformats; do
+            case "$ALPINE_DONE" in *" $r "*) ;; *) echo $r ;; esac
+        done ;;
+    esac
     for r in $ALPINE_REPOS; do
         alpine_index "$r" > /dev/null
         awk -v have="$ALPINE_DONE" 'BEGIN { n = split(have, a, " "); for (k = 1; k <= n; k++) h[a[k]] = 1 }
