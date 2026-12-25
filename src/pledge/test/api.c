@@ -12,6 +12,7 @@
 #include <sys/ioctl.h>
 #include <netinet/in.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -28,6 +29,17 @@ static int must(int ok, const char *what)
 int main(int argc, char **argv)
 {
     const char *c = argc > 1 ? argv[1] : "", *file = argc > 2 ? argv[2] : "/etc/passwd";
+    if (!strcmp(c, "uevent")) {   /* refused with an error, not killed */
+        must(pledge("stdio unix route", NULL) == 0, "pledge");
+        return socket(16, SOCK_RAW, 15) == -1 && errno == EPROTONOSUPPORT ? 0 : 3;
+    }
+    if (!strcmp(c, "undumpable") || !strcmp(c, "dumpable")) {   /* closing itself; opening again */
+        must(pledge("stdio", NULL) == 0, "pledge");
+        must(prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) == 0 && prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) == 0, "undumpable");
+        if (!strcmp(c, "undumpable")) return 0;
+        prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
+        return 3;
+    }
     if (!strcmp(c, "anonexec")) {
         must(pledge("stdio", NULL) == 0, "pledge");
         mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

@@ -68,6 +68,8 @@ expect ok     "-a: no profile, no default: runs as it is" -- "$P" -a -- true
 expect ok     "a profile applies under a pledged parent (narrowing is always allowed)" -- "$P" -p "stdio rpath proc exec" -- "$P" -p "stdio rpath" -- true
 expect ok     "-L: a socket learns inet, never dns" -- sh -c "'$P' -L -o - -- '$A' socket-plain 2>/dev/null | grep -qx 'promises stdio inet'"
 # pledge(), called by the program
+expect ok     "a program closes itself to debuggers" -- "$A" undumpable
+expect killed "and cannot open itself again" -- "$A" dumpable
 expect killed "no new executable memory" -- "$A" anonexec
 expect ok     "prot_exec: executable memory" -- "$A" anonexec-ok
 expect killed "executable mapping of a file needs prot_exec" -- "$A" fileexec "$A"
@@ -79,7 +81,8 @@ expect killed "socket needs inet" -- "$A" socket
 expect ok     "inet: socket" -- "$A" socket-inet
 expect killed "netlink: no promise allows it" -- "$A" socket-netlink
 expect ok     "route: a netlink route socket" -- "$A" sock "stdio route" 16 3 0
-expect killed "route: no other netlink protocol (uevents)" -- "$A" sock "stdio route" 16 3 15
+expect killed "route: no other netlink protocol (audit)" -- "$A" sock "stdio route" 16 3 9
+expect ok     "the kernel's device messages (uevents): refused, not killed" -- "$A" uevent
 expect killed "a packet socket needs bpf" -- "$A" sock "stdio inet route" 17 3 768
 expect ok     "bpf: a packet socket (refused later without root)" -- "$A" sock "stdio bpf" 17 3 768
 expect ok     "route: reading an interface (SIOCGIFINDEX)" -- "$A" ioctl "stdio route" 8933

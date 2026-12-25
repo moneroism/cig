@@ -236,6 +236,11 @@ static const struct rule rules[] = {
     EQ(P_STDIO, clone, 0, X_THREAD | X_NEWNS, X_THREAD),
     EQ(P_STDIO, prctl, 0, ALL, PR_SET_NAME), EQ(P_STDIO, prctl, 0, ALL, PR_GET_NAME),
     EQ(P_STDIO, prctl, 0, ALL, PR_GET_DUMPABLE),
+    /* closing itself to debuggers and core dumps (KeePassXC, ssh-agent); never opening again */
+    {P_STDIO, SYS_prctl, "prctl", 0, 2, {{0, 0, 0, ALL, PR_SET_DUMPABLE}, {1, 0, 0, ALL, 0}}},
+    /* the kernel's device messages (netlink uevents): nobody gets them, but libusb asks at the start of
+     * programs that also work without (KeePassXC, for security keys): "not supported", not killed */
+    {P_STDIO, SYS_socket, "socket", EPROTONOSUPPORT, 2, {{0, 0, 0, ALL, 16 /* AF_NETLINK */}, {2, 0, 0, ALL, 15}}},
     IOC(P_STDIO, 0x541B /* FIONREAD */), IOC(P_STDIO, 0x5421 /* FIONBIO */),
     IOC(P_STDIO, 0x5451 /* FIOCLEX */), IOC(P_STDIO, 0x5450 /* FIONCLEX */),
     IOC(P_STDIO, 0x5401 /* TCGETS */), IOC(P_STDIO, 0x5413 /* TIOCGWINSZ: isatty */),

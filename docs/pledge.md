@@ -44,7 +44,7 @@ arguments.
 
 | Promise | Allows |
 |---|---|
-| `stdio` | Work on open files and sockets: read/write, memory, signals, time, poll/epoll, inotify (OpenBSD: kqueue), pipes, threads (`clone` with `CLONE_THREAD` and no new namespaces), `getrandom`, `futex`, sending and receiving on open sockets. No executable memory: `mmap` and `mprotect` with `PROT_EXEC` need `prot_exec`, as on OpenBSD, even for a file (a memfd is a file). ioctl: `FIONREAD FIONBIO FIOCLEX FIONCLEX TCGETS TIOCGWINSZ TIOCGPGRP`. fcntl: no locks. |
+| `stdio` | Work on open files and sockets: read/write, memory, signals, time, poll/epoll, inotify (OpenBSD: kqueue), pipes, threads (`clone` with `CLONE_THREAD` and no new namespaces), `getrandom`, `futex`, sending and receiving on open sockets, closing itself to debuggers and core dumps (`PR_SET_DUMPABLE` 0 only). No executable memory: `mmap` and `mprotect` with `PROT_EXEC` need `prot_exec`, as on OpenBSD, even for a file (a memfd is a file). ioctl: `FIONREAD FIONBIO FIOCLEX FIONCLEX TCGETS TIOCGWINSZ TIOCGPGRP`. fcntl: no locks. Asking for the kernel's device messages (netlink uevents, libusb does) fails with EPROTONOSUPPORT instead of killing. |
 | `rpath` | Read-only `open`/`openat`, `stat`, `access`, `readlink`, `getdents`, `chdir`, `getcwd`, `statfs`, reading xattrs, inotify watches |
 | `wpath` | Opening for writing, without creating; `truncate` |
 | `cpath` | Creating and removing: `open` with `O_CREAT`, `mkdir`, `rmdir`, `unlink`, `rename`, `link`, `symlink` |
