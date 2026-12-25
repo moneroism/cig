@@ -99,6 +99,8 @@ expect ok     "vt: EVIOCREVOKE" -- "$A" ioctl "stdio vt" 40044591
 expect killed "vt: no other evdev ioctl (-d: trapped)" -- "$P" -d -p "stdio vt" -- "$A" ioctl-plain 80ff4506 < /dev/null
 expect ok     "stdio rpath: inotify" -- "$A" inotify "$T/file"
 expect killed "no new user namespace, even with proc" -- "$A" userns
+expect ok     "libseccomp's questions are answered" -- "$A" libseccomp
+expect ok     "System V shared memory: an error, not the end" -- "$A" sysv
 expect killed "x32 system calls refused" -- "$A" x32
 expect killed "setrlimit needs proc or id" -- "$A" setrlimit
 expect ok     "tty: no TIOCSTI (ENOTTY)" -- "$A" tiocsti < /dev/null

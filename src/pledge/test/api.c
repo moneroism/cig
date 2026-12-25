@@ -153,6 +153,23 @@ int main(int argc, char **argv)
     }
     if (!strcmp(c, "unshare-plain"))   /* no pledge() of its own: exit 0 when refused */
         return !(syscall(SYS_unshare, 0x10000000 /* CLONE_NEWUSER */) < 0 && errno == EPERM);
+    if (!strcmp(c, "libseccomp")) {    /* its questions, in its order (system.c) */
+        uint32_t kill = 0x80000000u;
+        uint16_t sizes[3];
+        must(pledge("stdio", NULL) == 0, "pledge");
+        must(syscall(SYS_seccomp, 0, 1, NULL) == -1 && errno == EINVAL, "strict mode: EINVAL");
+        must(syscall(SYS_seccomp, 1, 1, NULL) == -1 && errno == EFAULT, "filter flag: EFAULT");
+        must(syscall(SYS_seccomp, 2, 0, &kill) == 0, "action available");
+        must(syscall(SYS_seccomp, 3, 0, sizes) == 0, "notification sizes");
+        return 0;
+    }
+    if (!strcmp(c, "sysv")) {          /* as if the kernel had none */
+        must(pledge("stdio", NULL) == 0, "pledge");
+        must(syscall(SYS_shmget, 0, 4096, 01600) == -1 && errno == ENOSYS, "shmget");
+        must(syscall(SYS_semget, 0, 1, 01600) == -1 && errno == ENOSYS, "semget");
+        must(syscall(SYS_msgget, 0, 01600) == -1 && errno == ENOSYS, "msgget");
+        return 0;
+    }
     if (!strcmp(c, "userns")) {        /* clone with CLONE_NEWUSER, even with proc */
         must(pledge("stdio proc", NULL) == 0, "pledge");
         syscall(SYS_clone, 0x10000000 | 17 /* CLONE_NEWUSER | SIGCHLD */, 0, 0, 0, 0);

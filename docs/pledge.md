@@ -76,7 +76,9 @@ a new seccomp filter (with `no_new_privs`) and the Landlock calls. Both only tak
 OpenBSD's `pledge()` may always be called again. So a program with a profile, started by a
 pledged one, gets its own profile on top of its parent's limits. `clone3` and `openat2`
 always fail with ENOSYS. seccomp cannot see the flags they take (behind a pointer), and the C
-library then falls back to `clone` and `openat`.
+library then falls back to `clone` and `openat`. System V shared memory, semaphores and queues fail
+with ENOSYS too, as if the kernel had none. libseccomp's questions about what the kernel can do are
+answered.
 
 Refused whatever is promised: new namespaces, x32 system calls, `TIOCSTI`, sockets of other
 families (netlink other than route, Bluetooth, …), `ptrace`, the `bpf()` system call, `io_uring`,

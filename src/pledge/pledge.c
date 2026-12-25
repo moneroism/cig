@@ -176,11 +176,16 @@ static const struct rule rules[] = {
     E(P_ALWAYS, clone3, ENOSYS), E(P_ALWAYS, openat2, ENOSYS),
     /* io_uring: never; libuv and others try it and fall back to epoll on ENOSYS */
     E(P_ALWAYS, io_uring_setup, ENOSYS),
+    /* System V shared memory, semaphores and queues: never, as if the kernel had none (Qt and
+     * KDE try them) */
+    E(P_ALWAYS, shmget, ENOSYS), E(P_ALWAYS, semget, ENOSYS), E(P_ALWAYS, msgget, ENOSYS),
     /* narrowing further, always (OpenBSD: pledge() may always be called again): a new filter
      * or Landlock ruleset only takes away. So a program with a profile, started by a pledged
      * one, gets its own profile on top */
     EQ(P_ALWAYS, seccomp, 0, ALL, SECCOMP_SET_MODE_FILTER),
-    /* libseccomp asks first what the kernel can do: answers, nothing else */
+    /* libseccomp asks first what the kernel can do: answers, nothing else. It begins with a wrong
+     * call of the strict mode, which has to fail with EINVAL */
+    EQE(P_ALWAYS, seccomp, 0, ALL, SECCOMP_SET_MODE_STRICT, EINVAL),
     EQ(P_ALWAYS, seccomp, 0, ALL, 2 /* SECCOMP_GET_ACTION_AVAIL */),
     EQ(P_ALWAYS, seccomp, 0, ALL, 3 /* SECCOMP_GET_NOTIF_SIZES */),
     EQ(P_ALWAYS, prctl, 0, ALL, PR_SET_NO_NEW_PRIVS),
