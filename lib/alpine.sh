@@ -178,10 +178,10 @@ own_libs() {
 
 # Programs that cannot run with hardened_malloc, by Alpine package name: they get Alpine's own
 # loader, which knows no /etc/ld-musl-x86_64.preload. Everything else keeps it (developer,
-# 2026-12-24: only LibreWolf, whose own allocator then gets memory that is not its own). And the
+# 2026-12-24 LibreWolf, 2026-12-25 Firefox and its ESR, whose own allocator then gets memory that is not its own). And the
 # image loaders: glycin gives them a memory limit below what hardened_malloc reserves. They are
 # not the programs, but small processes of their own, shut in by src/pledge/glycin.c
-ALPINE_NO_HARDENED_MALLOC="librewolf glycin-image-rs glycin-svg glycin-heif glycin-jxl"
+ALPINE_NO_HARDENED_MALLOC="librewolf firefox firefox-esr glycin-image-rs glycin-svg glycin-heif glycin-jxl"
 ALPINE_ROOT=/usr/lib/alpine      # known to src/smoke/apart.c too
 
 # alpine_name <Alpine's name>: the package here (the program asked for is always alpine-<name>)

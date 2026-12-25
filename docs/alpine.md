@@ -94,8 +94,8 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - `/usr/bin/<program>` is a small script that sets where GTK, Qt and ICU find their data.
 - GTK's settings and the list of file types are compiled into `/var/lib/alpine-apps` at the
   installation, by Alpine's tools running as the build user.
-- **LibreWolf runs without hardened_malloc**: it crashes with it at the start. It uses Alpine's own
-  musl, which does not load it. No other program is excepted (`ALPINE_NO_HARDENED_MALLOC` in
+- **LibreWolf, Firefox and Firefox ESR run without hardened_malloc**: they crash with it at the start. They use
+  Alpine's own musl, which does not load it. No other program is excepted (`ALPINE_NO_HARDENED_MALLOC` in
   `lib/alpine.sh`); the image loaders below are.
 - **Images** (icons, previews, image viewers) in GNOME's and other GTK programs are decoded by glycin, each
   in a small process of its own. glycin starts it with bubblewrap, which needs user namespaces, and cig's
@@ -113,8 +113,8 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
   HEIC and JPEG XL, the program that makes previews for file managers, and for KDE's previews Qt's plugins for
   webp, tiff, avif, HEIC and JPEG XL.
 - The program's own settings in `/etc` lie there as usual; those of its libraries in `/usr/lib/alpine/etc`.
-- Some programs, KDE's Koko for one, do not start without a D-Bus session: `smoke add dbus`, then
-  `dbus-run-session koko`. Most only warn.
+- Some programs, KDE's Koko for one, do not start without a D-Bus session: `smoke add dbus` and log in again,
+  the desktop then has one. Most only warn.
 - **WebKit's programs do not work** (tried: GNOME Web, Epiphany): WebKit insists on bubblewrap,
   thus on user namespaces. Whole desktops (GNOME Shell, Plasma) do not either: they need logind and D-Bus's
   system bus, which cig does not have. Their programs work in dwl, sway and labwc.

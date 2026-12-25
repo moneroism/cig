@@ -1,5 +1,5 @@
 # mako - notification daemon for Wayland. Notifications are a D-Bus protocol: mako needs a
-# session bus, which startdwl starts (dbus-run-session) only when mako is installed.
+# session bus, which the desktop session has when dbus is installed (cig-session.sh, startdwl).
 name=mako
 version=1.11.0
 license="MIT"

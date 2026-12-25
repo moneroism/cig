@@ -4,11 +4,15 @@
 # holds its command (startdwl, sway, labwc). tty2 stays a console. Not when the boot audit found
 # problems: they are shown first (cig-audit.sh), and the desktop is started by typing its command.
 # Remove /etc/cig/session to turn it off.
+# With dbus installed the session has a D-Bus session bus, which ends with it: some desktop programs
+# do not start without one.
 if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -r /etc/cig/session ] && [ ! -f /run/cig/audit-problems ] &&
    [ "$(tty 2>/dev/null)" = /dev/tty1 ]; then
     _s=$(grep -v '^#' /etc/cig/session | head -n 1)
     if [ -n "$_s" ] && command -v "$_s" >/dev/null; then
-        if [ -n "${XDG_RUNTIME_DIR:-}" ]; then exec "$_s" 2> "$XDG_RUNTIME_DIR/session.log"; else exec "$_s"; fi
+        set -- "$_s"
+        [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || ! command -v dbus-run-session >/dev/null || set -- dbus-run-session -- "$_s"
+        if [ -n "${XDG_RUNTIME_DIR:-}" ]; then exec "$@" 2> "$XDG_RUNTIME_DIR/session.log"; else exec "$@"; fi
     fi
     unset _s
 fi
