@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 moneroism
- * glycin.c - "bwrap" for glycin, the image loading of GNOME's libraries (docs/alpine.md). glycin
- * decodes every image in a process of its own, started with bubblewrap. That needs user
- * namespaces, which cig's kernel refuses. This reads the same command line and shuts the loader
- * in without them:
+ * glycin.c - "bwrap" for GNOME's image loading (docs/alpine.md). glycin decodes every image in a
+ * process of its own, and file managers make previews in one; both start it with bubblewrap.
+ * That needs user namespaces, which cig's kernel refuses. This reads the same command lines and
+ * shuts the process in without them:
  *   - files: only what bubblewrap would have shown it, by Landlock; signals and abstract unix
  *     sockets stay inside
- *   - system calls: glycin's own filter, unchanged (--seccomp)
+ *   - system calls: the caller's own filter, unchanged (--seccomp)
  *   - no sockets at all: bubblewrap's network namespace would not have had any
  *   - glycin's memory limit is already set when this starts
- * For image loaders only: any other use of bubblewrap is refused, not run without a sandbox.
+ * For these two only: any other use of bubblewrap is refused, not run without a sandbox.
  * Installed as the only file of its folder, /usr/lib/cig/glycin/bwrap, which the start scripts of
  * Alpine's desktop programs put last in PATH. */
 #include <errno.h>
@@ -28,15 +28,18 @@
 #include "pledge.h"
 
 #define LOADERS "/libexec/glycin-loaders/"
+/* gnome-desktop's previews: a new folder of this name is the program's /tmp, and the picture is in it */
+#define PREVIEW "/tmp/gnome-desktop-thumbnailer-"
+#define PICTURE "/tmp/gnome-desktop-file-to-thumbnail"
 #define N(a) (sizeof (a) / sizeof *(a))
 
-/* how many values an option of bubblewrap takes, for those glycin uses; -1: unknown */
+/* how many values an option of bubblewrap takes, for those used here; -1: unknown */
 static int values(const char *o)
 {
     static const struct { const char *name; int n; } opt[] = {
         {"--unshare-all", 0}, {"--die-with-parent", 0}, {"--clearenv", 0},
-        {"--chdir", 1}, {"--dev", 1}, {"--tmpfs", 1}, {"--seccomp", 1},
-        {"--ro-bind", 2}, {"--ro-bind-try", 2}, {"--bind-try", 2}, {"--symlink", 2}, {"--setenv", 2},
+        {"--chdir", 1}, {"--dev", 1}, {"--proc", 1}, {"--tmpfs", 1}, {"--seccomp", 1},
+        {"--ro-bind", 2}, {"--ro-bind-try", 2}, {"--bind-try", 2}, {"--bind", 2}, {"--symlink", 2}, {"--setenv", 2},
     };
     for (size_t i = 0; i < N(opt); i++)
         if (!strcmp(o, opt[i].name)) return opt[i].n;
@@ -47,6 +50,17 @@ static int fail(const char *what, const char *why)
 {
     fprintf(stderr, "bwrap (cig's, for image loaders): %s: %s\n", what, why);
     return 1;
+}
+
+/* arg with "/tmp/gnome-desktop-..." as it is outside: in the preview's own folder */
+static char *outside(const char *arg, const char *dir)
+{
+    static const char tmp[] = "/tmp/gnome-desktop-";
+    const char *at = strstr(arg, tmp);
+    size_t l = strlen(arg) + strlen(dir) + 1;
+    char *n = malloc(l);
+    if (n) snprintf(n, l, "%.*s%s%s", at ? (int)(at - arg) : 0, arg, at ? dir : "", at ? at + 4 : arg);
+    return n;
 }
 
 static int filter(const struct sock_filter *f, size_t n)
@@ -69,38 +83,44 @@ int main(int argc, char **argv)
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
     };
-    const char *name = NULL;
-    char *env[64];
-    size_t nenv = 0, len = 0;
+    const char *name, *dir = NULL, *picture = NULL;
+    size_t len = 0;
     int i, fd = -1;
 
     for (i = 1; i < argc && !strncmp(argv[i], "--", 2); i += 1 + values(argv[i])) {
-        const char *o = argv[i];
+        const char *o = argv[i], *from = i + 1 < argc ? argv[i + 1] : "";
         int n = values(o);
-        if (n < 0) return fail(o, "not an option glycin uses");
+        if (n < 0) return fail(o, "not an option an image loader is started with");
         if (i + n >= argc) return fail(o, "a value is missing");
-        if (!strcmp(o, "--seccomp")) fd = atoi(argv[i + 1]);
+        const char *to = n == 2 ? argv[i + 2] : "";
+        if (!strcmp(o, "--seccomp")) fd = atoi(from);
+        else if (!strcmp(o, "--clearenv")) clearenv();
         else if (!strcmp(o, "--setenv")) {
-            size_t k = 0;
-            while (k < nenv && (strncmp(env[k], argv[i + 1], strlen(argv[i + 1])) || env[k][strlen(argv[i + 1])] != '='))
-                k++;
-            size_t l = strlen(argv[i + 1]) + strlen(argv[i + 2]) + 2;
-            if (k == N(env) - 1 || !(env[k] = malloc(l))) return fail(o, "too many");
-            snprintf(env[k], l, "%s=%s", argv[i + 1], argv[i + 2]);
-            if (k == nenv) nenv++;
-        } else if (n == 2 && strcmp(o, "--symlink") && access(argv[i + 1], F_OK) == 0) {
-            const char *perm = !strcmp(o, "--bind-try") ? "rwc" : !strcmp(argv[i + 1], "/usr") ? "rx" : "r";
-            if (strcmp(argv[i + 1], argv[i + 2])) return fail(o, "a folder under another name");
-            if (unveil(argv[i + 1], perm) < 0) return fail(argv[i + 1], strerror(errno));
+            if (setenv(from, to, 1) != 0) return fail(o, strerror(errno));
+        } else if (n == 2 && strcmp(o, "--symlink") && access(from, F_OK) == 0) {
+            if (!strcmp(o, "--bind") && !strcmp(to, "/tmp") && !strncmp(from, PREVIEW, sizeof PREVIEW - 1) &&
+                !strchr(from + sizeof PREVIEW - 1, '/'))
+                dir = from;
+            else if (dir && !picture && !strcmp(o, "--ro-bind") && !strncmp(to, PICTURE, sizeof PICTURE - 1) &&
+                     !strchr(to + sizeof PICTURE - 1, '/')) {
+                /* the picture under its new name; gnome-desktop removes that with the folder */
+                char *l = outside(to, dir);
+                if (!l || symlink(from, l) != 0) return fail(to, strerror(errno));
+                free(l);
+                picture = from;
+            } else if (strcmp(from, to)) return fail(o, "a folder under another name");
+            const char *perm = !strncmp(o, "--bind", 6) ? "rwc" : !strcmp(from, "/usr") ? "rx" : "r";
+            if (unveil(from, perm) < 0) return fail(from, strerror(errno));
         }
     }
-    env[nenv] = NULL;
     name = i < argc ? argv[i] : NULL;
     if (!name) return fail("command", "missing");
     /* glycin tries its sandbox first: a "no" would make it go without one */
     if (!strcmp(name, "/usr/bin/true") || !strcmp(name, "/bin/true")) return 0;
-    if (name[0] != '/' || !strstr(name, LOADERS) || strstr(name, "/../"))
+    if (name[0] != '/' || strstr(name, "/../") || !(strstr(name, LOADERS) || picture))
         return fail(name, "not an image loader, and there are no user namespaces for bubblewrap's sandbox");
+    for (int k = i; picture && k < argc; k++)
+        if (!(argv[k] = outside(argv[k], dir))) return fail("command", strerror(errno));
 
     if (fd < 3) return fail("--seccomp", "missing");
     if (lseek(fd, 0, SEEK_SET) < 0) return fail("--seccomp", strerror(errno));
@@ -120,6 +140,6 @@ int main(int argc, char **argv)
     if (unveil_commit(1, 1, 0) < 0) return fail("Landlock", pledge_errmsg());   /* sets no_new_privs */
     if (filter(nosock, N(nosock)) != 0 || filter(prog, len / sizeof *prog) != 0)
         return fail("seccomp", strerror(errno));
-    execve(name, argv + i, env);
+    execv(name, argv + i);
     return 127;   /* the filter lets nothing be said about it but this */
 }

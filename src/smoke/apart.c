@@ -7,7 +7,10 @@
  *     takes its library list from <folder>/etc/ld-musl-x86_64.path then, so nothing has to be
  *     set in the environment, where programs of cig's own started from it would see it;
  *   - "/usr/lib/" becomes "/lib/alp/" (as long; /usr/lib/alp leads to /usr/lib/alpine/lib):
- *     RPATHs, Mesa's and GTK's plugin folders. */
+ *     RPATHs, Mesa's and GTK's plugin folders;
+ *   - "/usr/share/<name>" becomes "/lib/alpsh/<name>" (as long too; /usr/lib/alpsh leads to
+ *     /usr/lib/alpine/share) where the package has that folder itself: a program's own data.
+ *     The others (fonts, zoneinfo, ...) stay the system's. */
 #define _GNU_SOURCE   /* memmem */
 #include <dirent.h>
 #include <elf.h>
@@ -28,8 +31,24 @@ const char *lib_folder(const char *path)
 	return strstr(path, "/lib/alpine/") ? "/usr/lib/alpine/lib" : "/usr/lib";
 }
 
-static void one_file(const char *path, const char *loader)
+/* does "/usr/share/<name>" at p, before end, name something in top's own share? */
+static bool own_data(const char *top, const char *p, const char *end)
 {
+	const char *n = p + sizeof("/usr/share/") - 1, *e = n;
+	while (e < end && e - n < 255 && *e > ' ' && *e < 127 && !strchr("/:;\"'%*", *e))
+		e++;
+	if (e == n || e >= end || *n == '.' || (e[0] && e[0] != '/'))
+		return false;
+	char *d = xasprintf("%s/share/%.*s", top, (int)(e - n), n);
+	struct stat st;
+	bool own = lstat(d, &st) == 0;
+	free(d);
+	return own;
+}
+
+static void one_file(const char *top, const char *path, const char *loader)
+{
+	static const char share[] = "/usr/share/", ours[] = "/lib/alpsh/";
 	static const char theirs[] = "/lib/ld-musl-x86_64.so.1", from[] = "/usr/lib/", to[] = "/lib/alp/";
 	struct stat st;
 	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
@@ -65,13 +84,16 @@ static void one_file(const char *path, const char *loader)
 		}
 	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), from, sizeof(from) - 1)); p += sizeof(to) - 1)
 		memcpy(p, to, sizeof(to) - 1);
+	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), share, sizeof(share) - 1)); p += sizeof(ours) - 1)
+		if (own_data(top, p, end))
+			memcpy(p, ours, sizeof(ours) - 1);
 	if (munmap(m, len) != 0)
 		die("cannot write %s: %s", path, strerror(errno));
 	if (!(st.st_mode & S_IWUSR) && chmod(path, st.st_mode & 07777) != 0)
 		die("cannot change %s: %s", path, strerror(errno));
 }
 
-int apart(const char *dir, const char *loader)
+static int below(const char *top, const char *dir, const char *loader)
 {
 	struct dirent *e;
 	if (strlen(loader) >= sizeof("/lib/ld-musl-x86_64.so.1"))
@@ -84,11 +106,16 @@ int apart(const char *dir, const char *loader)
 			continue;
 		char *p = xasprintf("%s/%s", dir, e->d_name);
 		if (is_real_dir(p))
-			apart(p, loader);
+			below(top, p, loader);
 		else if (!is_link(p) && is_file(p))
-			one_file(p, loader);
+			one_file(top, p, loader);
 		free(p);
 	}
 	closedir(d);
 	return 0;
+}
+
+int apart(const char *dir, const char *loader)
+{
+	return below(dir, dir, loader);
 }

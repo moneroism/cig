@@ -15,12 +15,13 @@ name=test DEST=$T/dest F=$T/from R=$T/dest/usr/lib/alpine
 mkdir -p "$F"/usr/{bin,lib/app,share/applications,share/man,libexec} "$F"/lib "$F"/usr/share/glycin-loaders/2/conf.d
 cat > "$T/p.c" <<'C'
 #include <stdio.h>
-int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); return 0; }
+int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); puts("/usr/share/own/data"); puts("/usr/share/own"); puts("/usr/share/owner/y"); puts("/usr/share/fonts"); return 0; }
 C
 cc -o "$F/usr/bin/prog" "$T/p.c" -Wl,--dynamic-linker=/lib/ld-musl-x86_64.so.1 -Wl,-rpath,/usr/lib/app || exit 1
 echo lib > "$F/lib/liba.so.1"; ln -s ../../lib/liba.so.1 "$F/usr/lib/liba.so"; ln -s liba.so.1 "$F/lib/liba.so.0"
 ln -s /usr/bin/prog "$F/usr/lib/app/prog"; echo '/usr/lib/text' > "$F/usr/share/plain"; chmod 755 "$F/usr/share/plain"
 printf '#!/bin/sh\nexec /usr/lib/app/prog /usr/share/y /usr/local/z "$@"\n' > "$F/usr/bin/script"; chmod 755 "$F/usr/bin/script"
+mkdir -p "$F/usr/share/own" "$F/usr/share/thumbnailers"; printf 'TryExec=/usr/bin/th\nExec=/usr/bin/th %%u\n' > "$F/usr/share/thumbnailers/t.thumbnailer"
 echo 'Exec=/usr/libexec/loader' > "$F/usr/share/glycin-loaders/2/conf.d/a.conf"
 printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\n' > "$F/usr/share/applications/p.desktop"
 size=$(stat -c %s "$F/usr/bin/prog")
@@ -29,6 +30,8 @@ apart_place "$F" /lib/alpine/lib/ld.so
 is "loader" "$(readelf -l "$R/bin/prog" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/alp/app
 is "strings" "$(strings "$R/bin/prog" | grep gbm)" "/lib/alp/gbm /usr/lib /usr/share/x"
+is "its own data" "$(strings "$R/bin/prog" | grep -E '^/(usr/share|lib/alpsh)/' | tr '\n' ' ')" "/lib/alpsh/own/data /lib/alpsh/own /usr/share/owner/y /usr/share/fonts "
+is "previews" "$(cat "$R/share/thumbnailers/t.thumbnailer" | tr '\n' ' ')" "TryExec=/usr/lib/alpine/bin/th Exec=/usr/lib/alpine/bin/th %u "
 is "same size" "$(stat -c %s "$R/bin/prog")" "$size"
 is "/lib and /usr/lib are one" "$(cat "$R/lib/liba.so.1")" lib
 is "relative link to /lib" "$(readlink "$R/lib/liba.so")" /usr/lib/alpine/lib/liba.so.1

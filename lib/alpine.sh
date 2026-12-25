@@ -205,6 +205,8 @@ alpine_extras() {
     local r
     case "$ALPINE_DONE" in *" qt5-qtwayland "*) ;; *" qt5-qtbase-x11 "*) echo qt5-qtwayland ;; esac
     case "$ALPINE_DONE" in *" qt6-qtwayland "*) ;; *" qt6-qtbase-x11 "*) echo qt6-qtwayland ;; esac
+    # GTK's own icons (folders, buttons, file types): every GTK program counts on them, none asks
+    case "$ALPINE_DONE" in *" adwaita-icon-theme "*) ;; *" gtk4.0 "*|*" gtk+3.0 "*) echo adwaita-icon-theme ;; esac
     # glycin's other formats (HEIC: photos of phones; JPEG XL), which Alpine leaves out until asked,
     # and its previews for file managers
     case "$ALPINE_DONE" in *" glycin-image-rs "*)
@@ -265,6 +267,9 @@ apart_place() {
     for l in "$R"/share/glycin-loaders/*/conf.d/*.conf; do
         [ ! -f "$l" ] || sed -i "s,/usr/libexec/,$ALPINE_ROOT/libexec/," "$l"
     done
+    for l in "$R"/share/thumbnailers/*.thumbnailer; do
+        [ ! -f "$l" ] || sed -i "s,^\(\(Try\)\{0\,1\}Exec=\)/usr/bin/,\1$ALPINE_ROOT/bin/," "$l"
+    done
     "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
 }
 
@@ -317,6 +322,7 @@ do_install() {
     ln -s /usr/lib/libc.so "\$DEST$ALPINE_ROOT/lib/ld.so"
     echo $ALPINE_ROOT/lib > "\$DEST$ALPINE_ROOT/etc/ld-musl-x86_64.path"
     ln -s $ALPINE_ROOT/lib "\$DEST/usr/lib/alp"   # the whole path: a relative one stays in this package
+    ln -s $ALPINE_ROOT/share "\$DEST/usr/lib/alpsh"
 }
 EOF
 }

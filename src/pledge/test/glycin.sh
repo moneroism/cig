@@ -47,6 +47,14 @@ printf 'x' > "$T/odd"; run "$T/odd" "$L" "$T" > "$T/out"; is "a broken filter" "
 "$B" --share-net --seccomp 9 "$L" "$T" 9< "$T/all" > "$T/out" 2> /dev/null; is "an unknown option" "$? $(cat "$T/out")" "1 "
 "$B" --bind-try /usr /home --seccomp 9 "$L" "$T" 9< "$T/all" > "$T/out" 2> /dev/null; is "a folder under another name" "$? $(cat "$T/out")" "1 "
 "$B" --seccomp > /dev/null 2>&1; is "a value missing" $? 1
+# a file manager's preview: the picture and its own folder, under the names it knows
+D=$(mktemp -d /tmp/gnome-desktop-thumbnailer-XXXXXX); trap 'rm -rf "$T" "$D"' EXIT; echo pixels > "$T/a b.jpg"
+printf '#!/bin/sh\n[ "$K" = kept ] || exit 5\nread l < "$1" || exit 3\necho "$l $2 $3" > "$4"\n(read x < "%s") 2> /dev/null && exit 4\nexit 0\n' "$T/secret" > "$T/libexec/thumb"; chmod 755 "$T/libexec/thumb"
+pre() { K=kept "$B" --ro-bind /usr /usr --symlink /usr//bin /bin --ro-bind-try /none /none --proc /proc --dev /dev --chdir / --setenv GIO_USE_VFS local \
+    --unshare-all --die-with-parent --bind "$1" /tmp --ro-bind "$T/a b.jpg" /tmp/gnome-desktop-file-to-thumbnail.jpg --seccomp 9 \
+    /usr/bin/sh -c "$(cat "$T/libexec/thumb")" x /tmp/gnome-desktop-file-to-thumbnail.jpg file:///tmp/gnome-desktop-file-to-thumbnail.jpg 128 /tmp/gnome-desktop-thumbnailer.png 9< "$T/all" > "$T/out" 2>&1; }
+pre "$D"; is "a preview" "$? $(cat "$D/gnome-desktop-thumbnailer.png")" "0 pixels file://$D/gnome-desktop-file-to-thumbnail.jpg 128"
+pre "$T"; is "a preview with another folder as /tmp" $? 1
 # glycin's filter is in force: this one ends the program at its first write
 printf '\040\000\000\000\000\000\000\000\025\000\000\001\001\000\000\000\006\000\000\000\000\000\000\200\006\000\000\000\000\000\377\177' > "$T/kill"
 run "$T/kill" "$L" "$T" > "$T/out"; is "glycin's filter" "$? $(cat "$T/out")" "159 "
