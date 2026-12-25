@@ -7,7 +7,8 @@
  *     takes its library list from <folder>/etc/ld-musl-x86_64.path then, so nothing has to be
  *     set in the environment, where programs of cig's own started from it would see it;
  *   - "/usr/lib/" becomes "/lib/alp/" (as long; /usr/lib/alp leads to /usr/lib/alpine/lib):
- *     RPATHs, Mesa's and GTK's plugin folders;
+ *     RPATHs, Mesa's and GTK's plugin folders; "/usr/libexec/" becomes "/lib/alpexec/" the same
+ *     way: a program's helpers (WebKit's processes, GStreamer's scanner);
  *   - "/usr/share/<name>" becomes "/lib/alpsh/<name>" (as long too; /usr/lib/alpsh leads to
  *     /usr/lib/alpine/share) where the package has that folder itself: a program's own data.
  *     The others (fonts, zoneinfo, ...) stay the system's. */
@@ -37,7 +38,7 @@ static bool own_data(const char *top, const char *p, const char *end)
 	const char *n = p + sizeof("/usr/share/") - 1, *e = n;
 	while (e < end && e - n < 255 && *e > ' ' && *e < 127 && !strchr("/:;\"'%*", *e))
 		e++;
-	if (e == n || e >= end || *n == '.' || (e[0] && e[0] != '/'))
+	if (e == n || e >= end || *n == '.' || (e[0] && !strchr("/:;\"'", e[0])))
 		return false;
 	char *d = xasprintf("%s/share/%.*s", top, (int)(e - n), n);
 	struct stat st;
@@ -49,6 +50,7 @@ static bool own_data(const char *top, const char *p, const char *end)
 static void one_file(const char *top, const char *path, const char *loader)
 {
 	static const char share[] = "/usr/share/", ours[] = "/lib/alpsh/";
+	static const char exec[] = "/usr/libexec/", helpers[] = "/lib/alpexec/";
 	static const char theirs[] = "/lib/ld-musl-x86_64.so.1", from[] = "/usr/lib/", to[] = "/lib/alp/";
 	struct stat st;
 	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
@@ -85,6 +87,8 @@ static void one_file(const char *top, const char *path, const char *loader)
 		}
 	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), from, sizeof(from) - 1)); p += sizeof(to) - 1)
 		memcpy(p, to, sizeof(to) - 1);
+	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), exec, sizeof(exec) - 1)); p += sizeof(helpers) - 1)
+		memcpy(p, helpers, sizeof(helpers) - 1);
 	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), share, sizeof(share) - 1)); p += sizeof(ours) - 1)
 		if (own_data(top, p, end))
 			memcpy(p, ours, sizeof(ours) - 1);

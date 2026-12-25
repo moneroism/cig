@@ -288,6 +288,7 @@ A=$ALPINE_ROOT V=/var/lib/alpine-apps
 export XDG_DATA_DIRS="\$A/share:\$V/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export GSETTINGS_SCHEMA_DIR=\$V/schemas QT_PLUGIN_PATH=\$A/lib/qt5/plugins:\$A/lib/qt6/plugins
 export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-wayland}"
+export GI_TYPELIB_PATH=\$A/lib/girepository-1.0   # GNOME's programs in JavaScript and Python
 # only bwrap is there: what starts GNOME's image loaders shut in (src/pledge/glycin.c)
 case ":\$PATH:" in *:/usr/lib/cig/glycin:*) ;; *) export PATH="\$PATH:/usr/lib/cig/glycin" ;; esac
 # ICU looks for its data only where Alpine has it (Thunderbird crashes without)
@@ -323,6 +324,7 @@ do_install() {
     echo $ALPINE_ROOT/lib > "\$DEST$ALPINE_ROOT/etc/ld-musl-x86_64.path"
     ln -s $ALPINE_ROOT/lib "\$DEST/usr/lib/alp"   # the whole path: a relative one stays in this package
     ln -s $ALPINE_ROOT/share "\$DEST/usr/lib/alpsh"
+    ln -s $ALPINE_ROOT/libexec "\$DEST/usr/lib/alpexec"
 }
 EOF
 }

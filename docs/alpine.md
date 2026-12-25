@@ -89,7 +89,7 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - For that, two things in Alpine's binaries are changed after all checks, when the package is made
   (`src/smoke/apart.c`): the loader's path, and `/usr/lib/` becomes `/lib/alp/`, a link to
   `/usr/lib/alpine/lib`. The same way `/usr/share/<name>` becomes `/lib/alpsh/<name>` where the package
-  itself brings that folder: a program's own data. Fonts, time zones and the like stay the system's.
+  itself brings that folder: a program's own data. `/usr/libexec/` becomes `/lib/alpexec/`: its helpers. Fonts, time zones and the like stay the system's.
 - `/usr/bin/<program>` is a small script that sets where GTK, Qt and ICU find their data.
 - GTK's settings and the list of file types are compiled into `/var/lib/alpine-apps` at the
   installation, by Alpine's tools running as the build user.
