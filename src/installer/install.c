@@ -16,6 +16,7 @@
 #include "state.h"
 #include "../efi/efi.h"
 #include "ui.h"
+#include "fwlog.h"
 #include "wifi.h"
 
 static struct state *S;
@@ -998,8 +999,19 @@ void do_install(struct state *s)
 	RUN("mount", "-t", "tmpfs", "tmpfs", TARGET "/run");
 	{
 		char *argv[] = { "env", "SMOKE_ROOT=" TARGET, s->smoke, "hooks", "--all", NULL };
-		if (run(argv) != 0)
+		char *before = read_text(LOG);
+		size_t at = before ? strlen(before) : 0;
+		free(before);
+		if (run(argv) != 0) {
 			logf_("    ! some package setup failed\n");
+			char *log = read_text(LOG), *names = setup_failed(log && strlen(log) >= at ? log + at : log);
+			snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
+			         "Setup failed (see /var/log/cig-install.log): %s\n"
+			         "Try again after the first boot, as root: smoke hooks %s\n",
+			         *names ? names : "some package", *names ? names : "--all");
+			free(names);
+			free(log);
+		}
 	}
 
 	/* Layer 3: every installed program signed, then smoke signs what it installs from now on */

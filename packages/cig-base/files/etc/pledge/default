@@ -20,5 +20,5 @@ skip dbus-run-session dbus-launch seatd-launch swayidle yambar
 skip doas su sudo login passwd swaylock poweroff reboot
 skip smoke cigbuild cig-* pledge rc.*
 skip gdb strace ltrace valgrind unshare nsenter bwrap
-skip chromium chromium-browser firefox librewolf thunderbird
+skip chromium chromium-browser firefox firefox-esr librewolf thunderbird
 skip seatd pipewire pipewire-launcher wireplumber pipewire-pulse dbus-daemon

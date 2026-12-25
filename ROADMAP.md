@@ -513,6 +513,8 @@ never ticked by default, in a Privacy category of the installer's component scre
 - The Privacy category also has unbound, torsocks and wireguard-tools (upstream's wg-quick with iproute2, nftables,
   openresolv, for Mullvad's, Proton's or an own server's file), and from Alpine, labelled so: KeePassXC,
   Thunderbird, LibreWolf, with their libraries apart from cig's in `/usr/lib/alpine` (decided 2026-12-24; nothing ticked by default except unbound).
+  Images in every GTK program there are read by cig's own gdk-pixbuf (2026-12-25: Alpine's needs user namespaces, and a
+  file dialog ended LibreWolf).
 - Decided (2026-12-24): both in 0.7.0, Boost comes in as a library for i2pd, flagged in `docs/sources.md`. The
   installer asks whether a ticked one starts at every boot. unbound moves into Privacy too, with other
   privacy tools; packages from Alpine carry a small "alpine" label wherever the installer lists them.
@@ -527,6 +529,7 @@ screens tested in demo mode in the dev VM; not yet in a real install)
   cable, firmware of a detected device unticked, no desktop chosen, a section left with Esc),
   optional (never asked about: Alpine packages, libre-meter, the build choices).
 - The confirmation before installing lists what was skipped or is incomplete, with its consequence.
+- The last screen names the packages whose setup failed and the command to run it again (2026-12-25; before, only the log did).
 - In the code: one table of checks (section, whether it applies on this computer, whether
   it is done, the text), used by the walk through the sections, the main menu and the last confirmation; one
   "continue anyway" mark per check in `struct state`, cleared when the step is done after all.

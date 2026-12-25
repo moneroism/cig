@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
-/* fwlog.h - which firmware files each driver loaded, from the kernel's log */
+/* fwlog.h - read from logs: which firmware files each driver loaded (the kernel's), which packages'
+ * setup failed (the installer's) */
 #ifndef FWLOG_H
 #define FWLOG_H
 
@@ -15,5 +16,9 @@ bool word_in(const char *list, const char *word);
  * name nothing. module_of(driver) returns its module's name (malloc) or NULL. Drivers may be
  * added to *dv (*n). log without such lines (or NULL): unknown, every driver keeps its list */
 void fwlog_keep(struct drv **dv, int *n, const char *log, char *(*module_of)(const char *driver));
+
+/* the packages whose setup failed, from smoke's output in the install log ("   ! <name>: setup
+ * failed"), each once, separated by spaces (malloc) */
+char *setup_failed(const char *log);
 
 #endif

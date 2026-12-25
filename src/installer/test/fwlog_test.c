@@ -109,6 +109,13 @@ int main(void)
 	CHECK(!word_in("ath9k_htc/htc_9271.fw", "htc_9271.fw"));
 	CHECK(word_in("a.fw htc_9271.fw", "htc_9271.fw"));
 
+	/* packages whose setup failed, from smoke's lines in the install log */
+	char *f = setup_failed("==> x\n   ! alpine-thunderbird: setup failed\nnote: setup failed\n"
+	                       "   ! busybox: setup failed (run: smoke hooks busybox)\n   ! the rest: setup failed\n"
+	                       "   ! dwl: setup failed\n   ! dwl: setup failed");
+	CHECK(!strcmp(f, "alpine-thunderbird dwl"));
+	CHECK(!*setup_failed("==> x\nall well\n") && !*setup_failed(NULL) && !*setup_failed("   ! : setup failed\n"));
+
 	if (!fails)
 		puts("as expected: firmware of each driver");
 	return fails != 0;

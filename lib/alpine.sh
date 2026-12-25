@@ -310,6 +310,29 @@ do_install() {
 EOF
 }
 
+# apart_pixbuf_recipe: alpine-app-gdk-pixbuf, the image loading of every GTK program there, is cig's
+# own library: PNG only, read in the program. Alpine's starts a helper for each image
+# (glycin) in a sandbox made with user namespaces, which cig's kernel refuses, and with a memory
+# limit below what hardened_malloc reserves: a file dialog then ended the program. The other
+# libraries it needs are Alpine's, as for everything in that folder
+apart_pixbuf_recipe() {
+    mkdir -p "$CIG_VAR/local/packages/alpine-app-gdk-pixbuf"
+    cat > "$CIG_VAR/local/packages/alpine-app-gdk-pixbuf/recipe" <<EOF
+# alpine-app-gdk-pixbuf - cig's gdk-pixbuf for Alpine's desktop programs (lib/alpine.sh, docs/alpine.md)
+name=alpine-app-gdk-pixbuf
+version=1
+license="GPL-3.0-or-later"
+depends="musl alpine-app-loader gdk-pixbuf alpine-app-glib alpine-app-libpng"
+style=custom
+alpine_sum=none
+do_build() { :; }
+do_install() {
+    mkdir -p "\$DEST$ALPINE_ROOT/lib"
+    ln -s /usr/lib/libgdk_pixbuf-2.0.so.0 "\$DEST$ALPINE_ROOT/lib/libgdk_pixbuf-2.0.so.0"
+}
+EOF
+}
+
 # apart_caches (a program's post_install): GTK aborts without compiled schemas. Alpine's tools
 # make them, as the build user, and root copies the result
 apart_caches() {
@@ -330,6 +353,10 @@ post_install() {
             && install -m 644 "$t/mime/mime.cache" "$V/share/mime/mime.cache" || bad=1
     fi
     rm -rf "$t"
+    # cig's image library with Alpine's GLib: everything it needs must be there, or no GTK program starts
+    if [ -e $A/lib/libgdk_pixbuf-2.0.so.0 ]; then
+        smoke _as-builder _cigbuild -- $A/lib/ld.so --list $A/lib/libgdk_pixbuf-2.0.so.0 > /dev/null || bad=1
+    fi
     return $bad
 }
 EOF
@@ -341,6 +368,11 @@ alpine_import() {
     local file2 want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra
     case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
     ALPINE_DONE="$ALPINE_DONE$want "
+    if [ -n "$ALPINE_APART" ] && [ "$want" = gdk-pixbuf ]; then
+        alpine_import glib; alpine_import libpng
+        apart_pixbuf_recipe
+        return 0
+    fi
     alpine_find P "$want" || die "$want: no such package in Alpine $ALPINE_BRANCH ($ALPINE_REPOS)"
     repo=$FOUND_REPO; rec=$FOUND_REC
     P=$(field P "$rec"); V=$(field V "$rec"); C=$(field C "$rec"); D=$(field D "$rec")
@@ -383,6 +415,7 @@ alpine_import() {
         if [ -n "$ALPINE_APART" ]; then
             case "$dn" in
                 so:libc.musl-*|pc:*|/*|musl|busybox*|alpine-baselayout*) continue ;;
+                glycin-svg) continue ;;   # the icons' wish: only of use with Alpine's gdk-pixbuf
                 cmd:*) [ ! -e "${SMOKE_ROOT:-}/usr/bin/${dn#cmd:}" ] || continue ;;
                 # two packages have this file, English only or everything, and some programs name
                 # the second: in one folder for all it is always that one

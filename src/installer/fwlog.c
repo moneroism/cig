@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
-/* fwlog.c - which firmware files each driver loaded, from the kernel's log */
+/* fwlog.c - which firmware files each driver loaded, which packages' setup failed (fwlog.h) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -138,4 +138,21 @@ void fwlog_keep(struct drv **dvp, int *np, const char *log, char *(*module_of)(c
 		}
 	}
 	free(kept);
+}
+
+char *setup_failed(const char *log)
+{
+	static const char end[] = ": setup failed";
+	char *list = xstrdup("");
+	for (const char *l = log; l && *l;) {
+		size_t len = strcspn(l, "\n"), el = sizeof(end) - 1;
+		if (len > 5 + el && !strncmp(l, "   ! ", 5) && !strncmp(l + len - el, end, el)) {
+			char *name = xasprintf("%.*s", (int)(len - 5 - el), l + 5);
+			if (!strchr(name, ' '))
+				add_word(&list, name);
+			free(name);
+		}
+		l += len + (l[len] == '\n');
+	}
+	return list;
 }
