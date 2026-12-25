@@ -51,6 +51,8 @@ is "no library folder of its own" "$(grep -c LD_LIBRARY_PATH "$DEST/usr/bin/prog
 mkdir -p "$R/lib/moz"; : > "$R/lib/moz/libxul.so"; mkdir -p "$R/share/applications"; cp "$F/usr/share/applications/p.desktop" "$R/share/applications/"; rm -r "$DEST/usr/share/applications"; apart_programs
 is "Mozilla's own folder" "$(grep LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 'export LD_LIBRARY_PATH=$A/lib/moz'
 sh -n "$DEST/usr/bin/prog"; is "start script is valid" $? 0
+printf '#!/bin/sh\necho "$QML_IMPORT_PATH $GI_TYPELIB_PATH $XDG_CONFIG_DIRS"\n' > "$R/bin/env"; chmod 755 "$R/bin/env"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=/A R=$R,; s,exec \$A,exec \$R," "$DEST/usr/bin/env"
+is "where Qt's and GNOME's modules are" "$(env -u XDG_CONFIG_DIRS sh "$DEST/usr/bin/env")" "/A/lib/qt6/qml /A/lib/girepository-1.0 /A/etc/xdg:/etc/xdg"
 printf '#!/bin/sh\necho "$PATH"\n' > "$R/bin/path"; chmod 755 "$R/bin/path"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=$R," "$DEST/usr/bin/path"
 is "image loaders' bwrap, last" "$(PATH=/usr/bin:/bin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
 is "and only once" "$(PATH=/usr/bin:/bin:/usr/lib/cig/glycin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin

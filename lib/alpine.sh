@@ -287,6 +287,7 @@ apart_programs() {
 A=$ALPINE_ROOT V=/var/lib/alpine-apps
 export XDG_DATA_DIRS="\$A/share:\$V/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export GSETTINGS_SCHEMA_DIR=\$V/schemas QT_PLUGIN_PATH=\$A/lib/qt5/plugins:\$A/lib/qt6/plugins
+export QML_IMPORT_PATH=\$A/lib/qt6/qml XDG_CONFIG_DIRS="\$A/etc/xdg:\${XDG_CONFIG_DIRS:-/etc/xdg}"
 export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-wayland}"
 export GI_TYPELIB_PATH=\$A/lib/girepository-1.0   # GNOME's programs in JavaScript and Python
 # only bwrap is there: what starts GNOME's image loaders shut in (src/pledge/glycin.c)
