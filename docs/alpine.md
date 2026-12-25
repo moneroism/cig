@@ -110,7 +110,8 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - Packages that need each other (Qt 6 has two) are taken apart: inside such a circle none names another,
   the program names them all.
 - Not from Alpine's own dependencies, but added: GTK's icons (`adwaita-icon-theme`), the image loaders for
-  HEIC and JPEG XL, and the program that makes previews for file managers.
+  HEIC and JPEG XL, the program that makes previews for file managers, and for KDE's previews Qt's plugins for
+  webp, tiff, avif, HEIC and JPEG XL.
 - The program's own settings in `/etc` lie there as usual; those of its libraries in `/usr/lib/alpine/etc`.
 - Some programs, KDE's Koko for one, do not start without a D-Bus session: `smoke add dbus`, then
   `dbus-run-session koko`. Most only warn.
