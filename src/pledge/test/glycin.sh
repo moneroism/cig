@@ -55,6 +55,8 @@ pre() { K=kept "$B" --ro-bind /usr /usr --symlink /usr//bin /bin --ro-bind-try /
     /usr/bin/sh -c "$(cat "$T/libexec/thumb")" x /tmp/gnome-desktop-file-to-thumbnail.jpg file:///tmp/gnome-desktop-file-to-thumbnail.jpg 128 /tmp/gnome-desktop-thumbnailer.png 9< "$T/all" > "$T/out" 2>&1; }
 pre "$D"; is "a preview" "$? $(cat "$D/gnome-desktop-thumbnailer.png")" "0 pixels file://$D/gnome-desktop-file-to-thumbnail.jpg 128"
 pre "$T"; is "a preview with another folder as /tmp" $? 1
+# glycin limits its memory before it starts this: no loader, no library, nothing that reserves more
+is "static" "$(LC_ALL=C readelf -lW "$B" | grep -c INTERP)" 0
 # glycin's filter is in force: this one ends the program at its first write
 printf '\040\000\000\000\000\000\000\000\025\000\000\001\001\000\000\000\006\000\000\000\000\000\000\200\006\000\000\000\000\000\377\177' > "$T/kill"
 run "$T/kill" "$L" "$T" > "$T/out"; is "glycin's filter" "$? $(cat "$T/out")" "159 "

@@ -24,8 +24,10 @@ pledge: main.c pledge.c learn.c profile.c pledge.h learn.h
 pledge-ui: ui.c pledge.c pledge.h learn.h
 	$(CC) $(CFLAGS) -pie -o $@ ui.c pledge.c $(LDFLAGS) -pie -lncursesw
 
+# static: glycin has already limited its memory, below what hardened_malloc (which musl loads into
+# dynamic programs) reserves at the start
 bwrap: glycin.c pledge.c pledge.h
-	$(CC) $(CFLAGS) -pie -o $@ glycin.c pledge.c $(LDFLAGS) -pie
+	$(CC) $(CFLAGS) -static-pie -o $@ glycin.c pledge.c $(LDFLAGS) -static-pie
 
 pledge.so: preload.c pledge.c pledge.h
 	$(CC) $(CFLAGS) -shared -o $@ preload.c pledge.c $(LDFLAGS)
