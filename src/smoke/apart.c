@@ -76,11 +76,12 @@ static void one_file(const char *top, const char *path, const char *loader)
 			memcpy(&ph, m + eh.e_phoff + (size_t)i * sizeof(ph), sizeof(ph));
 			if (ph.p_type != PT_INTERP)
 				continue;
+			char done[sizeof(theirs)] = { 0 };   /* already so: a file with two names (unzip, zipinfo) */
+			memcpy(done, loader, strlen(loader));
 			if (ph.p_filesz != sizeof(theirs) || ph.p_offset > len || ph.p_filesz > len - ph.p_offset ||
-			    memcmp(m + ph.p_offset, theirs, sizeof(theirs)))
+			    (memcmp(m + ph.p_offset, theirs, sizeof(theirs)) && memcmp(m + ph.p_offset, done, sizeof(done))))
 				die("%s: not a program for musl's loader", path);
-			memset(m + ph.p_offset, 0, sizeof(theirs));
-			memcpy(m + ph.p_offset, loader, strlen(loader));
+			memcpy(m + ph.p_offset, done, sizeof(done));
 		}
 	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), from, sizeof(from) - 1)); p += sizeof(to) - 1)
 		memcpy(p, to, sizeof(to) - 1);

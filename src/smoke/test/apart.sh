@@ -24,10 +24,12 @@ printf '#!/bin/sh\nexec /usr/lib/app/prog /usr/share/y /usr/local/z "$@"\n' > "$
 mkdir -p "$F/usr/share/own" "$F/usr/share/thumbnailers"; printf 'TryExec=/usr/bin/th\nExec=/usr/bin/th %%u\n' > "$F/usr/share/thumbnailers/t.thumbnailer"
 echo 'Exec=/usr/libexec/loader' > "$F/usr/share/glycin-loaders/2/conf.d/a.conf"
 printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\n' > "$F/usr/share/applications/p.desktop"
+ln "$F/usr/bin/prog" "$F/usr/bin/prog2"   # one file, two names (unzip, zipinfo)
 size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
 apart_place "$F" /lib/alpine/lib/ld.so
 is "loader" "$(readelf -l "$R/bin/prog" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
+is "a second name of the same file" "$(readelf -l "$R/bin/prog2" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/alp/app
 is "strings" "$(strings "$R/bin/prog" | grep gbm)" "/lib/alp/gbm /usr/lib /usr/share/x"
 is "its own data" "$(strings "$R/bin/prog" | grep -E '^/(usr/share|lib/alpsh)/' | tr '\n' ' ')" "/lib/alpsh/own/data /lib/alpsh/own /usr/share/owner/y /usr/share/fonts "
@@ -80,6 +82,8 @@ is "no circle" "$(printf 'a b c\nb c\nc\n' | alpine_uncircle a | tr '\n' ';')" "
 is "menu entry" "$(grep -c '^\(Try\)\{0,1\}Exec=prog' "$DEST/usr/share/applications/p.desktop")" 2
 printf 'Terminal=true\n' >> "$F/usr/share/applications/p.desktop"
 alpine_desktop "$F"; is "a terminal program is none" $? 1
-"$SMOKE" _apart "$R" /lib/alpine/lib/ld.so 2> /dev/null; is "a second time is refused" $? 1
+sum=$(cd "$R" && find . -type f -exec sha256sum {} + | sort | sha256sum); "$SMOKE" _apart "$R" /lib/alpine/lib/ld.so
+is "a second time changes nothing" "$? $(cd "$R" && find . -type f -exec sha256sum {} + | sort | sha256sum)" "0 $sum"
+("$SMOKE" _apart "$R" /lib/other/ld.so) 2> /dev/null; is "another loader on top is refused" $? 1
 "$SMOKE" _apart "$R" /a/path/that/is/too/long/for/it 2> /dev/null; is "a loader's path too long" $? 1
 echo "$ok of $n passed"; [ $ok = $n ]
