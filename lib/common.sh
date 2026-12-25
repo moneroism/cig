@@ -80,10 +80,13 @@ host_ok() {
 
 # fetch <url> <file>: an HTTPS download from an allowed host, whole or not at all (a broken
 # download never leaves a file that a later run would checksum)
+# Three more tries when the server does not answer, stalls for a minute or is busy: an Alpine desktop
+# is hundreds of downloads. A "not found" is final at once
 fetch() {
     local url=$1 out=$2
     host_ok "$url"
-    if curl -fL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 30 -o "$out.part" "$url"; then
+    if curl -fL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 30 \
+            --retry 3 --speed-limit 100 --speed-time 60 -o "$out.part" "$url"; then
         mv "$out.part" "$out"
         return 0
     fi
