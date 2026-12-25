@@ -1184,11 +1184,14 @@ static int hooks(int argc, char **argv)
 	struct strv names = { 0 };
 	int failed = 0;
 	if (argc == 1 && !strcmp(argv[0], "--all")) {
-		/* busybox first: its hook creates the command links the others use */
-		if (inv_get("busybox"))
-			sv_push(&names, "busybox");
+		/* busybox first: its hook creates the command links the others use; then cig-base,
+		 * whose hook makes the build user that Alpine's desktop programs need in theirs */
+		static const char *const first[] = { "busybox", "cig-base" };
+		for (size_t i = 0; i < 2; i++)
+			if (inv_get(first[i]))
+				sv_push(&names, first[i]);
 		for (size_t i = 0; i < inv_count(); i++)
-			if (strcmp(inv_at(i)->name, "busybox"))
+			if (strcmp(inv_at(i)->name, first[0]) && strcmp(inv_at(i)->name, first[1]))
 				sv_push(&names, inv_at(i)->name);
 	} else {
 		for (int i = 0; i < argc; i++)

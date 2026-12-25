@@ -274,6 +274,8 @@ A=$ALPINE_ROOT V=/var/lib/alpine-apps
 export XDG_DATA_DIRS="\$A/share:\$V/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export GSETTINGS_SCHEMA_DIR=\$V/schemas QT_PLUGIN_PATH=\$A/lib/qt5/plugins:\$A/lib/qt6/plugins
 export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-wayland}"
+# ICU looks for its data only where Alpine has it (Thunderbird crashes without)
+for d in \$A/share/icu/*/icudt*.dat; do [ ! -f "\$d" ] || export ICU_DATA="\${d%/*}"; done
 $own
 exec \$A/bin/${f##*/} "\$@"
 EOF
@@ -313,21 +315,22 @@ EOF
 apart_caches() {
     cat <<'EOF'
 post_install() {
-    local A=/usr/lib/alpine V=/var/lib/alpine-apps t f
+    local A=/usr/lib/alpine V=/var/lib/alpine-apps t bad=0
     t=$(mktemp -d) || return 1
-    chown _cigbuild "$t" && chmod 755 "$t"
+    chown _cigbuild "$t" && chmod 755 "$t" || { rm -rf "$t"; return 1; }
     mkdir -p "$V/schemas" "$V/share/mime"
     if [ -x $A/bin/glib-compile-schemas ] && [ -d $A/share/glib-2.0/schemas ]; then
-        smoke _as-builder _cigbuild -- $A/bin/glib-compile-schemas --targetdir="$t" $A/share/glib-2.0/schemas
-        [ ! -f "$t/gschemas.compiled" ] || [ -L "$t/gschemas.compiled" ] \
-            || install -m 644 "$t/gschemas.compiled" "$V/schemas/gschemas.compiled"
+        smoke _as-builder _cigbuild -- $A/bin/glib-compile-schemas --targetdir="$t" $A/share/glib-2.0/schemas \
+            && [ ! -L "$t/gschemas.compiled" ] \
+            && install -m 644 "$t/gschemas.compiled" "$V/schemas/gschemas.compiled" || bad=1
     fi
     if [ -x $A/bin/update-mime-database ] && [ -d $A/share/mime/packages ]; then
-        smoke _as-builder _cigbuild -- sh -c "mkdir $t/mime && cp -rL $A/share/mime/packages $t/mime/ && $A/bin/update-mime-database $t/mime" > /dev/null 2>&1
-        [ ! -f "$t/mime/mime.cache" ] || [ -L "$t/mime/mime.cache" ] \
-            || install -m 644 "$t/mime/mime.cache" "$V/share/mime/mime.cache"
+        smoke _as-builder _cigbuild -- sh -c "mkdir $t/mime && cp -rL $A/share/mime/packages $t/mime/ && $A/bin/update-mime-database $t/mime" > /dev/null 2>&1 \
+            && [ ! -L "$t/mime/mime.cache" ] \
+            && install -m 644 "$t/mime/mime.cache" "$V/share/mime/mime.cache" || bad=1
     fi
     rm -rf "$t"
+    return $bad
 }
 EOF
 }

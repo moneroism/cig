@@ -45,6 +45,25 @@ is "no library folder of its own" "$(grep -c LD_LIBRARY_PATH "$DEST/usr/bin/prog
 mkdir -p "$R/lib/moz"; : > "$R/lib/moz/libxul.so"; mkdir -p "$R/share/applications"; cp "$F/usr/share/applications/p.desktop" "$R/share/applications/"; rm -r "$DEST/usr/share/applications"; apart_programs
 is "Mozilla's own folder" "$(grep LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 'export LD_LIBRARY_PATH=$A/lib/moz'
 sh -n "$DEST/usr/bin/prog"; is "start script is valid" $? 0
+# ICU's data: the start script says where it is, and nothing when there is none
+printf '#!/bin/sh\necho "$ICU_DATA"\n' > "$R/bin/icu"; chmod 755 "$R/bin/icu"; apart_programs
+sed -i "s,^A=/usr/lib/alpine,A=$R," "$DEST/usr/bin/icu"
+is "no ICU data" "$(env -u ICU_DATA sh "$DEST/usr/bin/icu")" ""
+mkdir -p "$R/share/icu/78.1"; : > "$R/share/icu/78.1/icudt78l.dat"
+is "ICU data" "$(sh "$DEST/usr/bin/icu")" "$R/share/icu/78.1"
+# the setup says so when GTK's settings could not be compiled (no build user yet: 0.7.0's installer)
+mkdir -p "$R/share/glib-2.0/schemas" "$R/share/mime/packages"
+printf '#!/bin/sh\nexit 1\n' > "$R/bin/glib-compile-schemas"; cp "$R/bin/glib-compile-schemas" "$R/bin/update-mime-database"; chmod 755 "$R"/bin/*
+caches() (
+    eval "$(apart_caches | sed "s,A=/usr/lib/alpine V=/var/lib/alpine-apps,A=$R V=$T/var,")"
+    local owner=$1 tools=$2
+    chown() { return $owner; }
+    smoke() { [ $tools = 0 ] || return 1; case "$*" in *mime*) mkdir "$t/mime"; echo m > "$t/mime/mime.cache" ;; *) echo s > "$t/gschemas.compiled" ;; esac; }
+    post_install
+)
+caches 1 0; is "setup without a build user" $? 1
+caches 0 1; is "setup whose tools fail" $? 1
+caches 0 0; is "setup" "$? $(cat "$T/var/schemas/gschemas.compiled" "$T/var/share/mime/mime.cache" | tr -d '\n')" "0 sm"
 is "menu entry" "$(grep -c '^\(Try\)\{0,1\}Exec=prog' "$DEST/usr/share/applications/p.desktop")" 2
 printf 'Terminal=true\n' >> "$F/usr/share/applications/p.desktop"
 alpine_desktop "$F"; is "a terminal program is none" $? 1

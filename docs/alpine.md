@@ -89,7 +89,7 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - For that, two things in Alpine's binaries are changed after all checks, when the package is made
   (`src/smoke/apart.c`): the loader's path, and `/usr/lib/` becomes `/lib/alp/`, a link to
   `/usr/lib/alpine/lib`.
-- `/usr/bin/<program>` is a small script that sets where GTK and Qt find their data.
+- `/usr/bin/<program>` is a small script that sets where GTK, Qt and ICU find their data.
 - GTK's settings and the list of file types are compiled into `/var/lib/alpine-apps` at the
   installation, by Alpine's tools running as the build user.
 - **LibreWolf runs without hardened_malloc**: it crashes with it at the start. It uses Alpine's own
