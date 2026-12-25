@@ -1,0 +1,53 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+#
+# test/apart.sh [<smoke>]: Alpine's desktop programs kept apart (lib/alpine.sh, src/smoke/apart.c):
+# where the files of a made-up Alpine package go, and what is changed in them. Needs cc
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); CIG_REPO=$(cd "$HERE/../../.." && pwd)
+SMOKE=${1:-$HERE/../smoke}; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+n=0 ok=0
+is() { n=$((n + 1)); if [ "$2" = "$3" ]; then ok=$((ok + 1)); else echo "FAIL $1: got '$2', want '$3'"; fi; }
+die() { echo "die: $*"; exit 1; }
+. "$CIG_REPO/lib/fixlinks.sh"; . "$CIG_REPO/lib/alpine.sh"
+name=test DEST=$T/dest F=$T/from R=$T/dest/usr/lib/alpine
+mkdir -p "$F"/usr/{bin,lib/app,share/applications,share/man,libexec} "$F"/lib "$F"/usr/share/glycin-loaders/2/conf.d
+cat > "$T/p.c" <<'C'
+#include <stdio.h>
+int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); return 0; }
+C
+cc -o "$F/usr/bin/prog" "$T/p.c" -Wl,--dynamic-linker=/lib/ld-musl-x86_64.so.1 -Wl,-rpath,/usr/lib/app || exit 1
+echo lib > "$F/lib/liba.so.1"; ln -s ../../lib/liba.so.1 "$F/usr/lib/liba.so"; ln -s liba.so.1 "$F/lib/liba.so.0"
+ln -s /usr/bin/prog "$F/usr/lib/app/prog"; echo '/usr/lib/text' > "$F/usr/share/plain"; chmod 755 "$F/usr/share/plain"
+printf '#!/bin/sh\nexec /usr/lib/app/prog /usr/share/y /usr/local/z "$@"\n' > "$F/usr/bin/script"; chmod 755 "$F/usr/bin/script"
+echo 'Exec=/usr/libexec/loader' > "$F/usr/share/glycin-loaders/2/conf.d/a.conf"
+printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\n' > "$F/usr/share/applications/p.desktop"
+size=$(stat -c %s "$F/usr/bin/prog")
+alpine_desktop "$F"; is "a desktop program" $? 0
+apart_place "$F" /lib/alpine/lib/ld.so
+is "loader" "$(readelf -l "$R/bin/prog" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
+is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/alp/app
+is "strings" "$(strings "$R/bin/prog" | grep gbm)" "/lib/alp/gbm /usr/lib /usr/share/x"
+is "same size" "$(stat -c %s "$R/bin/prog")" "$size"
+is "/lib and /usr/lib are one" "$(cat "$R/lib/liba.so.1")" lib
+is "relative link to /lib" "$(readlink "$R/lib/liba.so")" /usr/lib/alpine/lib/liba.so.1
+is "link next to it" "$(readlink "$R/lib/liba.so.0")" liba.so.1
+is "absolute link" "$(readlink "$R/lib/app/prog")" /usr/lib/alpine/bin/prog
+is "script" "$(tail -n 1 "$R/bin/script")" 'exec /usr/lib/alpine/lib/app/prog /usr/lib/alpine/share/y /usr/local/z "$@"'
+is "a text file stays" "$(cat "$R/share/plain")" /usr/lib/text
+is "image loaders" "$(cat "$R"/share/glycin-loaders/2/conf.d/a.conf)" Exec=/usr/lib/alpine/libexec/loader
+is "no manual pages" "$([ -e "$R/share/man" ] && echo there)" ""
+mv "$R/lib" "$T/lib"; (set -e; apart_programs); is "a package without libraries" $? 0; mv "$T/lib" "$R/lib"
+mv "$DEST/usr/share/applications" "$R/share/"; apart_programs
+is "start script" "$(tail -n 1 "$DEST/usr/bin/prog")" 'exec $A/bin/prog "$@"'
+is "no library folder of its own" "$(grep -c LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 0
+mkdir -p "$R/lib/moz"; : > "$R/lib/moz/libxul.so"; mkdir -p "$R/share/applications"; cp "$F/usr/share/applications/p.desktop" "$R/share/applications/"; rm -r "$DEST/usr/share/applications"; apart_programs
+is "Mozilla's own folder" "$(grep LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 'export LD_LIBRARY_PATH=$A/lib/moz'
+sh -n "$DEST/usr/bin/prog"; is "start script is valid" $? 0
+is "menu entry" "$(grep -c '^\(Try\)\{0,1\}Exec=prog' "$DEST/usr/share/applications/p.desktop")" 2
+printf 'Terminal=true\n' >> "$F/usr/share/applications/p.desktop"
+alpine_desktop "$F"; is "a terminal program is none" $? 1
+"$SMOKE" _apart "$R" /lib/alpine/lib/ld.so 2> /dev/null; is "a second time is refused" $? 1
+"$SMOKE" _apart "$R" /a/path/that/is/too/long/for/it 2> /dev/null; is "a loader's path too long" $? 1
+echo "$ok of $n passed"; [ $ok = $n ]

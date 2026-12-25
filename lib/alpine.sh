@@ -15,6 +15,11 @@
 # SHA-256 and unpacks it again with the same checks; cigbuild builds it like any package and
 # smoke installs, audits and removes it. Libraries the system has come from its own
 # packages, the others from Alpine (imported too).
+#
+# A desktop program (its .desktop file has no Terminal=true) is kept apart: everything it needs
+# comes from Alpine, as alpine-app-<name>, below /usr/lib/alpine. cig's libraries of the same names
+# are built with other options (no X11, no GLX, no LLVM): half of each fitted neither. Its programs use a loader
+# there with its own library list (src/smoke/apart.c), so cig's programs never see these.
 
 ALPINE_MIRROR=${CIG_ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}
 ALPINE_BRANCH=${CIG_ALPINE_BRANCH:-v3.24}
@@ -171,30 +176,221 @@ own_libs() {
     [ $n -gt 0 ]
 }
 
-ALPINE_DONE=" "
+# Programs that cannot run with hardened_malloc, by Alpine package name: they get Alpine's own
+# loader, which knows no /etc/ld-musl-x86_64.preload. Everything else keeps it (developer,
+# 2026-12-24: only LibreWolf, whose own allocator then gets memory that is not its own)
+ALPINE_NO_HARDENED_MALLOC="librewolf"
+ALPINE_ROOT=/usr/lib/alpine      # known to src/smoke/apart.c too
+
+# alpine_name <Alpine's name>: the package here (the program asked for is always alpine-<name>)
+alpine_name() {
+    local x; x=$(tr 'A-Z' 'a-z' <<< "$1")
+    if [ -n "$ALPINE_APART" ] && [ "$1" != "$ALPINE_TOP" ]; then echo "alpine-app-$x"; else echo "alpine-$x"; fi
+}
+
+# alpine_desktop <folder>: does this package hold a desktop program?
+alpine_desktop() {
+    local f
+    for f in "$1"/usr/share/applications/*.desktop; do
+        [ -f "$f" ] && ! grep -qi '^Terminal=true' "$f" && return 0
+    done
+    return 1
+}
+
+# alpine_extras: what Alpine's own package manager would add to the packages in ALPINE_DONE: those
+# whose install_if (i:) are all there; and Qt's Wayland part, since cig has no X11
+alpine_extras() {
+    local r
+    case "$ALPINE_DONE" in *" qt5-qtwayland "*) ;; *" qt5-qtbase-x11 "*) echo qt5-qtwayland ;; esac
+    case "$ALPINE_DONE" in *" qt6-qtwayland "*) ;; *" qt6-qtbase-x11 "*) echo qt6-qtwayland ;; esac
+    for r in $ALPINE_REPOS; do
+        alpine_index "$r" > /dev/null
+        awk -v have="$ALPINE_DONE" 'BEGIN { n = split(have, a, " "); for (k = 1; k <= n; k++) h[a[k]] = 1 }
+            function out(k, m, q) {
+                if (i == "" || (P in h)) return
+                m = split(i, q, " ")
+                for (k = 1; k <= m; k++) { sub(/[=<>~].*/, "", q[k]); if (!(q[k] in h)) return }
+                print P
+            }
+            /^P:/ { P = substr($0, 3); i = "" }
+            /^i:/ { i = substr($0, 3) }
+            /^$/ { out(); i = "" }
+            END { out() }' "$ALPINE_IDX"
+    done
+}
+
+# apart_place <unpacked files> <loader>: into $DEST below $ALPINE_ROOT, with /lib and /usr/lib as
+# one lib and all programs in bin; links, scripts and binaries then name that folder
+apart_place() {
+    local from=$1 loader=$2 R=$DEST$ALPINE_ROOT d l t
+    _apart_path() {
+        case "$1" in
+            /usr/lib/*) echo "$ALPINE_ROOT/lib/${1#/usr/lib/}" ;;
+            /lib/*) echo "$ALPINE_ROOT/lib/${1#/lib/}" ;;
+            /usr/bin/*|/usr/sbin/*|/bin/*|/sbin/*) echo "$ALPINE_ROOT/bin/${1##*bin/}" ;;
+            /usr/libexec/*|/usr/share/*) echo "$ALPINE_ROOT/${1#/usr/}" ;;
+            /etc/*) echo "$ALPINE_ROOT$1" ;;
+            *) echo "$1" ;;
+        esac
+    }
+    while read -r l; do
+        t=$(readlink "$l")
+        case "$t" in
+            /*) ;;
+            */*) t=$(_normpath "$(dirname "${l#"$from"}")/$t") ;;
+            *) continue ;;   # next to it
+        esac
+        ln -sfn "$(_apart_path "$t")" "$l"
+    done < <(find "$from" -type l)
+    mkdir -p "$R"
+    for d in usr/lib:lib lib:lib usr/bin:bin bin:bin usr/sbin:bin sbin:bin usr/libexec:libexec usr/share:share etc:etc; do
+        [ -d "$from/${d%:*}" ] || continue
+        mkdir -p "$R/${d#*:}"
+        cp -a "$from/${d%:*}/." "$R/${d#*:}/"
+    done
+    rm -rf "$R"/share/{doc,man,info,gtk-doc}
+    while read -r l; do
+        case "$(head -c 2 "$l" | tr -d '\000')" in '#!') ;; *) continue ;; esac
+        sed -i "2,\$s,/usr/\(lib\|libexec\|share\|bin\)/,$ALPINE_ROOT/\1/,g" "$l"
+    done < <(find "$R" -type f -perm -100)
+    for l in "$R"/share/glycin-loaders/*/conf.d/*.conf; do
+        [ ! -f "$l" ] || sed -i "s,/usr/libexec/,$ALPINE_ROOT/libexec/," "$l"
+    done
+    "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
+}
+
+# apart_programs: /usr/bin/<program> for each of the package's own, and its menu entries
+apart_programs() {
+    local f own R=$DEST$ALPINE_ROOT
+    mkdir -p "$DEST/usr/bin"
+    # Mozilla's programs load libraries from a folder of their own
+    own=$(cd "$R/lib" 2>/dev/null && for f in */libxul.so; do [ ! -f "$f" ] || echo "export LD_LIBRARY_PATH=\$A/lib/${f%/*}"; done) || own=
+    for f in "$R"/bin/*; do
+        [ -f "$f" ] && [ -x "$f" ] || continue
+        cat > "$DEST/usr/bin/${f##*/}" <<EOF
+#!/bin/sh
+# ${f##*/} from Alpine Linux, with its own libraries in $ALPINE_ROOT (docs/alpine.md)
+A=$ALPINE_ROOT V=/var/lib/alpine-apps
+export XDG_DATA_DIRS="\$A/share:\$V/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export GSETTINGS_SCHEMA_DIR=\$V/schemas QT_PLUGIN_PATH=\$A/lib/qt5/plugins:\$A/lib/qt6/plugins
+export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-wayland}"
+$own
+exec \$A/bin/${f##*/} "\$@"
+EOF
+        chmod 755 "$DEST/usr/bin/${f##*/}"
+    done
+    if [ -d "$R/share/applications" ]; then
+        mkdir -p "$DEST/usr/share"
+        mv "$R/share/applications" "$DEST/usr/share/"
+        sed -i "s,^\(Try\)\{0\,1\}Exec=/usr/bin/,\1Exec=," "$DEST"/usr/share/applications/*.desktop
+    fi
+}
+
+# apart_loader_recipe: alpine-app-loader, the folder's loader (cig's musl under another name) and
+# its library list
+apart_loader_recipe() {
+    mkdir -p "$CIG_VAR/local/packages/alpine-app-loader"
+    cat > "$CIG_VAR/local/packages/alpine-app-loader/recipe" <<EOF
+# alpine-app-loader - what Alpine's desktop programs start with (lib/alpine.sh, docs/alpine.md)
+name=alpine-app-loader
+version=1
+license="GPL-3.0-or-later"
+depends="musl"
+style=custom
+alpine_sum=none
+do_build() { :; }
+do_install() {
+    mkdir -p "\$DEST$ALPINE_ROOT/lib" "\$DEST$ALPINE_ROOT/etc"
+    ln -s /usr/lib/libc.so "\$DEST$ALPINE_ROOT/lib/ld.so"
+    echo $ALPINE_ROOT/lib > "\$DEST$ALPINE_ROOT/etc/ld-musl-x86_64.path"
+    ln -s alpine/lib "\$DEST/usr/lib/alp"
+}
+EOF
+}
+
+# apart_caches (a program's post_install): GTK aborts without compiled schemas. Alpine's tools
+# make them, as the build user, and root copies the result
+apart_caches() {
+    cat <<'EOF'
+post_install() {
+    local A=/usr/lib/alpine V=/var/lib/alpine-apps t f
+    t=$(mktemp -d) || return 1
+    chown _cigbuild "$t" && chmod 755 "$t"
+    mkdir -p "$V/schemas" "$V/share/mime"
+    if [ -x $A/bin/glib-compile-schemas ] && [ -d $A/share/glib-2.0/schemas ]; then
+        smoke _as-builder _cigbuild -- $A/bin/glib-compile-schemas --targetdir="$t" $A/share/glib-2.0/schemas
+        [ ! -f "$t/gschemas.compiled" ] || [ -L "$t/gschemas.compiled" ] \
+            || install -m 644 "$t/gschemas.compiled" "$V/schemas/gschemas.compiled"
+    fi
+    if [ -x $A/bin/update-mime-database ] && [ -d $A/share/mime/packages ]; then
+        smoke _as-builder _cigbuild -- sh -c "mkdir $t/mime && cp -rL $A/share/mime/packages $t/mime/ && $A/bin/update-mime-database $t/mime" > /dev/null 2>&1
+        [ ! -f "$t/mime/mime.cache" ] || [ -L "$t/mime/mime.cache" ] \
+            || install -m 644 "$t/mime/mime.cache" "$V/share/mime/mime.cache"
+    fi
+    rm -rf "$t"
+}
+EOF
+}
+
+ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=
 # alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
 alpine_import() {
-    local file2 want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t
+    local file2 want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra
     case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
     ALPINE_DONE="$ALPINE_DONE$want "
     alpine_find P "$want" || die "$want: no such package in Alpine $ALPINE_BRANCH ($ALPINE_REPOS)"
     repo=$FOUND_REPO; rec=$FOUND_REC
     P=$(field P "$rec"); V=$(field V "$rec"); C=$(field C "$rec"); D=$(field D "$rec")
     L=$(field L "$rec"); T=$(field T "$rec")
-    ! own_libs "$rec" || die "$P: cig has these libraries itself: smoke add gcc-libs"
+    [ -n "$ALPINE_APART" ] || ! own_libs "$rec" || die "$P: cig has these libraries itself: smoke add gcc-libs"
     [ "$(field A "$rec")" = x86_64 ] || [ "$(field A "$rec")" = noarch ] || die "$P: not for x86_64"
     case "$P$V" in *[!A-Za-z0-9+._-]*) die "$P $V: odd characters" ;; esac
     # these go into a recipe that cigbuild sources as root: nothing the shell would act on
     case "$L" in *[!A-Za-z0-9\ +._:\(\)-]*) L="LicenseRef-unknown (Alpine's text had odd characters)" ;; esac
     [[ "$C" =~ ^Q1[A-Za-z0-9+/]+=*$ ]] || die "$P: odd checksum field in Alpine's index"
-    n="alpine-$(tr 'A-Z' 'a-z' <<< "$P")"
+
+    # the package itself: checked now, pinned in the recipe, checked again at build time
+    file="$P-$V.apk"
+    url="$ALPINE_MIRROR/$ALPINE_BRANCH/$repo/x86_64/$file"
+    mkdir -p "$CIG_VAR/sources"
+    if [ ! -s "$CIG_VAR/sources/$file" ]; then
+        info "$P: downloading $file (Alpine $ALPINE_BRANCH $repo)"
+        fetch "$url" "$CIG_VAR/sources/$file" || die "download failed: $url"
+    fi
+    t=$(mktemp -d)
+    if ! (alpine_unpack "$CIG_VAR/sources/$file" "$C" "$t/files"); then
+        rm -rf "$t" "$CIG_VAR/sources/$file"
+        die "$file failed its checks: deleted"
+    fi
+    if [ "$P" = "$ALPINE_TOP" ] && alpine_desktop "$t/files"; then
+        ALPINE_APART=1
+        apart_loader_recipe
+        info "$P is a desktop program: its libraries come from Alpine too, apart from cig's, in $ALPINE_ROOT"
+    fi
+    rm -rf "$t"
+    sum=$(sha256sum "$CIG_VAR/sources/$file" | cut -d' ' -f1)
+    n=$(alpine_name "$P")
 
     # dependencies: cig's own where this system has them, Alpine's otherwise (the system is
-    # SMOKE_ROOT's when set: the installer imports for the new system)
-    deps=""
+    # SMOKE_ROOT's when set: the installer imports for the new system). Apart: all Alpine's but musl
+    deps="${ALPINE_APART:+musl alpine-app-loader}"
     for d in $D; do
         case "$d" in '!'*) continue ;; esac
         dn=${d%%[=<>~]*}
+        if [ -n "$ALPINE_APART" ]; then
+            case "$dn" in
+                so:libc.musl-*|pc:*|/*|musl|busybox*|alpine-baselayout*) continue ;;
+                cmd:*) [ ! -e "${SMOKE_ROOT:-}/usr/bin/${dn#cmd:}" ] || continue ;;
+                # two packages have this file, English only or everything, and some programs name
+                # the second: in one folder for all it is always that one
+                icu-data|icu-data-en) dn=icu-data-full ;;
+            esac
+            if alpine_find P "$dn"; then prov=$dn
+            elif alpine_find p "$dn"; then prov=$(field P "$FOUND_REC")
+            else die "$P needs $dn: nothing in Alpine provides it"; fi
+            alpine_import "$prov"; deps="$deps $(alpine_name "$prov")"
+            continue
+        fi
         case "$dn" in
             so:libc.musl-*) deps="$deps musl" ;;
             so:*)
@@ -224,23 +420,17 @@ alpine_import() {
                 fi ;;
         esac
     done
+    loader=/lib/alpine/lib/ld.so
+    if [ -n "$ALPINE_APART" ] && [ "$P" = "$ALPINE_TOP" ]; then
+        while extra=$(alpine_extras | head -n1); [ -n "$extra" ]; do   # one may bring the next
+            alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
+        done
+        case " $ALPINE_NO_HARDENED_MALLOC " in *" $P "*)
+            loader=/lib/alpine/lib/ldp.so
+            alpine_import musl; deps="$deps alpine-app-musl" ;;
+        esac
+    fi
     deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
-
-    # the package itself: checked now, pinned in the recipe, checked again at build time
-    file="$P-$V.apk"
-    url="$ALPINE_MIRROR/$ALPINE_BRANCH/$repo/x86_64/$file"
-    mkdir -p "$CIG_VAR/sources"
-    if [ ! -s "$CIG_VAR/sources/$file" ]; then
-        info "$n: downloading $file (Alpine $ALPINE_BRANCH $repo)"
-        fetch "$url" "$CIG_VAR/sources/$file" || die "download failed: $url"
-    fi
-    t=$(mktemp -d)
-    if ! (alpine_unpack "$CIG_VAR/sources/$file" "$C" "$t/files"); then
-        rm -rf "$t" "$CIG_VAR/sources/$file"
-        die "$file failed its checks: deleted"
-    fi
-    rm -rf "$t"
-    sum=$(sha256sum "$CIG_VAR/sources/$file" | cut -d' ' -f1)
 
     # packed earlier, when this system had other libraries: the package must name today's
     file2="$CIG_VAR/pkgs/$n-${V//-/_}-1.tar.gz"
@@ -265,8 +455,19 @@ noextract=1
 style=custom
 alpine_sum="$C"
 do_build() { :; }
-do_install() { alpine_unpack "\$CIG_VAR/sources/$file" "\$alpine_sum" "\$DEST"; }
 EOF
+    if [ -z "$ALPINE_APART" ]; then
+        echo "do_install() { alpine_unpack \"\$CIG_VAR/sources/$file\" \"\$alpine_sum\" \"\$DEST\"; }"
+    else
+        echo "nostrip=1"
+        echo "do_install() {"
+        echo "    alpine_unpack \"\$CIG_VAR/sources/$file\" \"\$alpine_sum\" \"\$WORK/apk\""
+        echo "    apart_place \"\$WORK/apk\" $loader"
+        [ "$P" != musl ] || echo "    ln -s ld-musl-x86_64.so.1 \"\$DEST$ALPINE_ROOT/lib/ldp.so\""
+        [ "$P" != "$ALPINE_TOP" ] || echo "    apart_programs"
+        echo "}"
+        [ "$P" != "$ALPINE_TOP" ] || apart_caches
+    fi >> "$CIG_VAR/local/packages/$n/recipe"
     info "$n: recipe $CIG_VAR/local/packages/$n/recipe (depends: ${deps:-nothing})"
 }
 
@@ -280,7 +481,10 @@ alpine_main() {
         done
         return 0
     fi
-    for p in "$@"; do alpine_import "$p"; done
+    for p in "$@"; do
+        ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$p
+        alpine_import "$p"
+    done
     for p in "$@"; do pkg_build "alpine-$(tr 'A-Z' 'a-z' <<< "$p")"; done
     [ -n "${CIG_ALPINE_QUIET:-}" ] ||   # smoke add installs it itself
         echo "Install with: smoke add$(for p in "$@"; do printf ' alpine-%s' "$(tr 'A-Z' 'a-z' <<< "$p")"; done)"

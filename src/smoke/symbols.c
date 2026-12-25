@@ -183,7 +183,8 @@ static struct obj *obj_read(const char *path)
 	return o;
 }
 
-/* the library name, needed by o in the program top: from its RUNPATH, the program's, /usr/lib */
+/* the library name, needed by o in the program top: from its RUNPATH, the program's, /usr/lib
+ * (or Alpine's folder) */
 static struct obj *library(const struct obj *o, const struct obj *top, const char *name)
 {
 	char *at = musl_itself(name) ? root_resolve("/usr/lib/libc.so") : NULL;
@@ -200,8 +201,13 @@ static struct obj *library(const struct obj *o, const struct obj *top, const cha
 				at = root_resolve(in);
 			free(in); free(dir);
 		}
+	if (!at && strstr(o->path, "/lib/alpine/")) {   /* next to it (Mozilla's programs) */
+		char *dir = dir_name(o->path), *in = xasprintf("%s/%s", dir, name);
+		at = root_resolve(in);
+		free(in); free(dir);
+	}
 	if (!at) {
-		char *in = *name == '/' ? xstrdup(name) : xasprintf("/usr/lib/%s", name);
+		char *in = *name == '/' ? xstrdup(name) : xasprintf("%s/%s", lib_folder(top->path), name);
 		at = root_resolve(in);
 		free(in);
 	}

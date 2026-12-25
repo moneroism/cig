@@ -10,7 +10,7 @@ default. None of them makes a computer anonymous by being installed.
 | `torsocks` | `torsocks <program>`: sends a program without a proxy setting through Tor | programs that make their own system calls (Go) or are linked statically go around it |
 | `wireguard-tools` | VPN from a provider's or your own config file | the provider sees what your network's operator saw before |
 | `unbound` | local DNS resolver with DNSSEC, by default DNS over TLS | the DNS server it asks still sees the names |
-| `keepassxc`, `numberstation`, `thunderbird`, `librewolf` | passwords, authenticator codes, mail, browser | from Alpine Linux, not compiled by cig ([alpine.md](alpine.md)); Alpine's stable release can be months behind on the last two, security fixes included |
+| `keepassxc`, `thunderbird`, `librewolf` | passwords and authenticator codes, mail, browser | from Alpine Linux, not compiled by cig ([alpine.md](alpine.md)); Alpine's stable release can be months behind on the last two, security fixes included. LibreWolf runs without hardened_malloc: it crashes with it |
 
 Tor and I2P run in the background. The installer asks whether a chosen one starts at every boot.
 Later: `ln -s /etc/sv/tor /etc/service/` starts it now and at every boot, removing that link ends it.
@@ -39,4 +39,6 @@ its setup says so, and `cigbuild rebuild linux` and a restart add it.
 - **Mullvad Browser, Tor Browser**: their builds are made for glibc. A build of cig's own would work against
   their purpose: its few users would stand out from everyone else. Another browser through Tor's proxy
   hides the address, but it does not look like Tor Browser to a website.
+- **Numberstation** (authenticator codes): Alpine's build did not start on cig; KeePassXC shows such codes too.
+  For codes apart from the passwords, use a second KeePass file.
 - **KeePassDX, K-9 Mail** are Android apps; KeePassXC and Thunderbird are the desktop counterparts.

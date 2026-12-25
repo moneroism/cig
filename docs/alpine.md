@@ -40,7 +40,7 @@ its libraries decide what else comes from Alpine, and the local recipes stay in 
 `/var/cig/local/packages`. One that fails is skipped and named at the end, like a component.
 Answers file: `alpine = jq htop`.
 A few are also listed under **Components** in their category, labelled "alpine" and never ticked by
-default (`alpine-featured`: KeePassXC, Numberstation, Thunderbird, LibreWolf under Privacy). Both need Alpine's key on the medium and a network connection
+default (`alpine-featured`: KeePassXC, Thunderbird, LibreWolf under Privacy). Both need Alpine's key on the medium and a network connection
 during the install.
 
 ## What is checked
@@ -73,6 +73,31 @@ Any mismatch stops with a message, and a package that fails is deleted.
 | any other package name | Alpine's, imported too |
 | a name another package provides (`pkgconfig`: `pkgconf`) | that package |
 | `pc:…` | ignored (only for building) |
+
+## Desktop programs are kept apart
+
+A package with a menu entry that is not for a terminal is a desktop program. cig builds the big
+desktop libraries (Mesa, cairo, libdrm, ...) with fewer options than Alpine, so such a program does
+not work with cig's. It gets all its libraries from Alpine, in a folder of its own:
+
+- Everything it needs is imported as `alpine-app-<name>` and lies in `/usr/lib/alpine`; several
+  programs share it. KeePassXC, Thunderbird and LibreWolf together take about 1.1 GB.
+  Only musl is cig's.
+- The programs in there start with `/lib/alpine/lib/ld.so`: cig's musl under another name, which
+  makes musl read the library list `/usr/lib/alpine/etc/ld-musl-x86_64.path`. cig's own programs
+  never see these libraries, not even when one of Alpine's programs starts them.
+- For that, two things in Alpine's binaries are changed after all checks, when the package is made
+  (`src/smoke/apart.c`): the loader's path, and `/usr/lib/` becomes `/lib/alp/`, a link to
+  `/usr/lib/alpine/lib`.
+- `/usr/bin/<program>` is a small script that sets where GTK and Qt find their data.
+- GTK's settings and the list of file types are compiled into `/var/lib/alpine-apps` at the
+  installation, by Alpine's tools running as the build user.
+- **LibreWolf runs without hardened_malloc**: it crashes with it at the start. It uses Alpine's own
+  musl, which does not load it. This is the only exception (`ALPINE_NO_HARDENED_MALLOC` in
+  `lib/alpine.sh`); every other program keeps hardened_malloc.
+- Updates of these libraries come only with `smoke add <program>` again, like for all of Alpine's.
+
+`src/smoke/test/apart.sh` tests this.
 
 Alpine's install scripts (`.pre-install`, `.post-install`, …) are **not run**. cigbuild names
 them, so you can see what a package expected: usually a system user, sometimes a cache to build.
@@ -111,7 +136,8 @@ A newer Alpine version of a package: run `smoke add <name>` (or `cigbuild alpine
 
 - x86_64 and `noarch` packages only.
 - Alpine's libraries can clash with cig's: two packages may not ship the same file. If cig has
-  the library, cig's is used, so this happens only with a package that bundles one.
+  the library, cig's is used, so this happens only with a package that bundles one. Desktop
+  programs cannot clash: they are kept apart.
 - Alpine builds with its own options: none of cig's (no LLVM in Mesa, curl HTTP(S) only, …).
 - Layer 3 (when it signs files) will treat these like any other package files.
 - Needs `openssl` (installed with `curl`).

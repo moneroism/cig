@@ -164,6 +164,10 @@ bool musl_itself(const char *name);
 /* symbols.c */
 void missing_symbols(const char *path, struct strv *out);
 
+/* apart.c: Alpine's desktop programs, with their own libraries in /usr/lib/alpine */
+const char *lib_folder(const char *path);
+int apart(const char *dir, const char *loader);
+
 /* services.c: Layer 2 */
 int services_cmd(bool boot);
 void services_refresh(void);   /* after a change: start what became listed, stop what is gone */

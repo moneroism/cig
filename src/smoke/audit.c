@@ -316,17 +316,23 @@ int audit_libraries(const char *only)
 			char *full = xasprintf("%s%s", ROOT, files.v[j]);
 			elf_needed(full, &need, &runpath);
 			for (size_t k = 0; k < need.n; k++) {
-				char *lib = xasprintf("/usr/lib/%s", need.v[k]);
+				char *lib = xasprintf("%s/%s", lib_folder(files.v[j]), need.v[k]);
 				bool found = root_exists(lib) || (musl_itself(need.v[k]) && inv_get("musl"));
 				if (found) {
 					/* from a package it declares (or musl, under everything): otherwise it works
 					 * only while something else installs that library (scripts/check-deps.sh) */
 					char *at = xasprintf("%s%s", ROOT, lib), *from = link_owner(at);
-					if (from && strcmp(from, "musl") && !depends_on(e->name, from))
+					if (from && !musl_itself(need.v[k]) && !depends_on(e->name, from))
 						flag("%s links %s from %s, which %s does not depend on", files.v[j], need.v[k],
 						     from, e->name);
 					free(from);
 					free(at);
+				}
+				if (!found && strstr(files.v[j], "/lib/alpine/")) {   /* next to it (Mozilla's programs) */
+					char *dir = dir_name(files.v[j]), *in = xasprintf("%s/%s", dir, need.v[k]);
+					found = root_exists(in);
+					free(in);
+					free(dir);
 				}
 				for (size_t r = 0; r < runpath.n && !found; r++) {
 					/* $ORIGIN: the folder of the file inside its package */

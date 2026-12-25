@@ -1563,6 +1563,8 @@ int main(int argc, char **argv)
 		return services_cmd(n == 1);
 	} else if (!strcmp(cmd, "_as-builder") && n >= 3 && !strcmp(args[1], "--")) {   /* for cigbuild */
 		return as_builder(args[0], args + 2);
+	} else if (!strcmp(cmd, "_apart") && n == 2) {   /* for cigbuild alpine */
+		return apart(args[0], args[1]);
 	} else if (!strcmp(cmd, "installed") && n == 1) {   /* for cigbuild */
 		return inv_get(args[0]) ? 0 : 1;
 	} else {
