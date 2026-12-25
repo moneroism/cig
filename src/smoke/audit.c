@@ -319,7 +319,8 @@ bool musl_itself(const char *name)
 
 /* every program and library must find the libraries it needs on this system
  * (e.g. a library built against gcc's libstdc++ on a system without gcc, or one still
- * linked to a library version an update replaced); returns the number of problems */
+ * linked to a library version an update replaced); returns the number of problems. only: this
+ * package, just installed: on a new system musl may come after it */
 int audit_libraries(const char *only)
 {
 	int before = problems;
@@ -336,7 +337,7 @@ int audit_libraries(const char *only)
 			elf_needed(full, &need, &runpath);
 			for (size_t k = 0; k < need.n; k++) {
 				char *lib = xasprintf("%s/%s", lib_folder(files.v[j]), need.v[k]);
-				bool found = root_exists(lib) || (musl_itself(need.v[k]) && inv_get("musl"));
+				bool found = root_exists(lib) || (musl_itself(need.v[k]) && (inv_get("musl") || only));
 				if (found) {
 					/* from a package it declares (or musl, under everything): otherwise it works
 					 * only while something else installs that library (scripts/check-deps.sh) */

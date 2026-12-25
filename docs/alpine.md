@@ -88,7 +88,8 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
   never see these libraries, not even when one of Alpine's programs starts them.
 - For that, two things in Alpine's binaries are changed after all checks, when the package is made
   (`src/smoke/apart.c`): the loader's path, and `/usr/lib/` becomes `/lib/alp/`, a link to
-  `/usr/lib/alpine/lib`.
+  `/usr/lib/alpine/lib`. The same way `/usr/share/<name>` becomes `/lib/alpsh/<name>` where the package
+  itself brings that folder: a program's own data. Fonts, time zones and the like stay the system's.
 - `/usr/bin/<program>` is a small script that sets where GTK, Qt and ICU find their data.
 - GTK's settings and the list of file types are compiled into `/var/lib/alpine-apps` at the
   installation, by Alpine's tools running as the build user.
@@ -98,12 +99,17 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - **Images** (icons, previews, image viewers) in GNOME's and other GTK programs are decoded by glycin, each
   in a small process of its own. glycin starts it with bubblewrap, which needs user namespaces, and cig's
   kernel refuses those: a file dialog ended LibreWolf. `/usr/lib/cig/glycin/bwrap`
-  (`src/pledge/glycin.c`) takes bubblewrap's place for these loaders, and for nothing else. The loader
+  (`src/pledge/glycin.c`) takes bubblewrap's place for these loaders and for file managers' previews, and for
+  nothing else. The loader
   can read `/usr` and what else glycin names, and nothing in the home folder; it has no sockets, cannot
   signal other programs, and glycin's own system call filter and memory limit stay as they are.
   That limit is below what hardened_malloc reserves at the start, so the loaders run without it.
   Weaker than bubblewrap in two points: the loader can find out that a file outside exists (not read
   it), and it sees the same process numbers as everyone else (but not `/proc`).
+- Packages that need each other (Qt 6 has two) are taken apart: inside such a circle none names another,
+  the program names them all.
+- Not from Alpine's own dependencies, but added: GTK's icons (`adwaita-icon-theme`), the image loaders for
+  HEIC and JPEG XL, and the program that makes previews for file managers.
 - Updates of these libraries come only with `smoke add <program>` again, like for all of Alpine's.
 
 `src/smoke/test/apart.sh` tests this.
