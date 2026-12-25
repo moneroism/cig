@@ -291,6 +291,12 @@ ok "open64 is musl's open: nothing said" 'grep -q "installed (explicit)" "$T/out
 # an absolute link to a folder, in the middle of the path: it means the new system's, not this one's (the installer)
 new; so usr/far/libz9.so libz9.so 'void z(void){}'; mkdir -p "$T/r/usr/lib"; ln -s /usr/far "$T/r/usr/lib/lib"
 elfp 'void z(void); void _start(void){z();}' -fPIE -pie "$T/r/usr/far/libz9.so" "-Wl,-rpath,/lib/lib"; ln -sfn usr/lib "$T/r/lib"; s audit
+# the same for a link a package brings itself
+rm -rf "$T/e"; mkdir -p "$T/e/usr/lib"; ln -s /usr/far "$T/e/usr/lib/near"; ln -s /usr/nowhere "$T/e/usr/lib/lost"; cp "$T/out" "$T/out1"
+printf 'name=n\nversion=1\nrel=1\ndepends=""\nconfig_files=""\nlink_dirs=""\ncopy_files=""\n' > "$T/e/.PKGINFO"; printf 'usr/lib/near\nusr/lib/lost\n' > "$T/e/.FILES"
+tar -C "$T/e" -czf "$T/var/pkgs/n-1-1.tar.gz" .; pkg n; s add -p -y n; s audit
+ok "and so is the folder a package's link names" 'grep -q "lost.*broken link" "$T/out" && ! grep -q "near.*broken link" "$T/out"'
+cp "$T/out1" "$T/out"
 ok "a library behind a link to a folder is found in the new system" 'grep -q "^-- libraries" "$T/out" && ! grep -q "needs libz9" "$T/out"'
 new; so usr/lib/libh.so libh.so 'void trim(void){}'; cp "$T/r/usr/lib/libh.so" "$T/h.so"; so usr/lib/libe.so libh2.so 'void trim(void){}'; so usr/lib/libh.so libh.so 'void none(void){}'
 mkdir -p "$T/r/etc"; echo /usr/lib/libe.so > "$T/r/etc/ld-musl-x86_64.preload"; elfp 'void trim(void); void _start(void){trim();}' -fPIE -pie "$T/h.so"

@@ -603,7 +603,7 @@ int audit(bool quick)
 				free(n);
 			}
 			/* a link that leads nowhere in Alpine's own package (icon sizes, dictionaries) is no damage */
-			if (!exists(rr) && !(starts_with(p, "/usr/lib/alpine/") && is_link(rr)))
+			if (!root_exists(real) && !(starts_with(p, "/usr/lib/alpine/") && is_link(rr)))
 				flag("%s -> %s (broken link)", p, real);
 			free(rr);
 			free(real);
