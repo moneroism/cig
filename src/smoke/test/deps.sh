@@ -288,6 +288,10 @@ ok "a library's own needs, seen from the program's folders" 'grep -q "lack q (fo
 new; so usr/lib/libc.so libc.so 'void open(void){} void open64(void){}'; cp "$T/r/usr/lib/libc.so" "$T/c.so"; so usr/lib/libc.so libc.so 'void open(void){}'
 elfp 'void open64(void); void _start(void){open64();}' -fno-builtin -fPIE -pie "$T/c.so"
 ok "open64 is musl's open: nothing said" 'grep -q "installed (explicit)" "$T/out" && ! grep -q "does not" "$T/out"'
+# an absolute link to a folder, in the middle of the path: it means the new system's, not this one's (the installer)
+new; so usr/far/libz9.so libz9.so 'void z(void){}'; mkdir -p "$T/r/usr/lib"; ln -s /usr/far "$T/r/usr/lib/lib"
+elfp 'void z(void); void _start(void){z();}' -fPIE -pie "$T/r/usr/far/libz9.so" "-Wl,-rpath,/lib/lib"; ln -sfn usr/lib "$T/r/lib"; s audit
+ok "a library behind a link to a folder is found in the new system" 'grep -q "^-- libraries" "$T/out" && ! grep -q "needs libz9" "$T/out"'
 new; so usr/lib/libh.so libh.so 'void trim(void){}'; cp "$T/r/usr/lib/libh.so" "$T/h.so"; so usr/lib/libe.so libh2.so 'void trim(void){}'; so usr/lib/libh.so libh.so 'void none(void){}'
 mkdir -p "$T/r/etc"; echo /usr/lib/libe.so > "$T/r/etc/ld-musl-x86_64.preload"; elfp 'void trim(void); void _start(void){trim();}' -fPIE -pie "$T/h.so"
 ok "what is preloaded counts" 'grep -q "installed (explicit)" "$T/out" && ! grep -q "does not" "$T/out"'

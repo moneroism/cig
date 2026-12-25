@@ -156,26 +156,52 @@ static char *clean_path(const char *p)
 	return out;
 }
 
-/* the file an absolute path leads to inside $ROOT (malloc), NULL if there is none. Links are
- * followed inside $ROOT (absolute targets mean $ROOT/...), max 16 hops */
+/* the file an absolute path leads to inside $ROOT (malloc), NULL if there is none. Every link on
+ * the way, folders too, is followed inside $ROOT (an absolute target means $ROOT/...): while cig
+ * is being installed, the running system's /usr is another one. Max 40 links, as the kernel */
 char *root_resolve(const char *abs)
 {
-	char *p = xstrdup(abs);
-	for (int hop = 0; hop < 16; hop++) {
-		char *full = xasprintf("%s%s", ROOT, p), *t = read_link(full);
-		bool there = t || exists(full);
-		free(full);
-		if (!t && there)
-			return p;
-		if (!t)
-			break;
-		char *d = dir_name(p), *n = t[0] == '/' ? xstrdup(t) : xasprintf("%s/%s", d, t);
-		free(p);
-		p = clean_path(n);
-		free(n); free(d); free(t);
+	char *at = xstrdup(""), *rest = xstrdup(abs);
+	for (int links = 0; *rest;) {
+		size_t skip = strspn(rest, "/"), l = strcspn(rest + skip, "/");
+		char *c = xasprintf("%.*s", (int)l, rest + skip), *more = xstrdup(rest + skip + l);
+		free(rest);
+		rest = more;
+		if (!strcmp(c, "..")) {
+			char *up = strrchr(at, '/');
+			if (up)
+				*up = '\0';
+		} else if (*c && strcmp(c, ".")) {
+			char *next = xasprintf("%s/%s", at, c), *full = xasprintf("%s%s", ROOT, next), *t = read_link(full);
+			bool there = t ? ++links <= 40 : exists(full);
+			if (there && t) {
+				more = xasprintf("%s/%s", t, rest);
+				free(rest);
+				rest = more;
+				if (*t == '/')
+					*at = '\0';
+			}
+			free(full);
+			if (!there || t) {
+				free(next);
+			} else {
+				free(at);
+				at = next;
+			}
+			free(t);
+			if (!there) {
+				free(c); free(at); free(rest);
+				return NULL;
+			}
+		}
+		free(c);
 	}
-	free(p);
-	return NULL;
+	free(rest);
+	if (!*at) {
+		free(at);
+		at = xstrdup("/");
+	}
+	return at;
 }
 
 static bool root_exists(const char *abs)
