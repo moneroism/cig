@@ -262,7 +262,10 @@ apart_place() {
     rm -rf "$R"/share/{doc,man,info,gtk-doc}
     while read -r l; do
         case "$(head -c 2 "$l" | tr -d '\000')" in '#!') ;; *) continue ;; esac
-        sed -i "2,\$s,/usr/\(lib\|libexec\|share\|bin\)/,$ALPINE_ROOT/\1/,g" "$l"
+        # what runs it (JavaScript, Python; a shell is a shell), then its paths, whole ones in quotes too
+        sed -i -e "1{/^#! *[^ ]*\/\(env  *\)\{0,1\}\(sh\|bash\|ash\|dash\|busybox\)\( \|\$\)/!s,^#! */usr/bin/\(env  *\)\{0\,1\},#!$ALPINE_ROOT/bin/,;}" \
+            -e "2,\$s,/usr/\(lib\|libexec\|share\|bin\)\([/\"']\),$ALPINE_ROOT/\1\2,g" \
+            -e "2,\$s,\([\"']\)/usr\([\"']\),\1$ALPINE_ROOT\2,g" "$l"
     done < <(find "$R" -type f -perm -100)
     for l in "$R"/share/glycin-loaders/*/conf.d/*.conf; do
         [ ! -f "$l" ] || sed -i "s,/usr/libexec/,$ALPINE_ROOT/libexec/," "$l"
@@ -280,7 +283,8 @@ apart_programs() {
     # Mozilla's programs load libraries from a folder of their own
     own=$(cd "$R/lib" 2>/dev/null && for f in */libxul.so; do [ ! -f "$f" ] || echo "export LD_LIBRARY_PATH=\$A/lib/${f%/*}"; done) || own=
     for f in "$R"/bin/*; do
-        [ -f "$f" ] && [ -x "$f" ] || continue
+        # a link names its place on the system (GNOME's scripts lie in share)
+        [ -L "$f" ] || { [ -f "$f" ] && [ -x "$f" ]; } || continue
         cat > "$DEST/usr/bin/${f##*/}" <<EOF
 #!/bin/sh
 # ${f##*/} from Alpine Linux, with its own libraries in $ALPINE_ROOT (docs/alpine.md)

@@ -8,7 +8,8 @@
  *     set in the environment, where programs of cig's own started from it would see it;
  *   - "/usr/lib/" becomes "/lib/alp/" (as long; /usr/lib/alp leads to /usr/lib/alpine/lib):
  *     RPATHs, Mesa's and GTK's plugin folders; "/usr/libexec/" becomes "/lib/alpexec/" the same
- *     way: a program's helpers (WebKit's processes, GStreamer's scanner);
+ *     way: a program's helpers (WebKit's processes, GStreamer's scanner). Both also where they are
+ *     the whole string: the rest of the path is put to it later (GEGL's operations);
  *   - "/usr/share/<name>" becomes "/lib/alpsh/<name>" (as long too; /usr/lib/alpsh leads to
  *     /usr/lib/alpine/share) where the package has that folder itself: a program's own data.
  *     The others (fonts, zoneinfo, ...) stay the system's. */
@@ -45,6 +46,15 @@ static bool own_data(const char *top, const char *p, const char *end)
 	bool own = lstat(d, &st) == 0;
 	free(d);
 	return own;
+}
+
+/* from becomes to, of the same length, where it is a string of its own in m */
+static void whole_strings(char *m, size_t len, const char *from, const char *to)
+{
+	size_t l = strlen(from) + 1;   /* with the end */
+	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), from, l)); p += l)
+		if (p > m && !p[-1])
+			memcpy(p, to, l);
 }
 
 static void one_file(const char *top, const char *path, const char *loader)
@@ -92,6 +102,8 @@ static void one_file(const char *top, const char *path, const char *loader)
 	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), share, sizeof(share) - 1)); p += sizeof(ours) - 1)
 		if (own_data(top, p, end))
 			memcpy(p, ours, sizeof(ours) - 1);
+	whole_strings(m, len, "/usr/lib", "/lib/alp");
+	whole_strings(m, len, "/usr/libexec", "/lib/alpexec");
 	if (munmap(m, len) != 0)
 		die("cannot write %s: %s", path, strerror(errno));
 	if (!(st.st_mode & S_IWUSR) && chmod(path, st.st_mode & 07777) != 0)

@@ -15,7 +15,7 @@ name=test DEST=$T/dest F=$T/from R=$T/dest/usr/lib/alpine
 mkdir -p "$F"/usr/{bin,lib/app,share/applications,share/man,libexec} "$F"/lib "$F"/usr/share/glycin-loaders/2/conf.d
 cat > "$T/p.c" <<'C'
 #include <stdio.h>
-int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); puts("/usr/share/own/data"); puts("/usr/share/own"); puts("/usr/share/owner/y"); puts("/usr/share/fonts"); puts("'/usr/share/own'"); puts("/usr/libexec/own/help"); return 0; }
+int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); puts("/usr/share/own/data"); puts("/usr/share/own"); puts("/usr/share/owner/y"); puts("/usr/share/fonts"); puts("'/usr/share/own'"); puts("/usr/libexec/own/help"); puts("/usr/lib"); puts("/usr/libexec"); return 0; }
 C
 cc -o "$F/usr/bin/prog" "$T/p.c" -Wl,--dynamic-linker=/lib/ld-musl-x86_64.so.1 -Wl,-rpath,/usr/lib/app || exit 1
 echo lib > "$F/lib/liba.so.1"; ln -s ../../lib/liba.so.1 "$F/usr/lib/liba.so"; ln -s liba.so.1 "$F/lib/liba.so.0"
@@ -25,6 +25,8 @@ mkdir -p "$F/usr/share/own" "$F/usr/share/thumbnailers"; printf 'TryExec=/usr/bi
 echo 'Exec=/usr/libexec/loader' > "$F/usr/share/glycin-loaders/2/conf.d/a.conf"
 printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\n' > "$F/usr/share/applications/p.desktop"
 ln "$F/usr/bin/prog" "$F/usr/bin/prog2"   # one file, two names (unzip, zipinfo)
+mkdir -p "$F/usr/share/app"; printf '#!/usr/bin/gjs -m\nf({prefix: %s, libdir: "/usr/lib", x: %s})\n' "'/usr'" "'/usr/local'" > "$F/usr/share/app/js"; chmod 755 "$F/usr/share/app/js"
+ln -s ../share/app/js "$F/usr/bin/js"; printf '#!/usr/bin/env python3\n' > "$F/usr/bin/py"; chmod 755 "$F/usr/bin/py"
 size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
 apart_place "$F" /lib/alpine/lib/ld.so
@@ -33,6 +35,9 @@ is "a second name of the same file" "$(readelf -l "$R/bin/prog2" | sed -n 's/.*i
 is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/alp/app
 is "strings" "$(strings "$R/bin/prog" | grep gbm)" "/lib/alp/gbm /usr/lib /usr/share/x"
 is "its own data" "$(strings "$R/bin/prog" | grep -E '^/(usr/share|lib/alpsh)/' | tr '\n' ' ')" "/lib/alpsh/own/data /lib/alpsh/own /usr/share/owner/y /usr/share/fonts "
+is "whole strings" "$(strings "$R/bin/prog" | grep -E "^/(usr/lib|usr/libexec|lib/alp|lib/alpexec)$" | sort | tr '\n' ' ')" "/lib/alp /lib/alpexec "
+is "a script's interpreter" "$(head -n 1 "$R/share/app/js") $(head -n 1 "$R/bin/py") $(head -n 1 "$R/bin/script")" "#!/usr/lib/alpine/bin/gjs -m #!/usr/lib/alpine/bin/python3 #!/bin/sh"
+is "a script's folders" "$(tail -n 1 "$R/share/app/js")" "f({prefix: '/usr/lib/alpine', libdir: \"/usr/lib/alpine/lib\", x: '/usr/local'})"
 is "its own data in quotes, its helpers" "$(strings "$R/bin/prog" | grep -E "^'|exec/own" | tr '\n' ' ')" "'/lib/alpsh/own' /lib/alpexec/own/help "
 is "previews" "$(cat "$R/share/thumbnailers/t.thumbnailer" | tr '\n' ' ')" "TryExec=/usr/lib/alpine/bin/th Exec=/usr/lib/alpine/bin/th %u "
 is "same size" "$(stat -c %s "$R/bin/prog")" "$size"
@@ -47,6 +52,7 @@ is "no manual pages" "$([ -e "$R/share/man" ] && echo there)" ""
 mv "$R/lib" "$T/lib"; (set -e; apart_programs); is "a package without libraries" $? 0; mv "$T/lib" "$R/lib"
 mv "$DEST/usr/share/applications" "$R/share/"; apart_programs
 is "start script" "$(tail -n 1 "$DEST/usr/bin/prog")" 'exec $A/bin/prog "$@"'
+is "start script of a program behind a link" "$(tail -n 1 "$DEST/usr/bin/js")" 'exec $A/bin/js "$@"'
 is "no library folder of its own" "$(grep -c LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 0
 mkdir -p "$R/lib/moz"; : > "$R/lib/moz/libxul.so"; mkdir -p "$R/share/applications"; cp "$F/usr/share/applications/p.desktop" "$R/share/applications/"; rm -r "$DEST/usr/share/applications"; apart_programs
 is "Mozilla's own folder" "$(grep LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 'export LD_LIBRARY_PATH=$A/lib/moz'
@@ -64,7 +70,7 @@ mkdir -p "$R/share/icu/78.1"; : > "$R/share/icu/78.1/icudt78l.dat"
 is "ICU data" "$(sh "$DEST/usr/bin/icu")" "$R/share/icu/78.1"
 # the setup says so when GTK's settings could not be compiled (no build user yet: 0.7.0's installer)
 mkdir -p "$R/share/glib-2.0/schemas" "$R/share/mime/packages"
-printf '#!/bin/sh\nexit 1\n' > "$R/bin/glib-compile-schemas"; cp "$R/bin/glib-compile-schemas" "$R/bin/update-mime-database"; chmod 755 "$R"/bin/*
+printf '#!/bin/sh\nexit 1\n' > "$R/bin/glib-compile-schemas"; cp "$R/bin/glib-compile-schemas" "$R/bin/update-mime-database"; chmod 755 "$R/bin/glib-compile-schemas" "$R/bin/update-mime-database"
 caches() (
     eval "$(apart_caches | sed "s,A=/usr/lib/alpine V=/var/lib/alpine-apps,A=$R V=$T/var,")"
     local owner=$1 tools=$2
