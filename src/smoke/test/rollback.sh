@@ -12,7 +12,7 @@ ver() { awk -v p="$1" '$1 == p { print $2 }' "$R/usr/pkg/INVENTORY"; }
 builds() { find "$R/usr/pkg/$1" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l; }
 says() { local l; l=$(readlink "$R/usr/share/$1"); cat "$R$l"; }     # what the program's link leads to
 clean() { s audit; ! grep -q '!!\|stale\|broken\|not managed' "$T/out"; }
-snap() { ( cd "$R" && find usr etc \( -type l -printf '%p -> %l\n' \) -o \( -type f ! -path 'usr/pkg/INVENTORY*' -printf '%p\n' \) | sort; grep -v '^#' usr/pkg/INVENTORY | sort ); }
+snap() { ( cd "$R" && { find usr etc -type l | while read -r l; do echo "$l -> $(readlink "$l")"; done; find usr etc -type f ! -path 'usr/pkg/INVENTORY*'; } | sort; grep -v '^#' usr/pkg/INVENTORY | sort ); }
 
 new; on; pkg a 'depends="b"'; pkg b; s add -p -y a; before=$(snap)
 pkg a version=2 'depends="b c"' 'files="usr/share/a usr/share/a2"'; pkg b version=2; pkg c; s update -p -y; st=$?

@@ -18,7 +18,7 @@ printf 'name=%s\nversion=1\nstyle=custom\n' c > "$T/repo/packages/c/recipe"
 sum() { sha256sum "$1" | cut -d' ' -f1; }
 index() { printf 'date %s\n%s\na-1-1.tar.gz %064d a 1\n' "$1" "$2" 0 > "$T/pool/INDEX"; sha256sum < "$T/pool/INDEX" > "$T/pool/INDEX.sig"; }
 cb() { rm -f "$T/err"; env CIG_VAR="$T/var" CIG_POOL_DIR="$T/pool" "$T/repo/cigbuild" "$@" > "$T/out" 2> "$T/err"; }
-later() { [ ! -f "$T/var/pool/INDEX" ] || touch -d '1 hour ago' "$T/var/pool/INDEX"; }   # fetched again
+later() { [ ! -f "$T/var/pool/INDEX" ] || touch -d "@$(($(date +%s) - 3600))" "$T/var/pool/INDEX"; }   # fetched again
 ok() { count=$((count + 1)); if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     | /' "$T/out" "$T/err" | tail -8; fails=$((fails + 1)); fi; }
 
 printf 'a-1-1.tar.gz b c\nb-1-1.tar.gz\n' > "$T/pool/DEPENDS"

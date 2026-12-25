@@ -8,6 +8,9 @@
 set -uo pipefail
 R=$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+# as root cigbuild hands over to the build user, which the stand-in cannot; and it is run from $T
+[ "$(id -u)" != 0 ] || { echo "split.sh: SKIPPED (as root; run it as a user)"; exit 0; }
+printf '#!/bin/sh\n' > "$T/x"; chmod +x "$T/x"; "$T/x" 2> /dev/null || { echo "split.sh: SKIPPED ($T is noexec; set TMPDIR)"; exit 0; }
 fails=0 count=0
 mkdir -p "$T/repo/packages/big/files" "$T/repo/packages/big-libs" "$T/bin"
 cp -R "$R/cigbuild" "$R/lib" "$T/repo/"
