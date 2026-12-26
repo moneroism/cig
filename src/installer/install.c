@@ -275,6 +275,22 @@ static void make_fs(const char *fs, const char *dev, const char *mount)
 		fail(xasprintf("no mkfs for %s", fs));
 }
 
+/* a component made of Alpine's packages (Plasma): their recipes are written first, straight from
+ * Alpine's servers, not from the medium's mirrors; true for any other component */
+static bool import_set(const struct state *s, const char *name)
+{
+	for (int i = 0; i < s->ncomp; i++) {
+		if (strcmp(s->comps[i].name, name) || !*s->comps[i].set)
+			continue;
+		char *what = xasprintf("set-%s", s->comps[i].set);
+		char *argv[] = { "env", "-u", "CIG_SOURCE_MIRROR", "-u", "CIG_PKG_MIRROR", s->cigbuild, "alpine", what, NULL };
+		bool ok = run(argv) == 0;
+		free(what);
+		return ok;
+	}
+	return true;
+}
+
 static char *cigbuild_pkgfile(const char *pkg, const char *cig_var)
 {
 	char *var = xasprintf("CIG_VAR=%s", cig_var);
@@ -882,7 +898,7 @@ void do_install(struct state *s)
 			/* an optional component that fails is skipped, never a failed install: builds
 			 * can run for hours unattended (the final smoke audit still checks everything) */
 			char *argv[] = { s->smoke, "add", prebuilt ? "-p" : "-c", "-y", p, NULL };
-			if (run(argv) != 0) {
+			if (!import_set(s, p) || run(argv) != 0) {
 				logf_("    ! %s failed and was skipped\n", p);
 				char *n = xasprintf("%s %s", skipped, p);
 				free(skipped);

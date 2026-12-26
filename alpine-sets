@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+#
+# alpine-sets - packages from Alpine Linux that belong together, one per line: <set> <package>. What
+# they need comes along. cig's package of that name (packages/plasma) depends on alpine-set-<set>,
+# which lib/alpine.sh (alpine_set) writes from this list. kquickcharts and kpipewire: parts of Plasma's own
+# panel need them (notifications, camera), and Alpine's packages do not say so
+plasma plasma-desktop
+plasma breeze
+plasma kquickcharts
+plasma kpipewire
+plasma systemsettings
+plasma kscreen
+plasma powerdevil
+plasma polkit-elogind
+plasma polkit-kde-agent-1
+plasma sddm
+plasma sddm-breeze

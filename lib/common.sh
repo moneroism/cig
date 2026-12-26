@@ -444,6 +444,7 @@ pkg_build() {   # pkg_build <pkg> [<split package>]: the second one: build for i
     if [ -z "$alpine_sum" ]; then
         for d in $depends; do
             case " $split " in *" $d "*) continue ;; esac   # comes out of this very build
+            case "$d" in alpine-*) continue ;; esac   # programs, only to run: nothing is compiled against them
             SMOKE_ROOT= "$SMOKE" installed "$d" || SMOKE_ROOT= "$SMOKE" install --as dependency "$d"
         done
         for d in $makedepends; do

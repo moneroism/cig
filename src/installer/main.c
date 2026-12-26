@@ -171,13 +171,16 @@ static void components_screen(struct state *s)
 	const char **items = xmalloc((m + 1) * sizeof(char *));
 	int n = 0, sel = 0;
 	const struct comp *cur = session_comp(s);
-	for (int i = 0; i < s->ncomp; i++)
+	bool login = false;   /* with a graphical login that is chosen there */
+	for (int i = 0; i < s->ncomp; i++) {
+		login |= s->comps[i].on && *s->comps[i].set;
 		if (s->comps[i].on && *s->comps[i].session) {
 			if (cur == &s->comps[i])
 				sel = n;
 			items[n++] = s->comps[i].name;
 		}
-	if (n) {
+	}
+	if (n && !login) {
 		if (!cur)
 			sel = n;
 		items[n] = "none: the console (start a desktop by typing its command)";
@@ -206,6 +209,9 @@ const struct comp *session_comp(const struct state *s)
 {
 	if (!strcmp(s->session, "none"))
 		return NULL;
+	for (int i = 0; i < s->ncomp; i++)   /* a graphical login is there: it asks which one */
+		if (s->comps[i].on && *s->comps[i].set)
+			return NULL;
 	const struct comp *first = NULL;
 	for (int i = 0; i < s->ncomp; i++)   /* the chosen one, else the first chosen desktop */
 		if (s->comps[i].on && *s->comps[i].session) {
@@ -981,6 +987,18 @@ static void look(struct state *s)
 	s->cable = cable_in();
 }
 
+/* no component made of Alpine's packages where no key of Alpine's is trusted */
+static void drop_sets(struct state *s)
+{
+	int n = 0;
+	if (alpine_keys(s))
+		return;
+	for (int i = 0; i < s->ncomp; i++)
+		if (!*s->comps[i].set)
+			s->comps[n++] = s->comps[i];
+	s->ncomp = n;
+}
+
 int main(int argc, char **argv)
 {
 	static struct state s;
@@ -991,6 +1009,7 @@ int main(int argc, char **argv)
 	if (argc == 3 && !strcmp(argv[1], "--answers")) {
 		preflight(&s);
 		s.ncomp = load_components(s.share, &s.comps, &s.base);
+		drop_sets(&s);
 		look(&s);
 		return install_answers(&s, argv[2]);
 	}
@@ -1000,6 +1019,7 @@ int main(int argc, char **argv)
 	}
 	preflight(&s);
 	s.ncomp = load_components(s.share, &s.comps, &s.base);
+	drop_sets(&s);
 	look(&s);
 	ui_init();
 	if (!getenv("CIG_INSTALL_DEMO"))

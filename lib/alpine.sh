@@ -376,6 +376,7 @@ apart_loader_recipe() {
 # alpine-app-loader - what Alpine's desktop programs start with (lib/alpine.sh, docs/alpine.md)
 name=alpine-app-loader
 version=1
+rel=$ALPINE_REL
 license="GPL-3.0-or-later"
 depends="musl"
 style=custom
@@ -388,6 +389,8 @@ do_install() {
     ln -s $ALPINE_ROOT/lib "\$DEST/usr/lib/lib"   # the whole path: a relative one stays in this package
     ln -s $ALPINE_ROOT/share "\$DEST/usr/lib/share"
     ln -s $ALPINE_ROOT/libexec "\$DEST/usr/lib/libexec"
+    ln -s $ALPINE_ROOT/bin "\$DEST/usr/lib/bin"
+    ln -s $ALPINE_ROOT/bin "\$DEST/usr/lib/sbin"
 }
 EOF
 }
@@ -443,6 +446,8 @@ post_install() {
             && apart_types "$t/mime" "$V/share" || bad=1
     fi
     rm -rf "$t"
+    # Plasma's folders are made from its parts' (packages/plasma)
+    [ ! -x /usr/lib/cig/plasma/prepare ] || /usr/lib/cig/plasma/prepare || bad=1
     return $bad
 }
 EOF
@@ -499,8 +504,8 @@ ALPINE_OUT=   # where recipes are written; empty: $CIG_VAR/local/packages
 # share (its recipe, its dependencies, whom to read next), the same for all of them
 ALPINE_KEPT=
 # the rel of what is imported: higher when cig places Alpine's files in another way, so that
-# smoke update puts the same version in again. 2: the folder of their own (0.6.2)
-ALPINE_REL=2
+# smoke update puts the same version in again. 2: the folder of their own (0.6.2), 3: Qt's strings
+ALPINE_REL=3
 # alpine_checked <name> <C: value> <apk>: this very file passed all checks when an earlier import
 # wrote its recipe (hundreds for a desktop program; the build checks each again)
 alpine_checked() {
@@ -659,6 +664,35 @@ EOF
     info "$n: recipe $CIG_VAR/local/packages/$n/recipe (depends: ${deps:-nothing})"
 }
 
+# alpine_set <name>: several packages that belong together (alpine-sets: Plasma's), as the one package
+# alpine-set-<name>, which only names them. All of them apart, whatever they are: SDDM has no menu
+# entry, and would get cig's libraries. No commands in /usr/bin: cig's own package starts them
+alpine_set() {
+    local n=alpine-set-$1 list p extra deps= out="${ALPINE_OUT:-$CIG_VAR/local/packages}" version
+    list=$(awk -v s="$1" '!/^#/ && $1 == s { print $2 }' "$CIG_REPO/alpine-sets")
+    [ -n "$list" ] || die "$1: no such set (alpine-sets)"
+    ALPINE_DONE=" " ALPINE_APART=1 ALPINE_TOP= ALPINE_DEPS=()
+    apart_loader_recipe
+    for p in $list; do alpine_import "$p"; deps="$deps $(alpine_name "$p")"; done
+    while extra=$(alpine_extras | head -n1); [ -n "$extra" ]; do
+        alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
+    done
+    deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
+    # its version changes with any of theirs: then what cig prepares from their files is made again
+    version=$(for p in "${!ALPINE_DEPS[@]}"; do echo "$p $(sed -n 's/^version=//p' "$out/$p/recipe")"; done | sort | cksum | cut -d' ' -f1)
+    ALPINE_DEPS[$n]=$deps
+    mkdir -p "$out/$n"
+    {
+        echo "# $n - ${#ALPINE_DEPS[@]} packages from Alpine Linux that belong together (alpine-sets, docs/alpine.md)"
+        printf 'name=%s\nversion=%s\nrel=%s\nlicense="-"\nsource=""\ndepends="%s"\nstyle=custom\n' "$n" "$version" "$ALPINE_REL" "$deps"
+        echo 'do_build() { :; }'
+        echo 'do_install() { :; }'
+        apart_caches
+    } > "$out/$n/recipe"
+    alpine_settle "$n"
+    info "$n: ${#ALPINE_DEPS[@]} packages"
+}
+
 # alpine_outdated: "<package> <installed> <Alpine's>" for each installed one that Alpine's index has
 # in another version or that an older cig placed; "-" as Alpine's: it is no longer there. What
 # nothing needs any more is left out: no program names it, so it would be outdated for ever. The
@@ -677,7 +711,7 @@ alpine_outdated() {
             }
             for (k = 1; k <= c; k++) {
                 p = order[k]
-                if (p !~ /^alpine-/ || p == "alpine-app-loader" || !(p in used)) continue
+                if (p !~ /^alpine-/ || p ~ /^alpine-(app-loader$|set-)/ || !(p in used)) continue
                 n = substr(p, 8)
                 if (!(n in v) && n ~ /^app-/) n = substr(n, 5)
                 else if (n ~ /^app-/ && substr(n, 5) in v) n = substr(n, 5)
@@ -706,14 +740,15 @@ alpine_refresh() {
         return 0
     fi
     mkdir -p "$CIG_VAR/local"; ALPINE_KEPT=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
-    for top in $(awk '/^alpine-/ && !/^alpine-app-/ && $3 == "explicit" { print substr($1, 8) }' "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"); do
+    for top in $(awk '/^alpine-set-/ || (/^alpine-/ && !/^alpine-app-/ && $3 == "explicit") { print substr($1, 8) }' "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"); do
+        case "$top" in set-*) p=$top ;; *)
         p=$(for r in $ALPINE_REPOS; do sed -n 's/^P://p' "$CIG_VAR/alpine/$ALPINE_BRANCH/$r/APKINDEX"; done |
             awk -v n="$top" '!f && tolower($0) == n { print; f = 1 }')   # to the end: sed must not lose its reader
-        [ -n "$p" ] || continue
+        [ -n "$p" ] || continue ;;
+        esac
         # beside the recipes in use: all of a program's are taken over, or none
         out=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
-        if ( ALPINE_OUT=$out ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$p ALPINE_DEPS=()
-             alpine_import "$p" && alpine_settle "alpine-$top" ); then
+        if ( ALPINE_OUT=$out; alpine_read "$p" ); then
             mkdir -p "$CIG_VAR/local/packages"; cp -R "$out"/. "$CIG_VAR/local/packages/"
         else
             keep="$keep alpine-$top"
@@ -722,6 +757,13 @@ alpine_refresh() {
     done
     rm -rf "$ALPINE_KEPT"; ALPINE_KEPT=
     [ -z "$keep" ] || warn "not read (above), they stay as they are:$keep"
+}
+
+# alpine_read <Alpine's name | set-<name>>: the recipes of a program, or a set, and all it needs
+alpine_read() {
+    case "$1" in set-*) alpine_set "${1#set-}"; return ;; esac
+    ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$1 ALPINE_DEPS=()
+    alpine_import "$1" && alpine_settle "alpine-$(tr 'A-Z' 'a-z' <<< "$1")"
 }
 
 alpine_main() {
@@ -735,11 +777,7 @@ alpine_main() {
         return 0
     fi
     if [ "$1" = --refresh ]; then shift; alpine_refresh "$@"; return; fi
-    for p in "$@"; do
-        ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$p ALPINE_DEPS=()
-        alpine_import "$p"
-        alpine_settle "alpine-$(tr 'A-Z' 'a-z' <<< "$p")"
-    done
+    for p in "$@"; do alpine_read "$p"; done
     for p in "$@"; do pkg_build "alpine-$(tr 'A-Z' 'a-z' <<< "$p")"; done
     [ -n "${CIG_ALPINE_QUIET:-}" ] ||   # smoke add installs it itself
         echo "Install with: smoke add$(for p in "$@"; do printf ' alpine-%s' "$(tr 'A-Z' 'a-z' <<< "$p")"; done)"

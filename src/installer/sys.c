@@ -361,6 +361,11 @@ int load_components(const char *share, struct comp **out, char **base)
 			char start[8];
 			recipe_value(text, "autostart", start, sizeof(start));
 			c[n].ask_start = !strcmp(start, "ask");
+			char dep[1024];
+			recipe_value(text, "depends", dep, sizeof(dep));
+			const char *set = strstr(dep, "alpine-set-");
+			if (set)
+				snprintf(c[n].set, sizeof(c[n].set), "%.*s", (int)strcspn(set + 11, " \t"), set + 11);
 			/* description: the first comment line of the recipe, "# name - what it is" */
 			if (text[0] == '#') {
 				const char *s = text + 1 + strspn(text + 1, " "), *dash = strstr(s, " - ");
@@ -375,7 +380,11 @@ int load_components(const char *share, struct comp **out, char **base)
 			recipe_value(text, "signature", sig, sizeof(sig));
 			for (char *w = strtok_r(sig, " \t", &save); w && !signed_up; w = strtok_r(NULL, " \t", &save))
 				signed_up = strcmp(w, "-") != 0;
-			if (!signed_up) {
+			if (set) {   /* said as for the featured packages from Alpine */
+				char old[sizeof(c[n].desc)];
+				snprintf(old, sizeof(old), "%s", c[n].desc);
+				snprintf(c[n].desc, sizeof(c[n].desc), "   alpine  %.180s", old);
+			} else if (!signed_up) {
 				size_t l = strlen(c[n].desc);
 				snprintf(c[n].desc + l, sizeof(c[n].desc) - l, "%s(unsigned upstream)", l ? " " : "");
 			}
@@ -407,7 +416,7 @@ int load_components(const char *share, struct comp **out, char **base)
 		}
 		long kib = pkg_size(add, &unknown);
 		char *st = size_text(kib, unknown, count);
-		if (st) {   /* in front: a long description is cut at the screen's edge */
+		if (st && !*c[i].set) {   /* in front: a long description is cut at the screen's edge */
 			char old[sizeof(c[i].desc)];
 			snprintf(old, sizeof(old), "%s", c[i].desc);
 			snprintf(c[i].desc, sizeof(c[i].desc), "%7.12s  %.170s", st, old);

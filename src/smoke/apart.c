@@ -10,13 +10,17 @@
  *     /usr/lib/libexec and /usr/lib/share are links into /usr/lib/alpine. RPATHs, plugin
  *     folders, helpers (WebKit's processes), and of share only what the package brings itself:
  *     the others (fonts, zoneinfo, ...) stay the system's. "/usr/lib" and "/usr/libexec" also
- *     where they are the whole string: the rest of the path is put to it later (GEGL).
+ *     where they are the whole string: the rest of the path is put to it later (GEGL). The same
+ *     in strings of two bytes a character, which Qt's programs have (QStringLiteral).
+ *     And before "/bin/<name>", a program the package brings itself: Plasma starts its parts so,
+ *     and only programs that were asked for have a command in /usr/bin.
  * Nothing after "/usr" may change: compilers let "lib" be the end of "/usr/lib" (GTK does). */
 #define _GNU_SOURCE   /* memmem */
 #include <dirent.h>
 #include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,27 +36,64 @@ const char *lib_folder(const char *path)
 	return strstr(path, "/lib/alpine/") ? "/usr/lib/alpine/lib" : "/usr/lib";
 }
 
-/* does "/usr/share/<name>" at p, before end, name something in top's own share? */
-static bool own_data(const char *top, const char *p, const char *end)
+/* the character at p: one byte, or two in Qt's strings (wide 2); -1 at the end and for any that a
+ * path here does not have */
+static int at(const char *p, const char *end, size_t wide)
 {
-	const char *n = p + sizeof("/usr/share/") - 1, *e = n;
-	while (e < end && e - n < 255 && *e > ' ' && *e < 127 && !strchr("/:;\"'%*", *e))
-		e++;
-	if (e == n || e >= end || *n == '.' || (e[0] && !strchr("/:;\"'", e[0])))
+	if ((size_t)(end - p) < wide || (wide == 2 && p[1]))
+		return -1;
+	return (unsigned char)*p;
+}
+
+/* does "/usr/share/<name>" (or "/usr/bin/<name>": what) at p, before end, name something in top's own? */
+static bool own_data(const char *top, const char *what, const char *p, const char *end, size_t wide)
+{
+	char name[256];
+	size_t n = 0;
+	int c;
+	p += strlen(what) * wide;
+	while ((c = at(p, end, wide)) > ' ' && c < 127 && !strchr("/:;\"'%*", c) && n < sizeof(name) - 1) {
+		name[n++] = (char)c;
+		p += wide;
+	}
+	name[n] = '\0';
+	if (!n || c < 0 || *name == '.' || (c && !strchr("/:;\"'", c)))
 		return false;
-	char *d = xasprintf("%s/share/%.*s", top, (int)(e - n), n);
+	char *d = xasprintf("%s%s%s", top, strcmp(what, "/usr/sbin/") ? what + strlen("/usr") : "/bin/", name);
 	struct stat st;
 	bool own = lstat(d, &st) == 0;
 	free(d);
 	return own;
 }
 
-/* "/usr" becomes "/lib" at every what in m that own_data() agrees to (top) */
-static void move(char *m, size_t len, const char *what, size_t l, const char *top)
+/* is p, before end, the whole path of a helper that cig has itself, setuid (packages/plasma)? Alpine's
+ * copy never is: with it no password would be right */
+static bool setuid_helper(const char *p, const char *end)
 {
-	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), what, l)); p += l)
-		if (what[l - 1] ? !top || own_data(top, p, end) : p > m && !p[-1])   /* with its end: a whole string */
-			memcpy(p, "/lib", 4);
+	static const char *const own[] = { "/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/sbin/unix_chkpwd" };
+	for (size_t i = 0; i < sizeof(own) / sizeof(*own); i++) {
+		size_t l = strlen(own[i]) + 1;
+		if ((size_t)(end - p) >= l && !memcmp(p, own[i], l))
+			return true;
+	}
+	return false;
+}
+
+/* "/usr" becomes "/lib" at every what in m that own_data() agrees to (top); wide 2: in the strings
+ * of Qt's programs (QStringLiteral), two bytes a character */
+static void move(char *m, size_t len, const char *what, size_t l, const char *top, size_t wide)
+{
+	char pat[32] = { 0 };
+	for (size_t i = 0; i < l; i++)
+		pat[i * wide] = what[i];
+	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), pat, l * wide)); p += wide) {
+		if ((size_t)(p - m) % wide || (wide == 1 && setuid_helper(p, end)))
+			continue;
+		if (what[l - 1] ? !top || own_data(top, what, p, end, wide)
+		                : p >= m + wide && !p[-1] && !p[-(ptrdiff_t)wide])   /* with its end: a whole string */
+			for (size_t i = 0; i < 4; i++)
+				p[i * wide] = "/lib"[i];
+	}
 }
 
 static void one_file(const char *top, const char *path, const char *loader)
@@ -91,11 +132,15 @@ static void one_file(const char *top, const char *path, const char *loader)
 				die("%s: not a program for musl's loader", path);
 			memcpy(m + ph.p_offset, done, sizeof(done));
 		}
-	move(m, len, "/usr/lib/", 9, NULL);
-	move(m, len, "/usr/libexec/", 13, NULL);
-	move(m, len, "/usr/share/", 11, top);
-	move(m, len, "/usr/lib", 9, NULL);
-	move(m, len, "/usr/libexec", 13, NULL);
+	for (size_t wide = 1; wide <= 2; wide++) {
+		move(m, len, "/usr/lib/", 9, NULL, wide);
+		move(m, len, "/usr/libexec/", 13, NULL, wide);
+		move(m, len, "/usr/share/", 11, top, wide);
+		move(m, len, "/usr/bin/", 9, top, wide);
+		move(m, len, "/usr/sbin/", 10, top, wide);
+		move(m, len, "/usr/lib", 9, NULL, wide);
+		move(m, len, "/usr/libexec", 13, NULL, wide);
+	}
 	if (munmap(m, len) != 0)
 		die("cannot write %s: %s", path, strerror(errno));
 	if (!(st.st_mode & S_IWUSR) && chmod(path, st.st_mode & 07777) != 0)

@@ -15,7 +15,8 @@ name=test DEST=$T/dest F=$T/from R=$T/dest/usr/lib/alpine
 mkdir -p "$F"/usr/{bin,lib/app,share/applications,share/man,libexec} "$F"/lib "$F"/usr/share/glycin-loaders/2/conf.d
 cat > "$T/p.c" <<'C'
 #include <stdio.h>
-int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); puts("/usr/share/own/data"); puts("/usr/share/own"); puts("/usr/share/owner/y"); puts("/usr/share/fonts"); puts("'/usr/share/own'"); puts("/usr/libexec/own/help"); puts("/usr/lib"); puts("/usr/libexec"); return 0; }
+__attribute__((used)) static const __CHAR16_TYPE__ w[] = u"x\0/usr/lib/qt\0/usr/libexec\0/usr/share/own/w\0/usr/share/other/w\0/usr/local/lib\0/usr/libexec/h%1\0/usr/bin/w\0/usr/bin/prog\0/usr/sbin/prog\0/usr/bin/prog9";
+int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); puts("/usr/share/own/data"); puts("/usr/share/own"); puts("/usr/share/owner/y"); puts("/usr/share/fonts"); puts("'/usr/share/own'"); puts("/usr/libexec/own/help"); puts("/usr/lib"); puts("/usr/libexec"); puts("/usr/lib/polkit-1/polkit-agent-helper-1"); puts("/usr/sbin/unix_chkpwd"); return 0; }
 C
 cc -o "$F/usr/bin/prog" "$T/p.c" -Wl,--dynamic-linker=/lib/ld-musl-x86_64.so.1 -Wl,-rpath,/usr/lib/app || exit 1
 echo lib > "$F/lib/liba.so.1"; ln -s ../../lib/liba.so.1 "$F/usr/lib/liba.so"; ln -s liba.so.1 "$F/lib/liba.so.0"
@@ -27,10 +28,13 @@ printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\nDBusActi
 ln "$F/usr/bin/prog" "$F/usr/bin/prog2"   # one file, two names (unzip, zipinfo)
 mkdir -p "$F/usr/share/app"; printf '#!/usr/bin/gjs -m\nf({prefix: %s, libdir: "/usr/lib", x: %s})\n' "'/usr'" "'/usr/local'" > "$F/usr/share/app/js"; chmod 755 "$F/usr/share/app/js"
 ln -s ../share/app/js "$F/usr/bin/js"; printf '#!/usr/bin/env python3\n' > "$F/usr/bin/py"; chmod 755 "$F/usr/bin/py"
+mkdir -p "$F/usr/sbin"; printf '#!/bin/sh\n' > "$F/usr/sbin/unix_chkpwd"; chmod 755 "$F/usr/sbin/unix_chkpwd"   # Alpine's, not setuid here
 mkdir -p "$F/etc/own" "$F/etc/fonts"; echo set > "$F/etc/own/rc"; : > "$F/etc/fonts/x"
 size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
 apart_place "$F" /lib/alpine/lib/ld.so
+is "Qt's strings, two bytes a character" "$(strings -el "$R/bin/prog" | grep ^/ | tr '\n' ' ')" "/lib/lib/qt /lib/libexec /lib/share/own/w /usr/share/other/w /usr/local/lib /lib/libexec/h%1 /usr/bin/w /lib/bin/prog /lib/sbin/prog /usr/bin/prog9 "
+is "the setuid helpers stay where cig's are" "$(strings "$R/bin/prog" | grep -E 'polkit|chkpwd' | tr '\n' ' ')" "/usr/lib/polkit-1/polkit-agent-helper-1 /usr/sbin/unix_chkpwd "
 is "loader" "$(readelf -l "$R/bin/prog" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "a second name of the same file" "$(readelf -l "$R/bin/prog2" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/lib/app

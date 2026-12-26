@@ -33,6 +33,8 @@ struct comp {
 	char session[64];   /* a desktop: the command that starts its session (recipe's session=) */
 	bool ask_start;     /* a service that is not started by itself (recipe's autostart=ask) */
 	bool start;         /* the user wants it at every boot */
+	char set[32];       /* Alpine packages it is made of (depends= alpine-set-<name>): Plasma, which
+	                     * brings a graphical login of its own */
 	bool on;
 };
 /* components offered by the recipes (group= other than base); base packages in *base */

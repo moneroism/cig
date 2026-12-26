@@ -659,12 +659,54 @@ static bool alpine_lookup(const char *name, char **P, char **V, char **T)
 	       (starts_with(name, "alpine-") && alpine_record(name + strlen("alpine-"), P, V, T));
 }
 
+static void alpine_notice(const char *notice)
+{
+	char *bar = xstrdup(notice);
+	memset(bar, '=', strlen(bar));
+	printf("\n[%s]\n[%s]\n[%s]\n\n", bar, notice, bar);
+	free(bar);
+}
+
+/* cigbuild alpine <what>: checked, and packed here. smoke installs it itself */
+static void alpine_import(const char *what)
+{
+	char *argv[] = { (char *)CIGBUILD, "alpine", (char *)what, NULL };
+	if (setenv("CIG_ALPINE_QUIET", "1", 1) != 0)
+		die("setenv: %s", strerror(errno));
+	if (run(argv, -1) != 0)
+		die("cigbuild alpine %s failed", what);
+	unsetenv("CIG_ALPINE_QUIET");
+}
+
+/* one of cig's packages may need a set of Alpine's (plasma: alpine-set-plasma, alpine-sets), whose
+ * recipes are written on this machine: before anything can be planned. false: not wanted */
+static bool alpine_sets(const char *name, bool yes)
+{
+	struct strv me = { 0 }, all = { 0 };
+	bool go = true;
+	sv_push(&me, name);
+	plan_load(&me, false);
+	plan_names(&all);
+	for (size_t i = 0; go && i < all.n; i++) {
+		const char *set = all.v[i] + strlen("alpine-");
+		if (!starts_with(all.v[i], "alpine-set-") || plan_version(all.v[i]))
+			continue;
+		alpine_notice("NOTICE: most of this comes from alpine's pool, it has not been independently verified.");
+		printf("  %s needs Alpine Linux's packages for it: several hundred, over 1 GB when installed\n", name);
+		printf("  checked: Alpine's signed index and each package's own signature; no upstream source\n");
+		go = yes || ask_yn("Fetch and pack them?", false);
+		if (go)
+			alpine_import(set);
+	}
+	sv_free(&me); sv_free(&all);
+	return go;
+}
+
 /* a package cig has no recipe for, from Alpine Linux's pool: cigbuild alpine checks Alpine's
  * signatures and writes a local recipe alpine-<name> (docs/alpine.md), smoke installs it.
  * imported: the local recipe is there already (the installer imports first), only install it */
 static void add_alpine(const char *name, enum compile compile, bool yes, bool imported)
 {
-	static const char notice[] = "NOTICE: this package is from alpine's pool, it has not been independently verified.";
 	char *P = NULL, *V = NULL, *T = NULL;
 	bool found = imported || alpine_lookup(name, &P, &V, &T);
 	if (!found) {   /* no index yet, or an older one: fetch and check it once */
@@ -682,10 +724,7 @@ static void add_alpine(const char *name, enum compile compile, bool yes, bool im
 	for (char *c = mine; *c; c++)
 		*c = (char)tolower((unsigned char)*c);
 
-	char bar[sizeof(notice)];
-	memset(bar, '=', sizeof(notice) - 1);
-	bar[sizeof(notice) - 1] = '\0';
-	printf("\n[%s]\n[%s]\n[%s]\n\n", bar, notice, bar);
+	alpine_notice("NOTICE: this package is from alpine's pool, it has not been independently verified.");
 	if (!imported)
 		printf("  %s %s (Alpine Linux): %s\n", P, V, T);
 	printf("  checked: Alpine's signed index and the package's own signature; no upstream source\n");
@@ -697,12 +736,7 @@ static void add_alpine(const char *name, enum compile compile, bool yes, bool im
 	if (!go) {
 		puts("  skipped");
 	} else if (!imported) {
-		char *argv[] = { (char *)CIGBUILD, "alpine", P, NULL };
-		if (setenv("CIG_ALPINE_QUIET", "1", 1) != 0)
-			die("setenv: %s", strerror(errno));
-		if (run(argv, -1) != 0)
-			die("cigbuild alpine %s failed", P);
-		unsetenv("CIG_ALPINE_QUIET");
+		alpine_import(P);
 	}
 	if (go) {   /* all of them packed first, so that a conflict is found before one goes in */
 		struct strv me = { 0 }, order = { 0 };
@@ -816,6 +850,11 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	}
 	if (alpine) {
 		add_alpine(name, compile, yes, true);
+		return;
+	}
+
+	if (!alpine_sets(name, yes)) {
+		puts("  skipped");
 		return;
 	}
 
