@@ -16,7 +16,11 @@ U
 D=/etc/box
 die() { echo "cig-box: $*" >&2; exit 1; }
 # the boxes the start scripts name: "B <name>" in one by default, "b <name>" only when told to
-boxes() { grep -hsoE '^exec pledge -[Bb] [^ ]+' /usr/bin/* | sed 's/.* -\(.\) /\1 /' | sort -u -k 2; }
+# (only Alpine's have one: searching all of /usr/bin takes minutes)
+boxes() {
+    ls -l /usr/bin | sed -n 's,.* -> \(/usr/pkg/alpine-[^ ]*\)$,\1,p' | xargs -r grep -hsoE '^exec pledge -[Bb] [^ ]+' |
+        sed 's/.* -\(.\) /\1 /' | sort -u -k 2
+}
 word() { grep -xE 'on|off' "$D/$1" 2>/dev/null | tail -n 1 || true; }
 paths() { sed -n 's/^unveil  *[^ ]*  *//p' "$D/$1" 2>/dev/null || true; }
 
@@ -51,7 +55,10 @@ umask 022
 mkdir -p "$D"; t=$D/.new.$$; trap 'rm -f "$t"' EXIT
 [ ! -f "$D/$n" ] || cat "$D/$n" > "$t"; touch "$t"
 case "$do" in
-    on|off) grep -vxE 'on|off' "$t" > "$t.2" || true; echo "$do" >> "$t.2"; mv "$t.2" "$t" ;;
+    on|off) grep -vxE 'on|off' "$t" > "$t.2" || true
+        # "on all" takes "off all" back: file managers and terminals stay without
+        [ "$n$do" = defaulton ] || echo "$do" >> "$t.2"
+        mv "$t.2" "$t" ;;
     share)  grep -qxF "unveil rwc $p" "$t" || echo "unveil rwc $p" >> "$t" ;;
     unshare) P=$p awk '/^unveil / { l = $0; sub(/^unveil +[^ ]+ +/, "", l); if (l == ENVIRON["P"]) { n = 1; next } } { print } END { exit !n }' "$t" > "$t.2" ||
             { rm -f "$t.2"; die "$p was not shared with $n"; }
