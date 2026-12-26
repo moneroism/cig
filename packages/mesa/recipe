@@ -22,6 +22,8 @@ if has_gpu intel; then
     _gallium="$_gallium,iris" _vulkan="${_vulkan:+$_vulkan,}intel"
     makedepends="$makedepends mesa-clc"
 fi
+# QEMU's accelerated card (virtio-vga-gl): the host's graphics card does the work
+if has_gpu virtio; then _gallium="$_gallium,virgl"; fi
 meson_args="-Dplatforms=wayland -Dgallium-drivers=$_gallium -Dvulkan-drivers=$_vulkan -Dllvm=disabled
     -Dmesa-clc=system -Dspirv-tools=disabled
     -Dglx=disabled -Degl=enabled -Dgbm=enabled -Dgles1=disabled -Dgles2=enabled -Dopengl=true

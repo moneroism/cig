@@ -1,0 +1,27 @@
+# swayfx - sway with effects: blur, shadows, rounded corners, dimmed windows. Instead of sway: it installs
+# the same program and files, so only one of the two can be there
+name=swayfx
+version=0.6.2
+license="MIT"
+source="swayfx-$version.tar.gz::https://github.com/WillPower3309/swayfx/archive/refs/tags/$version.tar.gz"
+sha256="2d1c1438a30f8d8362f98ee70d5cbe30516952ab35143bf08a77a75cbca6a72e"
+depends="scenefx wlroots json-c pcre2 pango cairo libinput libevdev wayland libxkbcommon seatd swaybg"
+makedepends="meson pkgconf wayland-protocols"
+style=meson
+group="desktop"
+session=sway
+meson_args="-Dwerror=false -Dman-pages=disabled -Dtray=disabled -Dgdk-pixbuf=disabled -Ddefault-wallpaper=false
+    -Dfish-completions=false -Dzsh-completions=false -Dbash-completions=false"
+config_files="etc/sway/config etc/sway/config.d/00-local.conf"
+do_install() {
+    style_install
+    sed -i 's|^output \* bg /usr/share/backgrounds/.*|# (no default wallpaper; set one with "output * bg <file> fill" and swaybg)|' \
+        "$DEST/etc/sway/config"
+    mkdir -p "$DEST/etc/sway/config.d"
+    printf '%s\n' '# Files in /etc/sway/config.d are included by /etc/sway/config.' \
+        '# Put local additions here (or in ~/.config/sway/config).' > "$DEST/etc/sway/config.d/00-local.conf"
+}
+post_install() {
+    mkdir -p /etc/service
+    [ -e /etc/service/seatd ] || ln -s /etc/sv/seatd /etc/service/seatd
+}

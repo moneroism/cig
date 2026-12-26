@@ -1,0 +1,13 @@
+# scenefx - wlroots' scene with effects: blur, shadows, rounded corners (for SwayFX)
+name=scenefx
+version=0.5
+license="MIT"
+source="scenefx-$version.tar.gz::https://github.com/wlrfx/scenefx/archive/refs/tags/$version.tar.gz"
+sha256="0fa8ecca0e310f813efd052624c5ed7d9153d6a0fdead5cc957d34c07f9a86c6"
+depends="wlroots wayland libdrm pixman libxkbcommon mesa"
+makedepends="meson pkgconf wayland-protocols"
+style=meson
+meson_args="-Drenderers=gles2 -Dexamples=false -Dcolor-management=disabled -Dtracy_enable=false -Dwerror=false"
+pre_build() {   # __always_inline is glibc's; one of these headers is installed, and SwayFX reads it
+    sed -i 's/static __always_inline/static inline/' include/scenefx/types/fx/clipped_region.h include/types/fx/clipped_region.h
+}
