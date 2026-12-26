@@ -41,6 +41,13 @@ new; pkg a 'depends="b"' 'pkgdepends="c"'; pkg b; pkg c 'broken=1'
 s add -p -y a; st=$?
 ok "the same, but it cannot be had: nothing installed" '[ $st = 1 ] && [ -z "$(have)" ]'
 
+new; pkg a 'depends="alpine-x z"'; pkg alpine-x; pkg z 'broken=1'; : > "$T/var/log"
+s add -p -y a; st=$?
+ok "one of cig's own that cannot be had: nothing from Alpine is packed first" '[ $st = 1 ] && [ -z "$(have)" ] && ! ls "$T/var/pkgs" | grep -q alpine'
+new; pkg a 'depends="alpine-x z"'; pkg alpine-x 'depends="alpine-y c"'; pkg alpine-y; pkg c; pkg z
+s add -p -y a; st=$?
+ok "from Alpine and cig's own, mixed: all go in" '[ $st = 0 ] && [ "$(have)" = "a alpine-x alpine-y c z" ]'
+
 new; pkg a 'depends="b"'; pkg b 'files="usr/share/x"'; pkg z 'files="usr/share/x"'
 s add -p -y z; s add -p -y a; st=$?
 ok "a file conflict names both packages and leaves the owner alone" '[ $st = 1 ] && grep -q "b: /usr/share/x already belongs to z" "$T/out" && [ "$(have)" = z ]'

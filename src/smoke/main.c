@@ -495,18 +495,29 @@ static void file_depends(const char *f, struct strv *out)
 /* every prebuilt package of order, before the first one goes in: one that cannot be had stops
  * here, with the system as it was. A package may need more than its recipe says on this
  * machine (the pool's Mesa is built for every GPU): those are fetched too, shown, and asked
- * about. false: not wanted */
+ * about. Programs from Alpine last: they are packed on this machine, hundreds for some, and in
+ * vain when one of cig's own is missing. false: not wanted */
 static bool fetch_all(struct strv *order, bool yes)
 {
-	size_t planned = order->n;
+	size_t planned = order->n, own = 0;
 	struct strv got = { 0 };
 	bool missing = false;
-	for (size_t i = 0; i < order->n; i++) {
+	for (size_t i = 0, pass = 0; pass < 2; i++) {
+		if (i >= order->n) {
+			if (pass++ || missing)
+				break;
+			own = i;   /* what came along until here is done, except Alpine's */
+			i = (size_t)-1;
+			continue;
+		}
+		bool alpine = starts_with(order->v[i], "alpine-");
+		if (pass ? !alpine && i < own : alpine)
+			continue;
 		const char *n = order->v[i], *f = plan_file(n);
 		struct strv deps = { 0 }, more = { 0 };
 		if (!f)
 			die("no recipe for %s, nothing changed", n);
-		if (!is_file(f) && starts_with(n, "alpine-"))   /* packed here, from Alpine's package */
+		if (!is_file(f) && alpine)   /* packed here, from Alpine's package */
 			free(pkgfile_of(n, true));
 		if (!is_file(f)) {
 			prebuilt_get(n, f);
