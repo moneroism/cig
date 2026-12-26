@@ -278,6 +278,11 @@ ok "why x finds alpine-x" '[ $st = 0 ] && grep -q "^alpine-x (explicit)" "$T/out
 s remove x; st=$?
 ok "remove x removes alpine-x" '[ $st = 0 ] && [ -z "$(have)" ]'
 
+new; pkg cig-t; pkg o; echo "smoke cig-t" > "$T/repo/names"; s add -p -y cig-t; s add -p -y o; pkg cig-t version=2; pkg o version=2; s update -p -y smoke; st=$?
+ok "update smoke: one component by its usual name, nothing else" '[ $st = 0 ] && grep -q "^cig-t 2-1 " "$T/r/usr/pkg/INVENTORY" && grep -q "^o 1-1 " "$T/r/usr/pkg/INVENTORY"'
+s why smoke; ok "why smoke, too" 'grep -q "^cig-t " "$T/out"'
+rm -f "$T/repo/names"
+
 # programs against libraries put into the root by hand: elfp <program source> <libraries to link>
 so() { mkdir -p "$(dirname "$T/r/$1")"; echo "$3" | cc -shared -fPIC -nostdlib -x c - -x none -Wl,-soname,"$2" -o "$T/r/$1" ${4:-}; }
 elfp() {

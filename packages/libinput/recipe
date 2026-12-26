@@ -1,10 +1,10 @@
 name=libinput
-version=1.32.0
+version=1.33.1
 license="MIT"
 source="https://gitlab.freedesktop.org/libinput/libinput/-/archive/$version/libinput-$version.tar.gz"
 signature="tag=https://gitlab.freedesktop.org/libinput/libinput.git#$version"
-keys="3C2C43D9447D5938EF4551EBE23B7E70B467F0BF"
-sha256="7dd6c1ca964c86eb6810ccd6639cda634e68bdca43bf3afec39e94e942fac8d4"
+keys="3C2C43D9447D5938EF4551EBE23B7E70B467F0BF 0365461DD812EA3A40C43C62D7D87F1F4D766DC1"
+sha256="53639c9cfb7b7d8f61fa9e8e15b741eae8d224e3b819d7aa9ebfd6efda1fec98"
 depends="mtdev libevdev libudev-zero"
 makedepends="meson pkgconf"
 style=meson

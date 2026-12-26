@@ -6,8 +6,9 @@
 # later: recipes, cigbuild, smoke, without a new version and without an ISO. smoke update fetches
 # it (lib/sync.sh explains what devices check). Run on the host by the owner of the release key,
 # with GitHub's gh logged in, after git push and scripts/publish-packages.sh:
-#   1. it says what changed since the last update, and stops if a package of this commit is not in
-#      the package pool: who takes prebuilt packages could not update
+#   1. it says what changed since the last update, and stops if
+#      - a component's files changed, but not its version or rel: smoke update would not notice
+#      - a package of this commit is not in the package pool: who takes prebuilt ones could not update
 #   2. the commit and the file UPDATE (now, YYYYMMDDhhmm, UTC) as cig-release.tar.gz, signed and
 #      checked as devices check it; both in one file, cig-update.tar
 #   3. after a question it is uploaded to the release "updates" of moneroism/cig (CIG_UPDATE_REPO)
@@ -66,6 +67,12 @@ if [ -z "$OUT" ]; then
         git diff --stat=100 "$last" HEAD | tail -1
     else
         echo "the first update of this repository"
+    fi
+
+    # ---- does every change reach the systems?
+    if [ -n "$last" ] && git cat-file -e "$last" 2>/dev/null; then
+        mkdir "$W/before"; git archive "$last" | tar -x -C "$W/before"
+        scripts/check-rel.sh "$W/before" "$REPO" || die "raise rel in those recipes first"
     fi
 
     # ---- is every package of this commit in the pool?

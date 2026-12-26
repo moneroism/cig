@@ -646,13 +646,19 @@ static void fits(const char *name)
 		warn("%s: installed, but it does not fit this system (smoke remove %s)", name, name);
 }
 
-/* name, or alpine-<name> if that is what is installed (smoke add mpv installs alpine-mpv) */
+/* name; or alpine-<name> if that is what is installed (smoke add mpv installs alpine-mpv); or the
+ * installed package the name files know under it (smoke, kernel: cig-tools, linux) */
 static char *installed_name(const char *name)
 {
 	char *a = xasprintf("alpine-%s", name);
 	bool is_alpine = !inv_get(name) && inv_get(a);
-	char *r = xstrdup(is_alpine ? a : name);
-	free(a);
+	char *r = xstrdup(is_alpine ? a : name), *from = NULL;
+	char *t = inv_get(r) ? NULL : name_lookup(name, &from);
+	if (t && inv_get(t)) {
+		free(r);
+		r = xstrdup(t);
+	}
+	free(a); free(t); free(from);
 	return r;
 }
 
