@@ -286,6 +286,13 @@ static char *join_depends(const char *depends)
 	struct strv d = { 0 };
 	char *out;
 	sv_words(&d, depends);
+	for (size_t i = 0; i < d.n; i++) {   /* one from Alpine that cig's own package stands in for */
+		char *by = inv_get(d.v[i]) ? NULL : taken_by_installed(d.v[i]);
+		if (by) {
+			free(d.v[i]);
+			d.v[i] = by;
+		}
+	}
 	if (d.n == 0) {
 		sv_free(&d);
 		return xstrdup("-");
@@ -522,7 +529,14 @@ void install_pkg(const char *name, const char *reason_in)
 			info("%s: now marked explicit", name);
 			free(v); free(d); free(fo);
 		}
+		take_over(name);
 		free(f); free(reason);
+		return;
+	}
+	char *by = taken_by_installed(name);
+	if (by) {
+		info("%s: not needed, %s has its libraries", name, by);
+		free(by); free(f); free(reason);
 		return;
 	}
 
@@ -637,6 +651,7 @@ void install_pkg(const char *name, const char *reason_in)
 		inv_put(name, m.version, reason, d, hex, id);
 		free(d);
 	}
+	take_over(name);
 	/* only now: until here the inventory names the previous folder and its file list */
 	if (prevD && strcmp(prevD, D) && !rollback_keeps(name, strrchr(prevD, '/') + 1))
 		rm_rf(prevD);

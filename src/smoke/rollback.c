@@ -231,6 +231,30 @@ void rollback_forget(const char *name)
 	}
 }
 
+/* b took the place of a: what goes back needs b from now on */
+void rollback_renamed(const char *a, const char *b)
+{
+	for (int prev = 0; prev < 2; prev++) {
+		char *f = record(prev), *out = xstrdup("");
+		struct strv l = { 0 };
+		read_lines(f, &l);
+		for (size_t i = 0; i < l.n; i++) {
+			struct strv w = { 0 };
+			sv_words(&w, l.v[i]);
+			char *d = w.n == 6 && l.v[i][0] != '#' ? depends_renamed(w.v[3], a, b) : NULL;
+			char *t = d ? xasprintf("%s%s %s %s %s %s %s\n", out, w.v[0], w.v[1], w.v[2], d, w.v[4], w.v[5])
+			            : xasprintf("%s%s\n", out, l.v[i]);
+			free(out); free(d);
+			out = t;
+			sv_free(&w);
+		}
+		if (l.n)
+			write_file(f, out);
+		sv_free(&l);
+		free(f); free(out);
+	}
+}
+
 /* every file of a kept folder is what was installed then */
 static bool intact(const char *D)
 {

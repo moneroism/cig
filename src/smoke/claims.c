@@ -189,6 +189,37 @@ const char *package_text(const char *f)
 	return known[n++].text;
 }
 
+/* the files named in package_text() */
+void package_files(const char *known, struct strv *out)
+{
+	char *text = xstrdup(known ? known : ""), *save = NULL;
+	for (char *l = strtok_r(text, "\n", &save); l; l = strtok_r(NULL, "\n", &save))
+		if (starts_with(l, "usr/") || starts_with(l, "etc/"))
+			sv_push(out, l);
+	free(text);
+}
+
+/* .PKGINFO and .FILES of a package that is not installed yet, NULL if its package file is not there */
+static const char *text_of(const char *name)
+{
+	const char *f = plan_file(name);
+	char *asked = f ? NULL : pkgfile_of(name, false);   /* nothing was planned (smoke install --as) */
+	const char *known = package_text(f ? f : asked);
+	free(asked);
+	return known;
+}
+
+/* the place in order (counted from 1) of the package of cig's that takes over from a, one from Alpine */
+static size_t taken_at(const char *a, const struct strv *files, const struct strv *order, size_t first)
+{
+	if (!order || !starts_with(a, "alpine-") || starts_with(a, "alpine-app-"))
+		return FOREVER;
+	for (size_t j = first; j < order->n; j++)
+		if (!starts_with(order->v[j], "alpine-") && takes_over(a, files, order->v[j], text_of(order->v[j])))
+			return j - first + 1;
+	return FOREVER;
+}
+
 /* every installed package's claims, each until its place in order (counted from 1) */
 static void claim_installed(struct claims *c, const struct strv *order, size_t first, const char *name)
 {
@@ -206,7 +237,8 @@ static void claim_installed(struct claims *c, const struct strv *order, size_t f
 		if (!has_file_list(e) && to == FOREVER && !(name && !strcmp(name, e->name)))
 			die("%s: its file list is missing, nothing changed; smoke add %s puts it in again", e->name, e->name);
 		read_lines(f, &files);
-		claim_files(c, &files, dirs, e->name, 0, to);
+		size_t taken = taken_at(e->name, &files, order, first);
+		claim_files(c, &files, dirs, e->name, 0, taken < to ? taken : to);
 		sv_free(&files);
 		free(f); free(l); free(layout); free(dirs);
 	}
@@ -225,23 +257,17 @@ void claims_coming(const struct strv *order, size_t first, bool proven)
 }
 
 /* the files of a package that is not installed yet; false if its package file is not there */
-static bool claim_package(struct claims *c, const char *name, size_t from)
+static bool claim_package(struct claims *c, const char *name, size_t from, size_t to)
 {
-	const char *f = plan_file(name);
-	char *asked = f ? NULL : pkgfile_of(name, false);   /* nothing was planned (smoke install --as) */
-	const char *known = package_text(f ? f : asked);
+	const char *text = text_of(name);
 	struct strv files = { 0 };
-	free(asked);
-	if (!known)
+	if (!text)
 		return false;
-	char *text = xstrdup(known);
-	char *dirs = meta_field(text, "link_dirs"), *save = NULL;
-	for (char *l = strtok_r(text, "\n", &save); l; l = strtok_r(NULL, "\n", &save))
-		if (starts_with(l, "usr/"))
-			sv_push(&files, l);
-	claim_files(c, &files, dirs, name, from, FOREVER);
+	char *dirs = meta_field(text, "link_dirs");
+	package_files(text, &files);
+	claim_files(c, &files, dirs, name, from, to);
 	sv_free(&files);
-	free(dirs); free(text);
+	free(dirs);
 	return true;
 }
 
@@ -251,20 +277,48 @@ size_t claims_check_one(const char *name, const struct strv *files, const char *
 	struct claims c = { 0 };
 	struct strv later = { 0 };   /* packages whose new files are known: they may give some up */
 	/* compiled ones: what is packed already (gcc, when its build has just made gcc-libs) */
-	for (size_t i = coming_first; coming && i < coming->n; i++)
-		if (strcmp(coming->v[i], name) && (coming_proven || claim_package(&c, coming->v[i], 2)))
-			sv_push(&later, coming->v[i]);
+	const char *own = text_of(name);
+	for (size_t i = coming_first; coming && i < coming->n; i++) {
+		const char *n = coming->v[i];
+		bool taken = false;   /* one from Alpine that this one stands in for will not go in */
+		if (!coming_proven && starts_with(n, "alpine-")) {
+			struct strv theirs = { 0 };
+			package_files(text_of(n), &theirs);
+			taken = takes_over(n, &theirs, name, own);
+			sv_free(&theirs);
+		}
+		if (strcmp(n, name) && (coming_proven || taken || claim_package(&c, n, 2, FOREVER)))
+			sv_push(&later, n);
+	}
 	/* and what this one is a dependency of: its new build goes in right after (cigbuild rebuild gcc) */
 	const struct strv *under = installs_under_way();
 	for (size_t i = 0; i < under->n; i++)
 		if (strcmp(under->v[i], name) && inv_get(under->v[i]) && !sv_has(&later, under->v[i]) &&
-		    claim_package(&c, under->v[i], 2))
+		    claim_package(&c, under->v[i], 2, FOREVER))
 			sv_push(&later, under->v[i]);
 	claim_installed(&c, &later, 0, name);
 	for (size_t i = 0; i < c.n; i++)   /* its own update is now, the others' are later */
 		if (!c.v[i].from)
 			c.v[i].to = !strcmp(c.v[i].pkg, name) ? 1 : c.v[i].to == FOREVER ? FOREVER : 2;
-	claim_files(&c, files, linkdirs, name, 1, FOREVER);
+	const char *before = NULL;   /* and what it takes over from Alpine's packages, now too */
+	for (size_t i = 0; i < c.n; i++) {
+		if (c.v[i].from || c.v[i].to != FOREVER || !starts_with(c.v[i].pkg, "alpine-"))
+			continue;
+		static bool mine;
+		if (!before || strcmp(before, c.v[i].pkg)) {
+			struct strv theirs = { 0 };
+			const struct inv_ent *e = inv_get(c.v[i].pkg);
+			char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
+			read_lines(f, &theirs);
+			mine = takes_over(e->name, &theirs, name, own);
+			sv_free(&theirs);
+			free(f);
+			before = c.v[i].pkg;
+		}
+		if (mine)
+			c.v[i].to = 1;
+	}
+	claim_files(&c, files, linkdirs, name, 1, taken_at(name, files, &later, 0) == FOREVER ? FOREVER : 2);
 	size_t bad = check(&c);
 	claims_free(&c);
 	sv_free(&later);
@@ -279,7 +333,16 @@ void claims_check(const struct strv *order)
 	claim_installed(&c, order, 0, NULL);
 	for (size_t i = 0; i < order->n; i++) {
 		const char *f = plan_file(order->v[i]);
-		if (!claim_package(&c, order->v[i], i + 1))
+		struct strv files = { 0 };
+		package_files(text_of(order->v[i]), &files);
+		size_t taken = taken_at(order->v[i], &files, order, 0);
+		char *by = taken_by(order->v[i], &files);
+		sv_free(&files);
+		if (by || taken <= i) {   /* cig's own package has its libraries: it will not go in */
+			free(by);
+			continue;
+		}
+		if (!claim_package(&c, order->v[i], i + 1, taken))
 			die("cannot read %s, nothing changed", f ? f : order->v[i]);
 	}
 	size_t bad = check(&c);

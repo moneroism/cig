@@ -124,6 +124,7 @@ void rollback_begin(const char *what, const struct strv *going, bool again);
 void rollback_finished(void);
 bool rollback_keeps(const char *name, const char *folder);
 void rollback_forget(const char *name);
+void rollback_renamed(const char *a, const char *b);
 bool rollback(bool yes);
 
 /* bootentry.c: the previous kernel in the firmware's boot menu */
@@ -135,10 +136,18 @@ int box_cmd(int n, char **args);
 
 /* claims.c: which package owns which path */
 const char *package_text(const char *f);   /* a package file's .PKGINFO and .FILES */
+void package_files(const char *text, struct strv *out);   /* the files named in it */
 void claims_check(const struct strv *order);   /* before the first install; dies on a conflict */
 size_t claims_check_one(const char *name, const struct strv *files, const char *linkdirs);
 /* an update: these are still to come; proven: claims_check() has compared them already */
 void claims_coming(const struct strv *order, size_t first, bool proven);
+
+/* takeover.c: a library that is both Alpine's and cig's */
+bool takes_over(const char *a, const struct strv *files, const char *b, const char *text);
+char *taken_by(const char *a, const struct strv *files);
+char *taken_by_installed(const char *a);
+char *depends_renamed(const char *list, const char *a, const char *b);
+void take_over(const char *name);
 
 /* plan.c: worked out from the recipes before anything changes */
 void plan_load(const struct strv *names, bool makedeps);

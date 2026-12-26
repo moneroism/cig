@@ -99,5 +99,14 @@ new; pkg linux 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k"'; s a
 pkg linux version=2 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k"'; s update -p -y
 ok "off: they go at once, as before" '[ ! -L "$R/usr/lib/modules/1" ] && clean'
 
+# an update in which cig's library took over from Alpine's: what goes back needs cig's from then on
+L=usr/lib/libz9.so.1
+new; on; pkg alpine-f 'depends="alpine-z9"'; pkg alpine-z9 "files=\"$L $L.1\""; pkg q; s add -p -y alpine-f; s add -p -y q
+pkg alpine-f version=2 'depends="alpine-z9"'; pkg q version=2 'depends="z9"'; pkg z9 "files=\"$L $L.2\""; s update -p -y; st=$?
+ok "an update brings cig's library in place of Alpine's" '[ $st = 0 ] && [ "$(have)" = "alpine-f q z9" ]'
+s rollback -y; st=$?
+ok "going back keeps the library for the older program" '[ $st = 0 ] && [ "$(ver alpine-f) $(ver q)" = "1-1 1-1" ] && [ "$(have)" = "alpine-f q z9" ] && [ -e "$R/usr/pkg/z9" ] && grep -q "^alpine-f 1-1 [^ ]* z9 " "$R/usr/pkg/INVENTORY"'
+ok "and clean" clean
+
 echo "$((count - fails)) of $count passed"
 [ $fails = 0 ]

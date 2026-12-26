@@ -323,6 +323,43 @@ ok "a rebuilt package hands files to its new dependency (cigbuild rebuild)" '[ $
 new; pkg g 'files="usr/bin/g usr/lib/libg"'; pkg gl 'files="usr/lib/libg"'; s add -p -y g; pkg g version=2 'files="usr/bin/g usr/lib/libg"' 'depends="gl"'; s install --as keep g; st=$?
 ok "but not a file it still has" '[ $st != 0 ] && [ "$(have)" = g ]'
 
+# one library, from Alpine and from cig: ffmpeg brought alpine-xz-libs, then python needs cig's xz
+L=usr/lib/liblzma.so.5
+alz() { pkg alpine-ff 'depends="alpine-xz-libs"'; pkg alpine-xz-libs "files=\"$L $L.8.4 ${*:-}\""; }
+own() { pkg xz version=5 "files=\"usr/bin/xz $L $L.${1:-8.5}\""; pkg py 'depends="xz"'; }
+dep() { awk -v p="$1" '$1 == p { print $4 }' "$T/r/usr/pkg/INVENTORY"; }
+swapped() { [ "$st" = 0 ] && [ "$(have)" = "$1" ] && [ "$(dep alpine-ff)" = xz ] && readlink "$T/r/$L" | grep -q /xz/ && [ ! -L "$T/r/$L.8.4" ] && [ ! -e "$T/r/usr/pkg/alpine-xz-libs" ]; }
+for how in p c; do
+    new; alz; own; s add -p -y alpine-ff; s add -$how -y py; st=$?
+    ok "cig's library takes the place of Alpine's (add -$how)" 'swapped "alpine-ff py xz"'
+done
+s audit; ok "and the audit finds nothing" '! grep -q "!!\|stale\|broken\|not managed\|missing" "$T/out"'
+s add -p -y alpine-ff; s remove py; st=$?
+ok "what Alpine's program needs now stays with it" 'swapped "alpine-ff xz"'
+new; alz; own; pkg a 'depends="alpine-ff py"'; s add -p -y a; st=$?
+ok "both at once, Alpine's first" 'swapped "a alpine-ff py xz"'
+new; alz; own; pkg a 'depends="py alpine-ff"'; s add -p -y a; st=$?
+ok "both at once, cig's first" 'swapped "a alpine-ff py xz"'
+new; alz; own; s add -p -y py; s add -p -y alpine-ff; st=$?
+ok "cig's is there already: Alpine's is not needed" 'swapped "alpine-ff py xz"'
+new; alz; own; s add -p -y alpine-ff; s install --as keep py; st=$?
+ok "from a build (cigbuild rebuild)" 'swapped "alpine-ff py xz"'
+new; alz; own; pkg q; s add -p -y alpine-ff; s add -p -y q; pkg q version=2 'depends="py"'; pkg alpine-xz-libs version=2 "files=\"$L $L.8.4\""; s update -p -y; st=$?
+ok "an update brings both" 'swapped "alpine-ff py q xz"'
+new; alz; own; pkg q; s add -p -y alpine-ff; s add -p -y q; pkg q version=2 'depends="py"'; pkg alpine-xz-libs version=2 "files=\"$L $L.8.4\""; s update -c -y; st=$?
+ok "an update brings both (compiled)" 'swapped "alpine-ff py q xz"'
+new; alz; own; s add -p -y alpine-xz-libs; s add -p -y xz; st=$?
+ok "Alpine's library asked for by name: cig's stays as asked for" '[ $st = 0 ] && [ "$(have)" = xz ] && grep -q "^xz [^ ]* explicit " "$T/r/usr/pkg/INVENTORY"'
+kept() { [ $st != 0 ] && [ "$(have)" = "alpine-ff alpine-xz-libs" ] && readlink "$T/r/$L" | grep -q /alpine-xz-libs/ && grep -q "nothing changed" "$T/out"; }
+new; alz; own 8.3; s add -p -y alpine-ff; s add -p -y py; st=$?
+ok "an older one does not take over" kept
+new; alz usr/lib/libmore.so.1; own; s add -p -y alpine-ff; s add -p -y py; st=$?
+ok "nor one that lacks a library" kept
+new; alz usr/share/lzma.conf; own; s add -p -y alpine-ff; s add -p -y py; st=$?
+ok "nor one that lacks a file" kept
+new; alz; pkg xz 'files="usr/lib/liblzma.so.6 usr/lib/liblzma.so.6.0"'; s add -p -y alpine-ff; s add -p -y xz; st=$?
+ok "another version for programs: both stay" '[ $st = 0 ] && [ "$(have)" = "alpine-ff alpine-xz-libs xz" ]'
+
 # an icon theme has 60,000 files: the time grew with the square of their number (s ends it after 10 seconds)
 new; pkg m many=40000; s add -p -y m; st=$?; d=$(echo "$T"/r/usr/pkg/m/*)
 ok "a package with 40,000 files, in time" '[ $st = 0 ] && [ "$(have)" = m ] && [ "$(wc -l < "$d/.meta/SUMS")" = 40001 ]'
