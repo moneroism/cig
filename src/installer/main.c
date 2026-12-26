@@ -489,8 +489,14 @@ static char *selected(const struct state *s)
 	long kib = pkg_size(cl, &unknown);
 	char *st = size_text(kib, unknown, count);
 	const struct comp *ses = session_comp(s);
-	char *t = st ? xasprintf("%d of %d + base, %s, at login %s:%s", n, s->ncomp, st, ses ? ses->name : "console", out)
-	             : xasprintf("%d of %d + base, at login %s:%s", n, s->ncomp, ses ? ses->name : "console", out);
+	/* made of Alpine's packages (Plasma): their size is not known here, and its login is a graphical one */
+	const char *set = NULL;
+	for (int i = 0; i < s->ncomp; i++)
+		if (s->comps[i].on && *s->comps[i].set)
+			set = s->comps[i].name;
+	const char *login = set ? "graphical" : ses ? ses->name : "console";
+	char *t = st ? xasprintf("%d of %d + base, %s%s%s, at login %s:%s", n, s->ncomp, st, set ? " and " : "", set ? set : "", login, out)
+	             : xasprintf("%d of %d + base, at login %s:%s", n, s->ncomp, login, out);
 	free(st);
 	free(cl);
 	free(names);
