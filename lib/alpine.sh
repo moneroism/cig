@@ -370,6 +370,17 @@ apart_caches() {
     cat <<'EOF'
 post_install() {
     local A=/usr/lib/alpine V=/var/lib/alpine-apps t bad=0
+    # (inside: smoke keeps post_install of a recipe, nothing beside it)
+    # all of it: KDE's programs read the file of each type (image/avif.xml), GNOME's the cache. Written by
+    # the build user: links are copied as links and then refused
+    apart_types() {
+        rm -rf "$2/mime.new"
+        cp -dR "$1" "$2/mime.new" && rm -rf "$2/mime.new/packages" && [ -s "$2/mime.new/mime.cache" ] \
+            && [ -z "$(find "$2/mime.new" ! -type f ! -type d)" ] \
+            && chown -R 0:0 "$2/mime.new" && chmod -R u=rwX,go=rX "$2/mime.new" \
+            && rm -rf "$2/mime" && mv "$2/mime.new" "$2/mime" && return 0
+        rm -rf "$2/mime.new"; return 1
+    }
     t=$(mktemp -d) || return 1
     chown _cigbuild "$t" && chmod 755 "$t" || { rm -rf "$t"; return 1; }
     mkdir -p "$V/schemas" "$V/share/applications"
@@ -405,16 +416,6 @@ post_install() {
     fi
     rm -rf "$t"
     return $bad
-}
-# all of it: KDE's programs read the file of each type (image/avif.xml), GNOME's the cache. Written by
-# the build user: links are copied as links and then refused
-apart_types() {
-    rm -rf "$2/mime.new"
-    cp -dR "$1" "$2/mime.new" && rm -rf "$2/mime.new/packages" && [ -s "$2/mime.new/mime.cache" ] \
-        && [ -z "$(find "$2/mime.new" ! -type f ! -type d)" ] \
-        && chown -R 0:0 "$2/mime.new" && chmod -R u=rwX,go=rX "$2/mime.new" \
-        && rm -rf "$2/mime" && mv "$2/mime.new" "$2/mime" && return 0
-    rm -rf "$2/mime.new"; return 1
 }
 EOF
 }

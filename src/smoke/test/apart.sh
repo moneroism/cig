@@ -81,6 +81,8 @@ mkdir -p "$R/share/glib-2.0/schemas" "$R/share/mime/packages"
 printf '#!/bin/sh\nexit 1\n' > "$R/bin/glib-compile-schemas"; cp "$R/bin/glib-compile-schemas" "$R/bin/update-mime-database"; chmod 755 "$R/bin/glib-compile-schemas" "$R/bin/update-mime-database"
 caches() (
     eval "$(apart_caches | sed "s,A=/usr/lib/alpine V=/var/lib/alpine-apps,A=$R V=$T/var,")"
+    # as smoke has it: post_install alone, read back from a file
+    declare -f post_install > "$T/INSTALL"; unset -f post_install apart_types; . "$T/INSTALL"
     local owner=$1 tools=$2
     chown() { return $owner; }
     smoke() { [ $tools = 0 ] || return 1; case "$*" in *mime*) mkdir "$t/mime"; echo m > "$t/mime/mime.cache" ;; *) echo s > "$t/gschemas.compiled" ;; esac; }
