@@ -397,39 +397,19 @@ static void efi_boot_entry(struct state *s, const struct part *esp)
 
 /* ---------------- the network ---------------- */
 
-/* the wpa_supplicant network block for the WiFi network chosen at the start, or NULL.
- * WPA2: the psk wpa_passphrase derives (the passphrase goes through stdin: never in a command
- * line or the log; in_target: the new system's wpa_passphrase). WPA3 (SAE) needs the passphrase
- * itself: sae_password, in a root-only file as with NetworkManager and iwd. Name and passphrase
- * as hex: the config parser can't take a '"' inside a quoted value. The caller wipes and frees it */
+/* the wpa_supplicant network block for the WiFi network chosen at the start, or NULL. The
+ * passphrase goes to wpa_passphrase through stdin: never in a command line or the log; in_target:
+ * the new system's wpa_passphrase. The caller wipes and frees it */
 static char *wifi_block(struct state *s, bool in_target)
 {
 	char *in = xasprintf("%s\n", s->psk);
 	char *chr[] = { "chroot", TARGET, "wpa_passphrase", s->ssid, NULL };
 	char *live[] = { "wpa_passphrase", s->ssid, NULL };
-	char *net = capture_input(in_target ? chr : live, in), *psk = net ? strstr(net, "\n\tpsk=") : NULL;
+	char *net = capture_input(in_target ? chr : live, in);
 	memset(in, 0, strlen(in));
 	free(in);
-	if (psk && strspn(psk += 6, "0123456789abcdef") == 64 && (psk[64] == '\n' || !psk[64]))
-		psk[64] = '\0';
-	else
-		psk = NULL;
-	char *b = NULL;
-	if (psk) {
-		size_t n = strlen(s->ssid) * 2 + strlen(s->psk) * 2 + 256, k;
-		b = xmalloc(n);
-		k = (size_t)snprintf(b, n, "network={\n\tssid=");
-		for (const unsigned char *c = (const unsigned char *)s->ssid; *c; c++)
-			k += (size_t)snprintf(b + k, n - k, "%02x", *c);
-		k += (size_t)snprintf(b + k, n - k, "\n\tpsk=%s\n\tsae_password=", psk);
-		for (const unsigned char *c = (const unsigned char *)s->psk; *c; c++)
-			k += (size_t)snprintf(b + k, n - k, "%02x", *c);
-		snprintf(b + k, n - k, "\n\tkey_mgmt=WPA-PSK SAE\n\tieee80211w=1\n}\n");
-	}
-	if (net) {
-		memset(net, 0, strlen(net));   /* #psk="<passphrase>" comes before psk= */
-		free(net);
-	}
+	char *b = wpa_block(s->ssid, s->psk, net, false);
+	free(net);
 	return b;
 }
 

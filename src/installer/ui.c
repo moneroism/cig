@@ -13,6 +13,8 @@
 static FILE *trace_f;
 static bool active;   /* ncurses started; without it (--answers) messages are plain text */
 
+const char *ui_name = "cig installer";
+
 void ui_init(void)
 {
 	active = true;
@@ -83,7 +85,7 @@ static int frame(const char *title)
 {
 	erase();
 	attron(COLOR_PAIR(2) | A_BOLD);
-	mvprintw(0, 1, "cig installer");
+	mvprintw(0, 1, "%s", ui_name);
 	attroff(A_BOLD);
 	mvhline(1, 0, ACS_HLINE, COLS);
 	attroff(COLOR_PAIR(2));

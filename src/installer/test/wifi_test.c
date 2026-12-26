@@ -46,7 +46,7 @@ int main(void)
 		"aa:aa:aa:aa:aa:0d\t2412\t-85\t[WPA2-PSK-CCMP][ESS]\t0123456789abcdef0123456789abcdef\n"    /* 32 */
 		"short line\n"
 		"aa:aa:aa:aa:aa:0e\t2412\t-86\t[WPA2-PSK-CCMP][ESS]\tLast";             /* no newline at the end */
-	int c = wifi_parse(res, n, WIFI_MAX);
+	int c = wifi_parse(res, n, WIFI_MAX, false);
 	CHECK(c == 6);
 	if (c == 6) {
 		CHECK(!strcmp(n[0].ssid, "Home") && n[0].signal == -48 && n[0].wpa2 && !n[0].wpa3);
@@ -56,10 +56,10 @@ int main(void)
 		CHECK(!strcmp(n[4].ssid, "0123456789abcdef0123456789abcdef"));
 		CHECK(!strcmp(n[5].ssid, "Last"));
 	}
-	CHECK(wifi_parse(res, n, 2) == 2 && !strcmp(n[0].ssid, "Home"));
-	CHECK(wifi_parse("", n, WIFI_MAX) == 0);
-	CHECK(wifi_parse("header only\n", n, WIFI_MAX) == 0);
-	CHECK(wifi_parse(NULL, n, WIFI_MAX) == 0);
+	CHECK(wifi_parse(res, n, 2, false) == 2 && !strcmp(n[0].ssid, "Home"));
+	CHECK(wifi_parse("", n, WIFI_MAX, false) == 0);
+	CHECK(wifi_parse("header only\n", n, WIFI_MAX, false) == 0);
+	CHECK(wifi_parse(NULL, n, WIFI_MAX, false) == 0);
 	/* iwd's file for the chosen network */
 	CHECK(is(iwd_file_name("My Home_5-G"), "My Home_5-G.psk"));
 	CHECK(is(iwd_file_name("a.b"), "=612e62.psk"));

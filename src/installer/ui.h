@@ -13,6 +13,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+extern const char *ui_name;   /* the program's name, at the top of every screen */
+
 void ui_init(void);
 void ui_end(void);
 

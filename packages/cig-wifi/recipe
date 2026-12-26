@@ -1,0 +1,23 @@
+# cig-wifi - choose a WiFi network in a menu in the terminal, for wpa_supplicant and iwd. C with
+# ncurses (src/wifi); the screens and the scan are the installer's (src/installer).
+name=cig-wifi
+version=$(cat "$CIG_REPO/VERSION")
+license="GPL-3.0-or-later"
+source=""
+sha256=""
+depends="ncurses opendoas"
+makedepends="make ncurses"
+group="network"
+style=custom
+keep_man=1   # cig-wifi(8)
+do_build() {
+    rm -rf "$WORK/src"
+    mkdir -p "$WORK/src"
+    cp -R "$CIG_REPO/src/wifi" "$CIG_REPO/src/installer" "$WORK/src/"
+    make -C "$WORK/src/wifi" clean    # copied from the checkout: drop any host build first
+    make -C "$WORK/src/wifi" cig-wifi
+}
+do_install() {
+    install -D -m 755 "$WORK/src/wifi/cig-wifi" "$DEST/usr/bin/cig-wifi"
+    install -D -m 644 "$CIG_REPO/man/cig-wifi.8" "$DEST/usr/share/man/man8/cig-wifi.8"
+}

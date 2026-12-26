@@ -21,7 +21,7 @@ static int hexval(char c)
 
 /* undo wpa_cli's printf_encode(): \\ \" \e \n \r \t \xNN; false if the name is too long,
  * malformed or has control characters (they can't go into wpa_supplicant.conf) */
-static bool decode(const char *s, size_t len, char *out, size_t n)
+bool wifi_decode(const char *s, size_t len, char *out, size_t n)
 {
 	size_t o = 0;
 	for (size_t i = 0; i < len; i++) {
@@ -49,6 +49,21 @@ static bool decode(const char *s, size_t len, char *out, size_t n)
 	return o > 0;
 }
 
+void wifi_encode(const char *ssid, char *shown, size_t n)
+{
+	size_t k = 0;
+	shown[0] = '\0';
+	for (; *ssid && k + 5 <= n; ssid++) {
+		unsigned char c = (unsigned char)*ssid;
+		if (c == '\\' || c == '"')
+			k += (size_t)snprintf(shown + k, n - k, "\\%c", c);
+		else if (c < 32 || c > 126)
+			k += (size_t)snprintf(shown + k, n - k, "\\x%02x", c);
+		else
+			k += (size_t)snprintf(shown + k, n - k, "%c", c);
+	}
+}
+
 static int by_signal(const void *a, const void *b)
 {
 	const struct wifi_net *x = a, *y = b;
@@ -56,7 +71,7 @@ static int by_signal(const void *a, const void *b)
 }
 
 /* lines: bssid TAB frequency TAB signal TAB flags TAB ssid (the first line is a header) */
-int wifi_parse(const char *results, struct wifi_net *nets, int max)
+int wifi_parse(const char *results, struct wifi_net *nets, int max, bool open)
 {
 	int n = 0;
 	const char *l = results ? strchr(results, '\n') : NULL;
@@ -74,13 +89,13 @@ int wifi_parse(const char *results, struct wifi_net *nets, int max)
 			continue;
 		size_t flen = (size_t)(f[4] - f[3] - 1), slen = (size_t)(e - f[4]);
 		char flags[256], ssid[33];
-		if (flen >= sizeof(flags) || slen >= sizeof(nets->shown) || !decode(f[4], slen, ssid, sizeof(ssid)))
+		if (flen >= sizeof(flags) || slen >= sizeof(nets->shown) || !wifi_decode(f[4], slen, ssid, sizeof(ssid)))
 			continue;   /* hidden (no name), or a name the config can't hold */
 		memcpy(flags, f[3], flen);
 		flags[flen] = '\0';
 		/* Personal only: [WPA2-PSK-CCMP], [RSN-PSK+SAE-CCMP], [RSN-SAE-CCMP]; not EAP or open */
 		bool wpa2 = strstr(flags, "-PSK") || strstr(flags, "+PSK"), wpa3 = strstr(flags, "SAE");
-		if (!wpa2 && !wpa3)
+		if (!wpa2 && !wpa3 && (!open || strstr(flags, "WPA") || strstr(flags, "RSN") || strstr(flags, "WEP") || strstr(flags, "OWE")))
 			continue;
 		int sig = atoi(f[2]), i;
 		for (i = 0; i < n && strcmp(nets[i].ssid, ssid); i++)
@@ -102,6 +117,44 @@ int wifi_parse(const char *results, struct wifi_net *nets, int max)
 	}
 	qsort(nets, (size_t)n, sizeof(*nets), by_signal);
 	return n;
+}
+
+static size_t hex(char *out, const char *s)
+{
+	size_t k = 0;
+	for (; *s; s++, k += 2)
+		sprintf(out + k, "%02x", (unsigned char)*s);
+	return k;
+}
+
+/* WPA2: the psk wpa_passphrase derives. WPA3 (SAE) needs the passphrase itself: sae_password, in
+ * a root-only file as with NetworkManager and iwd. Name and passphrase as hex: the config parser
+ * can't take a '"' inside a quoted value */
+char *wpa_block(const char *ssid, const char *psk, char *derived, bool hidden)
+{
+	char *key = psk && derived ? strstr(derived, "\n\tpsk=") : NULL, *b = NULL;
+	if (key && strspn(key += 6, "0123456789abcdef") == 64 && (key[64] == '\n' || !key[64]))
+		key[64] = '\0';
+	else
+		key = NULL;
+	if (key || !psk) {
+		size_t n = strlen(ssid) * 2 + (psk ? strlen(psk) * 2 : 0) + 256, k;
+		b = xmalloc(n);
+		k = (size_t)snprintf(b, n, "network={\n\tssid=");
+		k += hex(b + k, ssid);
+		if (hidden)
+			k += (size_t)snprintf(b + k, n - k, "\n\tscan_ssid=1");
+		if (psk) {
+			k += (size_t)snprintf(b + k, n - k, "\n\tpsk=%s\n\tsae_password=", key);
+			k += hex(b + k, psk);
+			snprintf(b + k, n - k, "\n\tkey_mgmt=WPA-PSK SAE\n\tieee80211w=1\n}\n");
+		} else {
+			snprintf(b + k, n - k, "\n\tkey_mgmt=NONE\n}\n");
+		}
+	}
+	if (derived)
+		memset(derived, 0, strlen(derived));   /* #psk="<passphrase>" comes before psk= */
+	return b;
 }
 
 /* iwd's storage.c: letters, digits, "-", "_" and spaces stay, any other name is "=" and its bytes
@@ -141,7 +194,7 @@ char *iwd_file_text(const char *psk)
 	return out;
 }
 
-int wifi_scan(const char *ifname, struct wifi_net *nets, int max)
+int wifi_scan(const char *ifname, struct wifi_net *nets, int max, bool open)
 {
 	char sock[64];
 	const char *dir = "/run/wpa_supplicant";
@@ -180,7 +233,7 @@ int wifi_scan(const char *ifname, struct wifi_net *nets, int max)
 	for (int t = 0, last = -1; started && t < 10; t++) {
 		sleep(1);
 		char *r = capture(res);
-		n = r ? wifi_parse(r, nets, max) : 0;
+		n = r ? wifi_parse(r, nets, max, open) : 0;
 		free(r);
 		if (t >= 3 && n > 0 && n == last)
 			break;

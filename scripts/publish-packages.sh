@@ -10,7 +10,7 @@
 #   scripts/publish-packages.sh [<dev system's /var/cig>]       default /mnt/cig/var/cig
 #
 # Published: each recipe's current package file (cigbuild pkgfile) from the dev system's
-# packages; cig's own packages (cig-base, cig-tools, cig-check, pixel, clock) from media-build,
+# packages; cig's own packages (cig-base, cig-tools, cig-check, cig-wifi, pixel, clock) from media-build,
 # where build-media makes them for this version. Never: the kernel and the firmware (made for
 # each machine), the installer and the live system (media only). A file already in the pool is
 # never replaced: devices may have checked it; a changed package needs a new rel.
@@ -25,7 +25,7 @@ DEV=${1:-/mnt/cig/var/cig}
 POOL=${CIG_POOL_REPO:-moneroism/pool}
 TAG=packages
 MEDIA_PKGS="$REPO/media-build/pkgs"
-OWN="cig-base cig-tools cig-check pixel clock"
+OWN="cig-base cig-tools cig-check cig-wifi pixel clock"
 SKIP="linux linux-firmware cig-installer cig-live"
 
 [ -d "$DEV/pkgs" ] || die "$DEV/pkgs: no such folder (mount the dev image first, or name its /var/cig)"
