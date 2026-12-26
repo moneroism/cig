@@ -397,6 +397,14 @@ static void efi_boot_entry(struct state *s, const struct part *esp)
 
 /* ---------------- the network ---------------- */
 
+/* how to join a WiFi network after the first boot, for the notes on the last screen */
+static const char *wifi_later(bool iwd)
+{
+	return target_has("/usr/bin/cig-wifi") ? ": cig-wifi" : iwd ? ": iwctl" : ", as root:\n"
+	       "  wpa_passphrase \"<network>\" >> /etc/wpa_supplicant/wpa_supplicant.conf\n"
+	       "  (type the password, Enter), then: sv restart wpa_supplicant";
+}
+
 /* the wpa_supplicant network block for the WiFi network chosen at the start, or NULL. The
  * passphrase goes to wpa_passphrase through stdin: never in a command line or the log; in_target:
  * the new system's wpa_passphrase. The caller wipes and frees it */
@@ -1119,15 +1127,13 @@ void do_install(struct state *s)
 	if (iwd && *s->ssid && !iwd_network(s)) {
 		logf_("    ! the WiFi network could not be set up\n");
 		snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-		         "The WiFi network \"%s\" could not be set up. After the first boot: iwctl\n", s->ssid);
+		         "The WiFi network \"%s\" could not be set up. After the first boot%s\n", s->ssid, wifi_later(true));
 	}
 	/* a WiFi card and no network for it: said here, or the new system just seems to have no WiFi */
 	if (!*s->ssid && file_exists("/sys/class/net/wlan0") && (iwd || target_has("/usr/sbin/wpa_supplicant")))
 		snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
 		         "No WiFi network was chosen: the new system joins none by itself. After the first boot%s\n",
-		         iwd ? ": iwctl" : ", as root:\n"
-		               "  wpa_passphrase \"<network>\" >> /etc/wpa_supplicant/wpa_supplicant.conf\n"
-		               "  (type the password, Enter), then: sv restart wpa_supplicant");
+		         wifi_later(iwd));
 	if (file_exists("/sys/class/net/wlan0") && !iwd && target_has("/usr/sbin/wpa_supplicant")) {
 		RUN("ln", "-sfn", "/etc/sv/wpa_supplicant", TARGET "/etc/service/wpa_supplicant");
 		if (*s->ssid) {
@@ -1148,9 +1154,7 @@ void do_install(struct state *s)
 			if (!ok) {
 				logf_("    ! the WiFi network could not be set up\n");
 				snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-				         "The WiFi network \"%s\" could not be set up. After the first boot, as root:\n"
-				         "  wpa_passphrase \"<network>\" >> /etc/wpa_supplicant/wpa_supplicant.conf\n"
-				         "  (type the password, Enter), then: sv restart wpa_supplicant\n", s->ssid);
+				         "The WiFi network \"%s\" could not be set up. After the first boot%s\n", s->ssid, wifi_later(false));
 			}
 		}
 	}

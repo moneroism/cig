@@ -519,6 +519,13 @@ never ticked by default, in a Privacy category of the installer's component scre
   privacy tools; packages from Alpine carry a small "alpine" label wherever the installer lists them.
 - Maintenance: Tor has frequent security releases, so its recipe has to follow within days.
 
+**0.7.0: a menu for WiFi** (issue #4; decided 2026-12-26: no NetworkManager, an nmtui-like menu of cig's own; built,
+`src/wifi`, package `cig-wifi`)
+- Looks like the installer and uses its screens and network code; for wpa_supplicant and iwd; only for `wheel`,
+  through doas, nothing setuid.
+- Tested against simulated access points (mac80211_hwsim and hostapd): WPA2, WPA3, open and hidden networks,
+  wrong passwords, switching, forgetting. Not yet on real hardware.
+
 **0.7.0: the installer forgives accidents** (developer's request 2026-12-24; built, `src/installer/skipped.c`,
 screens tested in demo mode in the dev VM; not yet in a real install)
 - Leaving an important step unfinished asks once: what was skipped, what follows from it,

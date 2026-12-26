@@ -173,13 +173,16 @@ lib/                cigbuild's shared code (recipes, build styles, hardware dete
 src/smoke/          smoke, the package manager (C; package cig-tools)
 src/installer/      cig-install, the installer (C, ncurses; package cig-installer, media only);
                     test/run.sh checks the partition logic against reference results
+src/wifi/           cig-wifi, the WiFi menu (C, ncurses; package cig-wifi); its screens and
+                    network code are the installer's
 src/pixel/          pixel, terminal animations (C; package pixel)
 src/clock/          clock, the time in large digits for the terminal (C; package clock)
 src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools);
                     glycin.c starts GNOME's image loaders shut in (docs/alpine.md)
 packages/<name>/    one recipe per package (+ files/ for extra files)
 man/                cig's manual pages (mdoc): cig(7), smoke(8), cigbuild(8), cig-recipe(5),
-                    pledge(1), pledge(5) (cig-tools) and cig-install(8) (cig-installer)
+                    pledge(1), pledge(5) (cig-tools), cig-install(8) (cig-installer) and
+                    cig-wifi(8) (cig-wifi)
 assets/             logos and banners (ASCII and braille), with their size and colour rules
 scripts/            bootstrap, the install media (build-media.sh), release signing and VM helpers
 VERSION             the cig release (see "Versions")
@@ -525,7 +528,9 @@ ln -s /etc/sv/udhcpc-usb0 /etc/service/     # do it at every boot
 ```
 
 `wlan0` is there but nothing connects: the system has no saved WiFi network (none was chosen in the
-installer). Save one, as root:
+installer). With the component `cig-wifi` (Network; or `smoke add cig-wifi`, new in 0.7.0) there is a menu:
+run `cig-wifi`, pick the network, type its password. It works with wpa_supplicant and with iwd, for users in
+`wheel`. By hand, as root:
 
 ```
 wpa_passphrase "network name" >> /etc/wpa_supplicant/wpa_supplicant.conf   # then type the password, Enter
