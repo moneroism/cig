@@ -123,8 +123,8 @@ The disk is erased (auto layout).
 a separate
 .Pa /home .
 .It Sy root_size
-The system's size in G, with
-.Sy home
+The system's size in G, only with
+.Sy home No = Sy yes
 (default 40).
 .It Sy swap
 Swap in G (default 0).
@@ -133,6 +133,9 @@ The machine's name (default
 .Sy cig ) .
 .It Sy user , password
 Required.
+A password in this file cannot begin or end with a blank: one after the
+.Ql =
+is left out, any other is refused.
 .It Sy root_password
 Without it, root is locked.
 .It Sy components

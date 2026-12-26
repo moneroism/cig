@@ -351,7 +351,7 @@ def custom(t, size=40, empty=True):
     t.open("Disk")
     t.pick(DISK[size])
     t.pick("Custom")
-    t.see("partitions")
+    t.wait_for(r"\bpartitions\b", 20)
     if empty and "keep" in t.text():   # an earlier install on this disk
         t.pick("Erase all")
         t.pick("Yes")
@@ -730,6 +730,43 @@ def _(_t):
         t.end()
 
 
+# ---------------- the clock ----------------
+
+def clock_at(built):
+    """the installer on a medium that was built then: the computer's own clock stays"""
+    return ["-m", "sh", "-c", "mount --make-rprivate /; mount -t tmpfs t /run; mount -t tmpfs t /tmp; "
+            "cp /usr/pkg/INVENTORY /tmp/i; touch -d '%s' /tmp/i; mount --bind /tmp/i /usr/pkg/INVENTORY; "
+            "exec %s" % (built, PROGRAM)]
+
+
+@case("a clock years ahead of the medium: asked, wrong dates refused, Enter keeps it", tui=False)
+def _(_t):
+    t = Installer("/usr/bin/unshare", args=clock_at("2020-01-01 00:00"))
+    try:
+        t.see("clock says", "more than three years after")
+        for bad in ("", "tomorrow", "2026-02-31 10:00", "2026-13-01 10:00", "2026-12-26 25:00", "1999-01-01 00:00",
+                    "2026-12-26", "2026-12-26 10:00 x"):
+            t.enter(bad)
+            t.see("Not a date and time")
+            t.key("enter")
+            t.see("clock says")
+        t.key("esc")
+        t.menu()
+    finally:
+        t.end()
+
+
+@case("a clock behind the medium: asked, Esc leaves it", tui=False)
+def _(_t):
+    t = Installer("/usr/bin/unshare", args=clock_at("2090-01-01 00:00"))
+    try:
+        t.see("clock was behind")
+        t.key("esc")
+        t.menu()
+    finally:
+        t.end()
+
+
 # ---------------- the answers file ----------------
 
 VALID = {"disk": 40, "erase": 40, "user": "ann", "password": "secret-1"}
@@ -775,6 +812,12 @@ for n, a in {
     "a RAM disk as the disk": dict(expect="not a disk to install on", change={"disk": "ram0", "erase": "ram0"}),
     "a 10 G disk": dict(expect="too small", change={"disk": 10, "erase": 10}),
     "a 20 G disk": dict(expect="too small", change={"disk": 20, "erase": 20}),
+    "a blank after the password": dict(expect="blanks before or after", change={"password": "secret-1 "}),
+    "blanks before the password": dict(expect="blanks before or after", change={"password": "  secret-1"}),
+    "a tab after the root password": dict(expect="blanks before or after", change={"root_password": "secret-2\t"}),
+    "a blank after the WiFi password": dict(expect="blanks before or after",
+                                           change={"wifi_ssid": "net", "wifi_psk": "eight-88 "}),
+    "root_size without /home": dict(expect="root_size is for home = yes only", change={"home": "no", "root_size": "30"}),
     "50 G of system on 40 G": dict(expect="20 to 38", change={"root_size": "50"}),
     "0 G of system": dict(expect="20 to 38", change={"root_size": "0"}),
     "negative system": dict(expect="whole number", change={"root_size": "-1"}),
@@ -806,6 +849,7 @@ for n, a in {
     "the shortest file": {},
     "Windows line ends": dict(raw=lambda t: t.replace("\n", "\r\n")),
     "no newline at the end": dict(raw=lambda t: t.rstrip("\n")),
+    "blanks inside a password": dict(change={"password": "two  blanks inside"}),
     "limits: 38 G of system": dict(change={"root_size": "38"}),
     "limits: 18 G of swap, 20 G of system": dict(change={"root_size": "20", "swap": "18"}),
     "a 22 G disk without /home": dict(change={"disk": 22, "erase": 22, "home": "no"}),

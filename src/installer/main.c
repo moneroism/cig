@@ -634,21 +634,36 @@ static bool valid_date(const char *s)
  * said March 2024) makes signatures look made in the future and TLS certificates not yet
  * valid. rc.init moved it forward to the build time; ask for the real time, also for the
  * new system (the hardware clock is written too). */
-static void clock_screen(void)
+enum clock { CLOCK_OK, CLOCK_BEHIND, CLOCK_AHEAD };
+
+static enum clock clock_state(void)
 {
 	struct stat st;
 	time_t now = time(NULL);
-	bool behind = file_exists("/run/cig/clock-was-behind") ||
-	              (stat("/usr/pkg/INVENTORY", &st) == 0 && now < st.st_mtime);
-	if (!behind)
+	bool built = stat("/usr/pkg/INVENTORY", &st) == 0;
+	if (file_exists("/run/cig/clock-was-behind") || (built && now < st.st_mtime))
+		return CLOCK_BEHIND;
+	/* years ahead: certificates and signing keys look expired, and files get dates of the future */
+	return built && now > st.st_mtime + 3LL * 366 * 86400 ? CLOCK_AHEAD : CLOCK_OK;
+}
+
+static void clock_screen(void)
+{
+	time_t now = time(NULL);
+	enum clock is = clock_state();
+	if (is == CLOCK_OK)
 		return;
 	char buf[32];
 	struct tm tm;
 	gmtime_r(&now, &tm);
 	strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
-	char *q = xasprintf("This computer's clock was behind (a flat clock battery or a firmware reset); it was "
-	                    "set to %s UTC, when this medium was built. Signature checks, TLS and DNSSEC need the "
-	                    "right time.\n\nThe current date and time in UTC (YYYY-MM-DD HH:MM):", buf);
+	char *q = is == CLOCK_BEHIND
+	          ? xasprintf("This computer's clock was behind (a flat clock battery or a firmware reset); it was "
+	                      "set to %s UTC, when this medium was built. Signature checks, TLS and DNSSEC need the "
+	                      "right time.\n\nThe current date and time in UTC (YYYY-MM-DD HH:MM):", buf)
+	          : xasprintf("This computer's clock says %s UTC, more than three years after this medium was built. "
+	                      "Signature checks, TLS and DNSSEC need the right time. If it is right, press Enter.\n\n"
+	                      "The current date and time in UTC (YYYY-MM-DD HH:MM):", buf);
 	bool ok;
 	while ((ok = ui_input("Clock", q, buf, sizeof(buf), false)) && !valid_date(buf))
 		ui_msg("Clock", "Not a date and time in the form YYYY-MM-DD HH:MM, from 2026 to 2099. Esc leaves the "
@@ -785,7 +800,15 @@ static void read_answers(struct state *s, const char *path)
 		*e = '\0';
 		v += strspn(v, " \t");
 		size_t vn = strlen(v);
-		while (vn && (v[vn - 1] == ' ' || v[vn - 1] == '\t' || v[vn - 1] == '\r'))
+		if (vn && v[vn - 1] == '\r')
+			v[--vn] = '\0';
+		/* blanks around a value do not count; in a password they could be meant, so nobody
+		 * finds out at the login that they were left out */
+		bool secret = strstr(k, "password") || !strcmp(k, "wifi_psk") || !strcmp(k, "layer3_passphrase");
+		if (secret && ((vn && (v[vn - 1] == ' ' || v[vn - 1] == '\t')) || v > eq + 2))
+			bad_answer(path, ln, "blanks before or after a password: this file cannot hold such a password; "
+			                     "write one blank after the = and none at the end");
+		while (vn && (v[vn - 1] == ' ' || v[vn - 1] == '\t'))
 			v[--vn] = '\0';
 		/* two lines for one answer: a mistake, and the wrong one could count */
 		if (strcmp(k, "components") && strcmp(k, "start")) {
@@ -925,6 +948,8 @@ static void read_answers(struct state *s, const char *path)
 		bad_answer(path, ln, "disk = <name> and erase = <the same name> are both required");
 	if (!*s->user || !*s->userpass)
 		bad_answer(path, ln, "user and password are required");
+	if (s->root_given && !s->sep_home)
+		bad_answer(path, ln, "root_size is for home = yes only: without /home the system gets the whole disk");
 	if (!!*s->ssid != !!*s->psk)
 		bad_answer(path, ln, "wifi_ssid and wifi_psk go together");
 	if (s->layer3 && s->generic_kernel)
@@ -981,6 +1006,11 @@ static int install_apart(struct state *s, bool screens)
 
 static int install_answers(struct state *s, const char *path, bool check)
 {
+	enum clock is = clock_state();
+	if (is != CLOCK_OK && !getenv("CIG_INSTALL_DEMO"))
+		fprintf(stderr, "cig-install: warning: this computer's clock %s; signatures and TLS need the right time "
+		        "(date -u -s \"YYYY-MM-DD HH:MM\"; hwclock -w -u)\n", is == CLOCK_BEHIND ? "was behind"
+		        : "is more than three years ahead of this medium");
 	read_answers(s, path);
 	if (s->generic_kernel && !generic_kernel_ok(s))
 		s->generic_kernel = false;   /* generic_kernel_ok said why */
