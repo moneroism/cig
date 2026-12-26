@@ -31,6 +31,9 @@ static size_t esize;
 /* the folders boxed programs write to: a link in one of them may be a trap (named()) */
 static char *shares[64];
 static size_t nshares;
+/* the links show() made or found, as they are in the box: "Shared", "Documents/tax" */
+static char *shown[64];
+static size_t nshown;
 
 static int fail(const char *what, const char *why)
 {
@@ -93,6 +96,7 @@ static void show(int box, const char *home, const char *rel)
     if (name) *name++ = 0; else name = up;
     int d = name == up ? dup(box) : folders(box, up);
     if (d < 0) return;
+    if (nshown < N(shown) && (shown[nshown] = strdup(rel))) nshown++;
     if (snprintf(to, sizeof to, "%s/%s", home, rel) < (int)sizeof to) {
         ssize_t l = readlinkat(d, name, now, sizeof now - 1);
         if (l >= 0) now[l] = 0;
@@ -104,6 +108,42 @@ static void show(int box, const char *home, const char *rel)
         }
     }
     close(d);
+}
+
+/* the links of shares that have ended go. The ones there are stand in ~/.boxes/.<name>.links, where
+ * no boxed program can write. Only a link that is still the one show() made is taken away */
+static void ended(int boxes, int box, const char *home, const char *name)
+{
+    char file[NAME_MAX + 1], rel[PATH_MAX], to[PATH_MAX], now[PATH_MAX];
+    size_t same = 0, lines = 0;
+    struct stat st;
+    if (snprintf(file, sizeof file, ".%s.links", name) >= (int)sizeof file) return;
+    int fd = openat(boxes, file, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    FILE *f = fd < 0 ? NULL : fdopen(fd, "r");
+    while (f && fgets(rel, sizeof rel, f)) {
+        rel[strcspn(rel, "\n")] = 0;
+        size_t i = 0;
+        lines++;
+        while (i < nshown && strcmp(shown[i], rel)) i++;
+        if (i < nshown) { same++; continue; }
+        if (!*rel || fstatat(box, rel, &st, AT_SYMLINK_NOFOLLOW) < 0 || !S_ISLNK(st.st_mode)) continue;
+        snprintf(now, sizeof now, "%s", rel);
+        char *last = strrchr(now, '/');
+        if (last) *last = 0;
+        int d = last ? folders(box, now) : dup(box);
+        last = last ? rel + (last - now) + 1 : rel;
+        ssize_t l = d < 0 ? -1 : readlinkat(d, last, now, sizeof now - 1);
+        if (l >= 0) {
+            now[l] = 0;
+            if (snprintf(to, sizeof to, "%s/%s", home, rel) < (int)sizeof to && !strcmp(now, to)) unlinkat(d, last, 0);
+        }
+        if (d >= 0) close(d);
+    }
+    if (f) fclose(f);
+    if (same == nshown && lines == nshown) return;
+    fd = openat(boxes, file, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+    for (size_t i = 0; fd >= 0 && i < nshown; i++) dprintf(fd, "%s\n", shown[i]);
+    if (fd >= 0) close(fd);
 }
 
 /* one file of /etc/box. *on: 1 on, 0 off, unchanged when it says neither. With box < 0 only that
@@ -266,6 +306,7 @@ int box_enter(const char *name, int on, char **args, char *errbuf, size_t errsiz
         if (access(sees[i].path, F_OK) == 0 && unveil(sees[i].path, sees[i].perms) < 0) return fail(sees[i].path, pledge_errmsg());
     if (unveil(own, "rwc") < 0 || unveil(tmp, "rwc") < 0) return fail(own, pledge_errmsg());
     if (settings("default", home, box, &on) < 0 || settings(name, home, box, &on) < 0 || named(args, home, boxes) < 0) return -1;
+    ended(b, box, home, name);
 
     /* a new box has what a home folder usually has: some programs complain without */
     static const char *const usual[] = {"Documents", "Music", "Pictures", "Videos"};

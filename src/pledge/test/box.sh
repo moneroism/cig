@@ -58,6 +58,20 @@ is "more for one program" "$(sh_ "cat $D/more/f; echo w > ~/Docs/work/w; echo x 
 ro
 w"
 is "only for that one" "$("$P" -B other -- /bin/sh -c "cat $H/Docs/work/w 2> /dev/null || echo no")" no
+# a share that ends takes its link along, and nothing else
+set_ $name 'unveil rwc ~/Docs/work
+unveil rwc ~/Docs/b'
+sh_ true > /dev/null; rm "$B/Docs/b"; echo mine > "$B/Docs/b"; ln -s "$H/Docs/work" "$H/work"
+set_ $name on; is "a share that has ended" "$(sh_ 'ls ~/Docs; cat ~/Docs/b')" "b
+mine"
+is "the real folder stays" "$(cat "$H/Docs/work/w")" w
+is "the list of links" "$(cat "$H/.boxes/.$name.links"; try "cat $H/.boxes/.$name.links")" "Shared
+no"
+set_ $name 'unveil rwc ~/Docs/work'; sh_ true > /dev/null; rm -rf "$B/Docs"; ln -s "$H" "$B/Docs"
+set_ $name on; sh_ true > /dev/null; is "nothing outside of the box goes" "$(readlink "$H/work")" "$H/Docs/work"
+rm "$H/work" "$B/Docs"
+set_ $name "unveil r $D/more
+unveil rwc ~/Docs/work"
 # what a program leaves in its box must not lead the next start out of it
 rm -rf "$B/Docs" "$B/.config"; ln -s "$H" "$B/Docs"; ln -s "$H/Pictures" "$B/.config"; sh_ true > /dev/null
 is "links it left are not followed" "$(ls "$H/work" "$H/Pictures/user-dirs.dirs" 2> /dev/null; echo none)" none
