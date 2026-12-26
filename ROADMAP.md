@@ -525,6 +525,10 @@ never ticked by default, in a Privacy category of the installer's component scre
 - The steps are tested against simulated access points (mac80211_hwsim and hostapd): WPA2, WPA3, open and hidden
   networks, a wrong password, switching, after a restart. Not yet on real hardware.
 
+**0.7.0: Flatpak and Flathub as an option** (a user's wish; developer, 2026-12-26; `packages/flatpak`,
+[`docs/flatpak.md`](docs/flatpak.md)): Alpine's build, under pledge (promise `sandbox`), user namespaces only where it is
+installed. Open: the portals (file dialogs, screen sharing), a real call.
+
 **0.7.0: KDE Plasma as an option** (developer, 2026-12-25/26; `packages/plasma`, `packages/elogind`,
 `alpine-sets`, [`docs/plasma.md`](docs/plasma.md))
 - Alpine's build, apart from cig's files; elogind built by cig; PAM, polkit and SDDM only with Plasma.

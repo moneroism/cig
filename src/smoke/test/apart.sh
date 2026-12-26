@@ -197,6 +197,24 @@ set_of() (
     alpine_read set-desk && cd "$CIG_VAR/local/packages" && for r in alpine-*; do echo "$r $(sed -n 's/^depends="\(.*\)"/\1/p' $r/recipe) $(grep -c apart_programs $r/recipe || true);"; done | tr -d '\n'
 )
 is "a set, and a program of it" "$(set_of)" "alpine-app-flib musl alpine-app-loader 0;alpine-app-shell musl alpine-app-loader alpine-files 0;alpine-files musl alpine-app-loader alpine-app-flib 1;alpine-set-desk alpine-app-shell alpine-files 0;"
+# a "system" set: in the usual places, no loader of its own, no caches for desktops; Flatpak behind pledge
+sys_set() (
+    set -euo pipefail; CIG_VAR=$T/sset SMOKE_ROOT=$T/ssetr ALPINE_REPOS=main ALPINE_BRANCH=v0 CIG_REPO=$T/ssetrepo
+    mkdir -p "$CIG_REPO/packages" "$CIG_VAR/sources" "$CIG_VAR/alpine/v0/main" "$SMOKE_ROOT/usr/pkg"
+    echo "flatpak flatpak system" > "$CIG_REPO/alpine-sets"
+    c="A:x86_64\nC:Q1abcd=\nL:MIT\nT:x"
+    printf "P:flatpak\nV:1-r0\n$c\nD:so:libf.so.1\n\nP:flib\nV:1-r0\n$c\np:so:libf.so.1=1\n\n" > "$CIG_VAR/alpine/v0/main/APKINDEX"
+    alpine_index() { ALPINE_IDX=$CIG_VAR/alpine/v0/$1/APKINDEX; }; fetch() { echo "$1" > "$2"; }; alpine_unpack() { :; }; info() { :; }
+    alpine_settle() { :; }
+    alpine_read set-flatpak && cd "$CIG_VAR/local/packages" && for r in alpine-*; do echo "$r $(sed -n 's/^depends="\(.*\)"/\1/p' $r/recipe) $(grep -cE 'apart_|post_install' $r/recipe || true) $(grep -c 'alpine_pledged flatpak' $r/recipe || true);"; done | tr -d '\n'
+)
+is "a set for the usual places" "$(sys_set)" "alpine-flatpak alpine-flib 0 1;alpine-flib  0 0;alpine-set-flatpak alpine-flatpak 0 0;"
+pledged_prog() (
+    DEST=$T/plg; mkdir -p "$DEST/usr/bin" "$DEST/usr/libexec" "$DEST/usr/share/dbus-1/services"; echo prog > "$DEST/usr/bin/tool"
+    printf '[D-BUS Service]\nName=x\nExec=/usr/libexec/helper --x\n' > "$DEST/usr/share/dbus-1/services/x.service"
+    alpine_pledged tool; cat "$DEST/usr/libexec/tool"; tail -n 1 "$DEST/usr/bin/tool"; grep Exec "$DEST/usr/share/dbus-1/services/x.service"
+)
+is "its program and services start under pledge" "$(pledged_prog | tr '\n' ';')" 'prog;exec /usr/bin/pledge -a -- /usr/libexec/tool "$@";Exec=/usr/bin/pledge -a -- /usr/libexec/helper --x;'
 upd "x 1 1" > /dev/null; is "the age of an index" "$(alpine_newest "$T/up/alpine/v0/main/APKINDEX")" 90
 ("$SMOKE" _apart "$R" /lib/other/ld.so) 2> /dev/null; is "another loader on top is refused" $? 1
 "$SMOKE" _apart "$R" /a/path/that/is/too/long/for/it 2> /dev/null; is "a loader's path too long" $? 1

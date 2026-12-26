@@ -149,10 +149,18 @@ static void components_screen(struct state *s)
 	char *text = xasprintf("Always installed: %s\nSizes: installed, with what a component needs beyond these", s->base);
 	ui_catalog("Components", text, groups, names, descs, on, nrow);
 	for (int i = 0; i < nrow; i++) {
-		if (comp[i] >= 0)
-			s->comps[comp[i]].on = on[i];
-		else
+		if (comp[i] >= 0) {
+			struct comp *c = &s->comps[comp[i]];
+			/* one that changes something for the whole system says so (notice= in its recipe) */
+			if (on[i] && !c->on && *c->notice) {
+				char *t = xasprintf("%s\n\nInstall %s?", c->notice, c->name);
+				on[i] = ui_yesno(c->name, t, false);
+				free(t);
+			}
+			c->on = on[i];
+		} else {
 			alpine_choose(s, names[i], on[i]);
+		}
 	}
 	free(comp);
 	/* chosen services that do not start by themselves: at every boot? */
@@ -178,7 +186,7 @@ static void components_screen(struct state *s)
 	const struct comp *cur = session_comp(s);
 	bool login = false;   /* with a graphical login that is chosen there */
 	for (int i = 0; i < s->ncomp; i++) {
-		login |= s->comps[i].on && *s->comps[i].set;
+		login |= s->comps[i].on && comp_login(&s->comps[i]);
 		if (s->comps[i].on && *s->comps[i].session) {
 			if (cur == &s->comps[i])
 				sel = n;
@@ -215,7 +223,7 @@ const struct comp *session_comp(const struct state *s)
 	if (!strcmp(s->session, "none"))
 		return NULL;
 	for (int i = 0; i < s->ncomp; i++)   /* a graphical login is there: it asks which one */
-		if (s->comps[i].on && *s->comps[i].set)
+		if (s->comps[i].on && comp_login(&s->comps[i]))
 			return NULL;
 	const struct comp *first = NULL;
 	for (int i = 0; i < s->ncomp; i++)   /* the chosen one, else the first chosen desktop */
@@ -494,13 +502,18 @@ static char *selected(const struct state *s)
 	long kib = pkg_size(cl, &unknown);
 	char *st = size_text(kib, unknown, count);
 	const struct comp *ses = session_comp(s);
-	/* made of Alpine's packages (Plasma): their size is not known here, and its login is a graphical one */
-	const char *set = NULL;
+	/* made of Alpine's packages (Plasma, Flatpak): their size is not known here */
+	char *set = xstrdup("");
+	bool graphical = false;
 	for (int i = 0; i < s->ncomp; i++)
-		if (s->comps[i].on && *s->comps[i].set)
-			set = s->comps[i].name;
-	const char *login = set ? "graphical" : ses ? ses->name : "console";
-	char *t = st ? xasprintf("%d of %d + base, %s%s%s, at login %s:%s", n, s->ncomp, st, set ? " and " : "", set ? set : "", login, out)
+		if (s->comps[i].on && *s->comps[i].set) {
+			char *more = xasprintf("%s and %s", set, s->comps[i].name);
+			free(set);
+			set = more;
+			graphical |= comp_login(&s->comps[i]);
+		}
+	const char *login = graphical ? "graphical" : ses ? ses->name : "console";
+	char *t = st ? xasprintf("%d of %d + base, %s%s, at login %s:%s", n, s->ncomp, st, set, login, out)
 	             : xasprintf("%d of %d + base, at login %s:%s", n, s->ncomp, login, out);
 	free(st);
 	free(cl);
@@ -511,6 +524,7 @@ static char *selected(const struct state *s)
 
 static char *disk_value(struct state *s)
 {
+	free(set);
 	if (!*s->disk)
 		return xstrdup("not chosen");
 	if (!s->layout_ok)

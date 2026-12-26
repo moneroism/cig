@@ -600,6 +600,26 @@ def _(t):
     t.see("passphrase")
     t.key("esc")
     in_menu_shows(t, "Build", "kernel generic")
+@case("a component that changes the whole system: the warning, No, then Yes")
+def _(t):
+    login = re.search(r"at login \w+", t.value("Components")).group()
+    for answer in ("No", "Yes"):
+        t.open("Components")
+        t.tick("flatpak")
+        t.key("enter")
+        t.see("user namespaces", "for the whole system")
+        t.pick(answer)
+        for _ in range(3):   # the questions after the list
+            if "choose a section" not in t.text():
+                t.key("enter")
+        got = t.value("Components")
+        if ("flatpak" in got) != (answer == "Yes") or login not in got:
+            t.fail("after %s: %s" % (answer, got))
+    t.open("Components")   # chosen: not asked again
+    t.key("enter")
+    t.no("user namespaces")
+
+
     in_menu_shows(t, "Security", "(only signed files run) off")
 
 

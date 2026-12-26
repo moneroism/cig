@@ -1,0 +1,6 @@
+# Flatpak: the default profile's promises, and "sandbox", with which bubblewrap builds the app's
+# sandbox. The app keeps these limits, on top of Flatpak's own (docs/flatpak.md). "error": an app
+# that tries a refused call goes on without it. umask: root installs apps for every user
+promises stdio rpath wpath cpath dpath fattr chown flock unix inet dns getpw proc exec id tty prot_exec drm route sandbox error
+umask 022
+program /usr/libexec/flatpak

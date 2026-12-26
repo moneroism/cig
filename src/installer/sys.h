@@ -36,10 +36,15 @@ struct comp {
 	char session[64];   /* a desktop: the command that starts its session (recipe's session=) */
 	bool ask_start;     /* a service that is not started by itself (recipe's autostart=ask) */
 	bool start;         /* the user wants it at every boot */
-	char set[32];       /* Alpine packages it is made of (depends= alpine-set-<name>): Plasma, which
-	                     * brings a graphical login of its own */
+	char set[32];       /* Alpine packages it is made of (depends= alpine-set-<name>): Plasma, Flatpak */
+	char notice[400];   /* what it changes for the whole system: asked about when chosen (notice=) */
 	bool on;
 };
+/* a desktop made of Alpine's packages brings a graphical login of its own (Plasma) */
+static inline bool comp_login(const struct comp *c)
+{
+	return *c->set && !strcmp(c->group, "desktop");
+}
 /* components offered by the recipes (group= other than base); base packages in *base */
 int load_components(const char *share, struct comp **out, char **base);
 /* the named packages (space-separated) with every runtime dependency, "\n"-separated starting

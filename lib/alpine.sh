@@ -209,6 +209,19 @@ own_libs() {
 # 2026-12-24 LibreWolf, 2026-12-25 Firefox and its ESR, whose own allocator then gets memory that is not its own). And the
 # image loaders: glycin gives them a memory limit below what hardened_malloc reserves. They are
 # not the programs, but small processes of their own, shut in by src/pledge/glycin.c
+# These packages run under pledge however they are started (packages/flatpak has the profiles): menu entries,
+# scripts and D-Bus name them by their full path, past /etc/pledge/bin. The program itself goes to
+# /usr/libexec, and in /usr/bin is what starts it under its profile
+ALPINE_PLEDGED="flatpak"
+alpine_pledged() {   # alpine_pledged <program>
+    local f
+    mv "$DEST/usr/bin/$1" "$DEST/usr/libexec/$1"
+    printf '#!/bin/sh\n# %s, under its pledge profile (docs/pledge.md)\nexec /usr/bin/pledge -a -- /usr/libexec/%s "$@"\n' "$1" "$1" > "$DEST/usr/bin/$1"
+    chmod 755 "$DEST/usr/bin/$1"
+    for f in "$DEST"/usr/share/dbus-1/services/*.service; do
+        [ ! -f "$f" ] || sed -i 's,^Exec=/usr/libexec/,Exec=/usr/bin/pledge -a -- /usr/libexec/,' "$f"
+    done
+}
 ALPINE_NO_HARDENED_MALLOC="librewolf firefox firefox-esr glycin-image-rs glycin-svg glycin-heif glycin-jxl"
 ALPINE_ROOT=/usr/lib/alpine      # known to src/smoke/apart.c too
 
@@ -672,7 +685,9 @@ alpine_sum="$C"
 do_build() { :; }
 EOF
     if [ -z "$ALPINE_APART" ]; then
-        echo "do_install() { alpine_unpack \"\$CIG_VAR/sources/$file\" \"\$alpine_sum\" \"\$DEST\"; }"
+        extra=
+        case " $ALPINE_PLEDGED " in *" $P "*) extra=" alpine_pledged $P;" ;; esac
+        echo "do_install() { alpine_unpack \"\$CIG_VAR/sources/$file\" \"\$alpine_sum\" \"\$DEST\";$extra }"
     else
         echo "nostrip=1"
         echo "do_install() {"
@@ -692,16 +707,18 @@ EOF
 # alpine_set <name>: several packages that belong together (alpine-sets: Plasma's), as the one package
 # alpine-set-<name>, which only names them. All of them apart, whatever they are: SDDM has no menu
 # entry, and would get cig's libraries. No commands in /usr/bin: cig's own package starts them. But a
-# set's programs ("program" in alpine-sets) are the packages that smoke add gives: one copy of each
+# set's programs ("program" in alpine-sets) are the packages that smoke add gives: one copy of each.
+# A "system" set is not apart: what smoke add <package> gives, and no caches for desktop programs
 alpine_set() {
-    local n=alpine-set-$1 list p extra deps= out="${ALPINE_OUT:-$CIG_VAR/local/packages}" version
+    local n=alpine-set-$1 list p extra deps= apart=1 out="${ALPINE_OUT:-$CIG_VAR/local/packages}" version
     list=$(awk -v s="$1" '!/^#/ && $1 == s { print $2 }' "$CIG_REPO/alpine-sets")
     [ -n "$list" ] || die "$1: no such set (alpine-sets)"
     ALPINE_TOP=$(awk -v s="$1" '!/^#/ && $1 == s && $3 == "program" { printf "%s ", $2 }' "$CIG_REPO/alpine-sets")
-    ALPINE_DONE=" " ALPINE_APART=1 ALPINE_DEPS=()
-    apart_loader_recipe
+    ! awk -v s="$1" '!/^#/ && $1 == s && $3 == "system" { f = 1 } END { exit !f }' "$CIG_REPO/alpine-sets" || apart=
+    ALPINE_DONE=" " ALPINE_APART=$apart ALPINE_DEPS=()
+    [ -z "$apart" ] || apart_loader_recipe
     for p in $list; do alpine_import "$p"; deps="$deps $(alpine_name "$p")"; done
-    while extra=$(alpine_extras | head -n1); [ -n "$extra" ]; do
+    while [ -n "$apart" ] && extra=$(alpine_extras | head -n1) && [ -n "$extra" ]; do
         alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
     done
     deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
@@ -714,7 +731,7 @@ alpine_set() {
         printf 'name=%s\nversion=%s\nrel=%s\nlicense="-"\nsource=""\ndepends="%s"\nstyle=custom\n' "$n" "$version" "$ALPINE_REL" "$deps"
         echo 'do_build() { :; }'
         echo 'do_install() { :; }'
-        apart_caches
+        [ -z "$apart" ] || apart_caches
     } > "$out/$n/recipe"
     alpine_settle "$n"
     info "$n: ${#ALPINE_DEPS[@]} packages"

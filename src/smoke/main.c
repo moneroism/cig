@@ -702,7 +702,8 @@ static bool alpine_sets(const char *name, bool yes)
 		if (!starts_with(all.v[i], "alpine-set-") || plan_version(all.v[i]))
 			continue;
 		alpine_notice("NOTICE: most of this comes from alpine's pool, it has not been independently verified.");
-		printf("  %s needs Alpine Linux's packages for it: several hundred, over 1 GB when installed\n", name);
+		printf("  %s needs Alpine Linux's packages for it%s\n", name,
+		       !strcmp(set, "set-plasma") ? ": several hundred, over 1 GB when installed" : "");
 		printf("  checked: Alpine's signed index and each package's own signature; no upstream source\n");
 		go = yes || ask_yn("Fetch and pack them?", false);
 		if (go)
@@ -936,6 +937,10 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	print_plan("only to compile, removed afterwards", name, &order, false);
 
 	/* 3. install? */
+	char *note = info_field(out, "notice");   /* what it changes for the whole system (notice= in its recipe) */
+	if (note && *note)
+		printf("\n  WARNING: %s\n\n", note);
+	free(note);
 	char *q = xasprintf("Install %s?", name);
 	bool go = yes || ask_yn(q, false);
 	free(q);

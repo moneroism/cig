@@ -841,11 +841,11 @@ void do_install(struct state *s)
 			free(pol);
 			free(ub);
 		}
-		/* the desktop that starts after logging in on tty1 (profile.d/cig-session.sh) */
+		/* the desktop that starts after logging in on tty1 (profile.d/zz-cig-session.sh) */
 		const struct comp *ses = session_comp(s);
 		if (ses) {
 			char *st = xasprintf("# The desktop started after logging in on tty1 (tty2 stays a console), by\n"
-			                    "# /etc/profile.d/cig-session.sh: its command. Remove this file to turn it off.\n%s\n",
+			                    "# /etc/profile.d/zz-cig-session.sh: its command. Remove this file to turn it off.\n%s\n",
 			                    ses->session);
 			put_file(TARGET "/etc/cig/session", st, 0644);
 			free(st);

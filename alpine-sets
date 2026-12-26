@@ -5,7 +5,10 @@
 # they need comes along. cig's package of that name (packages/plasma) depends on alpine-set-<set>,
 # which lib/alpine.sh (alpine_set) writes from this list. kquickcharts and kpipewire: parts of Plasma's own
 # panel need them (notifications, camera), and Alpine's packages do not say so. "program": one that people
-# also add by itself (smoke add dolphin): the same package then, with its command in /usr/bin
+# also add by itself (smoke add dolphin): the same package then, with its command in /usr/bin.
+# "system": the whole set goes to the usual places (/usr/bin, /usr/lib) with cig's libraries where cig has
+# them, not to a folder of its own: a program for the system, not a desktop (Flatpak)
+flatpak flatpak system
 plasma plasma-desktop
 plasma breeze
 plasma kquickcharts

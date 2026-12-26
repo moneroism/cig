@@ -1,0 +1,4 @@
+# flatpak-portal: starts the helpers of an app (a browser's pages) in sandboxes of their own. D-Bus starts it;
+# the same limits as Flatpak itself
+promises stdio rpath wpath cpath dpath fattr chown flock unix inet dns getpw proc exec id tty prot_exec drm route sandbox error
+program /usr/libexec/flatpak-portal

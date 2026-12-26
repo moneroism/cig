@@ -1,0 +1,29 @@
+# flatpak - apps from Flathub, each in a sandbox; turns on user namespaces for the whole system
+# Alpine's build (alpine-set-flatpak: alpine-sets, docs/flatpak.md). This package holds what cig adds: its limits
+# (pledge profiles), the kernel setting it needs, and Flathub's address and key
+name=flatpak
+version=1
+license="GPL-3.0-or-later"
+source=""
+# sound and microphone reach an app only through PipeWire, and apps need a session bus
+depends="dbus pipewire alpine-set-flatpak"
+group="tools"
+style=custom
+config_files="etc/pledge/flatpak etc/pledge/flatpak-portal etc/pledge/flatpak-session-helper etc/sysctl.d/flatpak.conf"
+notice="Flatpak needs user namespaces, which cig otherwise refuses. They are turned on for the whole system: a
+    malicious program that already runs as your user can then attack more of the kernel. Apps from Flathub are
+    not checked by cig, and some are proprietary."
+do_build() { :; }
+do_install() { cp -R "$PKGDIR/files/etc" "$PKGDIR/files/usr" "$DEST/"; }
+post_install() {
+    # only root installs apps for all; programs may run there (rc.init, Layer 1)
+    install -d -m 755 /var/lib/flatpak
+    # on the running system at once, not in the one an installer fills (its /proc is another system's)
+    if [ "$(stat -c %d:%i /)" = "$(stat -Lc %d:%i /proc/1/root 2>/dev/null)" ]; then
+        sysctl -q -p /etc/sysctl.d/flatpak.conf || return 1
+        if [ -f /etc/cig/noexec ] && ! grep -q ' /var/lib/flatpak ' /proc/mounts; then
+            mount --bind /var/lib/flatpak /var/lib/flatpak && mount -o remount,bind,nosuid,nodev,exec /var/lib/flatpak || return 1
+        fi
+        echo "flatpak: log in again, then: doas flatpak install flathub <app>"
+    fi
+}

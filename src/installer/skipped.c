@@ -26,7 +26,7 @@ static bool no_desktop(const struct state *s)
 {
 	bool offered = false;
 	for (int i = 0; i < s->ncomp; i++) {
-		if (!*s->comps[i].session && !*s->comps[i].set)
+		if (!*s->comps[i].session && !comp_login(&s->comps[i]))
 			continue;
 		if (s->comps[i].on)
 			return false;

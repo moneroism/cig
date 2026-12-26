@@ -142,6 +142,8 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   your real files, except `~/Shared` and what you open with it (`smoke box`, `docs/box.md`).
 - KDE Plasma as an option, never installed by default: a complete desktop with a graphical login, Alpine's
   build. It alone brings elogind, PAM and polkit, and nothing setuid (`docs/plasma.md`).
+- Flatpak with Flathub is optional too (0.7.0): apps cig does not have, under pledge. It turns on user
+  namespaces for the whole system, and says so before it is installed (`docs/flatpak.md`).
 - GCC hardening plugins of linux-hardened (latent_entropy, stackleak, randstruct;
   the last two since linux rel 3: kernels built before have only latent_entropy).
 - Protocol families nothing on cig uses are not built (RDS, TIPC, ATM, X.25, Phonet,
@@ -238,6 +240,7 @@ Optional: `rel`, `configure_args`, `meson_args`, `make_args`, `wrksrc`,
 `keep_static` (keep `*.a`, e.g. gcc's libgcc.a, musl's stubs), `nostrip`,
 `noextract` (the recipe unpacks its sources itself, e.g. linux-firmware),
 `config_files`, `link_dirs` (link a whole directory, e.g. kernel modules),
+`notice` (what the package changes for the whole system: shown before it is installed),
 `copy_files` (install as a real copy, e.g. python), `split` (one build, several
 packages: gcc and gcc-libs; the other recipe has `split_from` and `split_files`), and the functions
 `pre_build`, `do_build`, `do_install`, `post_install`. Sources may be written as

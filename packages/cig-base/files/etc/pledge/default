@@ -21,5 +21,8 @@ skip dbus-run-session dbus-launch seatd-launch swayidle yambar
 skip doas su sudo login passwd swaylock poweroff reboot
 skip smoke cigbuild cig-* pledge rc.*
 skip gdb strace ltrace valgrind unshare nsenter bwrap
+# started by Flatpak inside a new namespace, where root's files are nobody's and no profile can be trusted:
+# it has Flatpak's own limits from its parent
+skip xdg-dbus-proxy
 skip chromium chromium-browser firefox firefox-esr librewolf thunderbird
 skip seatd pipewire pipewire-launcher wireplumber pipewire-pulse dbus-daemon
