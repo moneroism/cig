@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: ISC
+# cig has no udev, so nothing set SOUND_INITIALIZED, and a card, which has no device node, was not listed.
+--- a/udev_device.c
++++ b/udev_device.c
+@@ -517,6 +517,17 @@
+     }
+ }
+ 
++/* what udev's 78-sound-card.rules say of every card: PipeWire takes no card without it */
++static void set_properties_from_sound(struct udev_device *udev_device)
++{
++    const char *subsystem = udev_device_get_subsystem(udev_device);
++    const char *sysname = udev_device_get_sysname(udev_device);
++
++    if (subsystem && sysname && strcmp(subsystem, "sound") == 0 && strncmp(sysname, "card", 4) == 0) {
++        udev_list_entry_add(&udev_device->properties, "SOUND_INITIALIZED", "1", 0);
++    }
++}
++
+ static void set_properties_from_props(struct udev_device *udev_device)
+ {
+     const char *sysname, *subsystem;
+@@ -592,6 +603,7 @@
+     }
+ 
+     set_properties_from_evdev(udev_device);
++    set_properties_from_sound(udev_device);
+     set_properties_from_props(udev_device);
+ 
+     free(driver);
+@@ -712,6 +724,7 @@
+ 
+     set_properties_from_props(udev_device);
+     set_properties_from_evdev(udev_device);
++    set_properties_from_sound(udev_device);
+     return udev_device;
+ }
+ 
+--- a/udev_enumerate.c
++++ b/udev_enumerate.c
+@@ -291,6 +291,13 @@
+         }
+     }
+ 
++    /* a sound card is a device without a node, so it is not in /sys/dev */
++    for (i = 0; i < 32; i++) {
++        char card[64];
++        snprintf(card, sizeof(card), "/sys/class/sound/card%d", i);
++        add_device(udev_enumerate, card);
++    }
++
+     return 0;
+ }
+ 
