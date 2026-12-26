@@ -83,15 +83,21 @@ host_ok() {
 # Three more tries when the server does not answer, stalls for a minute or is busy: an Alpine desktop
 # is hundreds of downloads. A "not found" is final at once
 fetch() {
-    local url=$1 out=$2
+    local url=$1 out=$2 n=0 rc
     host_ok "$url"
-    if curl -fL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 30 \
-            --retry 3 --speed-limit 100 --speed-time 60 -o "$out.part" "$url"; then
-        mv "$out.part" "$out"
-        return 0
-    fi
-    rm -f "$out.part"
-    return 1
+    while :; do
+        rc=0
+        curl -fL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 30 \
+            --retry 3 --speed-limit 100 --speed-time 60 -o "$out.part" "$url" || rc=$?
+        [ $rc != 0 ] || { mv "$out.part" "$out"; return 0; }
+        rm -f "$out.part"
+        # no connection or one that broke: --retry does not cover these, and one of a program's
+        # several hundred files is enough to end it all. Any other error stays the same: no second try
+        case $rc in 6|7|16|18|35|52|55|56|92) ;; *) return 1 ;; esac
+        n=$((n + 1)); [ $n -le 2 ] || return 1
+        warn "${url##*/}: no connection, trying again"
+        sleep $((n * ${FETCH_WAIT:-2}))
+    done
 }
 
 # get_local <file in $CIG_VAR/sources>: a copy from the install media (CIG_SOURCE_MIRROR) or

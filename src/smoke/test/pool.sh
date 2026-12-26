@@ -45,5 +45,19 @@ ok "an older index served again: refused, its list too" 'grep -q "older index" "
 # cig before 0.7 reads the same index
 index 600 "# depends $(sum "$T/pool/DEPENDS")"
 ok "0.6's readers see only the package lines" '[ "$(awk "!/^#/ && NF == 4" "$T/pool/INDEX" | wc -l)" = 1 ] && [ "$(awk "\$1 == \"date\" { print \$2; exit }" "$T/pool/INDEX")" = 600 ]'
+
+# a download: a curl that answers with the exit codes given, one a call
+get() { rm -f "$T/got"; : > "$T/calls"; printf '%s\n' "$@" > "$T/codes"
+    (export CIG_VAR="$T/var" CIG_REPO="$R" FETCH_WAIT=0; . "$R/lib/common.sh"
+     host_ok() { :; }
+     curl() { echo x >> "$T/calls"; while [ $# -gt 1 ]; do [ "$1" != -o ] || echo data > "$2"; shift; done
+              return "$(sed -n "$(wc -l < "$T/calls")p" "$T/codes")"; }
+     fetch https://example.org/f "$T/got") > "$T/out" 2> "$T/err"; }
+get 7 56 0; st=$?
+ok "a download: no connection, broken, then there: taken" '[ $st = 0 ] && [ "$(cat "$T/got")" = data ] && [ "$(wc -l < "$T/calls")" = 3 ]'
+get 7 7 7 0; st=$?
+ok "a download: given up after three times, nothing left behind" '[ $st = 1 ] && [ ! -e "$T/got" ] && [ ! -e "$T/got.part" ] && [ "$(wc -l < "$T/calls")" = 3 ]'
+get 22 0; st=$?
+ok "a download: a file that is not there is not asked for twice" '[ $st = 1 ] && [ ! -e "$T/got" ] && [ "$(wc -l < "$T/calls")" = 1 ]'
 echo "$((count - fails)) of $count passed"
 [ $fails = 0 ]
