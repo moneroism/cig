@@ -318,8 +318,9 @@ apart_place() {
     for l in "$R"/share/glycin-loaders/*/conf.d/*.conf; do
         [ ! -f "$l" ] || sed -i "s,/usr/libexec/,$ALPINE_ROOT/libexec/," "$l"
     done
-    for l in "$R"/share/thumbnailers/*.thumbnailer; do
-        [ ! -f "$l" ] || sed -i "s,^\(\(Try\)\{0\,1\}Exec=\)/usr/bin/,\1$ALPINE_ROOT/bin/," "$l"
+    # previews; what a shortcut of KDE's starts (KRunner)
+    for l in "$R"/share/thumbnailers/*.thumbnailer "$R"/share/kglobalaccel/*.desktop; do
+        [ ! -f "$l" ] || [ -L "$l" ] || sed -i "s,^\(\(Try\)\{0\,1\}Exec=\)/usr/bin/,\1$ALPINE_ROOT/bin/," "$l"
     done
     "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
 }
