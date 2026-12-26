@@ -254,12 +254,15 @@ const char *disk_busy(const char *disk)
 	 * show it: the kernel gives it to nobody else then (sfdisk asks the same way) */
 	char dev[96];
 	snprintf(dev, sizeof(dev), "/dev/%s", disk);
-	int fd = open(dev, O_RDONLY | O_EXCL | O_CLOEXEC);
-	if (fd < 0 && errno == EBUSY)
-		return "another program or mount holds it";
-	if (fd >= 0)
-		close(fd);
-	return NULL;
+	for (int i = 0; i < 15; i++) {   /* a program that only looks at the disk is done in a moment */
+		int fd = open(dev, O_RDONLY | O_EXCL | O_CLOEXEC);
+		if (fd >= 0)
+			close(fd);
+		if (fd >= 0 || errno != EBUSY)
+			return NULL;
+		usleep(100000);
+	}
+	return "another program or mount holds it";
 }
 
 static void mkdirs(const char *p)

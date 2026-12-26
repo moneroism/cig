@@ -687,6 +687,49 @@ def _(_t):
     raise Failed("still running 3 s after its terminal was closed")
 
 
+# a WiFi card that finds no network: any interface called wlan0, in a network of its own
+WLAN = ("mount --make-rprivate /; mount -t sysfs sysfs /sys; mount -t tmpfs t /run; mount -t tmpfs t /tmp; "
+        "ip link add wlan0 type dummy; exec " + PROGRAM)
+
+
+@case("WiFi without a scan: names and passwords at their limits, changed and left from the menu", tui=False)
+def _(_t):
+    t = Installer("/usr/bin/unshare", args=["-n", "-m", "sh", "-c", WLAN])
+    try:
+        t.pick("Yes")
+        t.wait_for("No scan was possible", 20)
+        t.pick("Other network")
+        t.enter("n" * 33)
+        t.see("at most 32 characters")
+        t.key("enter")
+        t.see("n" * 33)                       # what was typed is still there
+        t.enter("n" * 32)
+        for bad in ("", "seven-7", "x" * 64):
+            t.enter(bad)
+            t.see("8 to 63 characters")
+            t.key("enter")
+        t.enter("eight-88")
+        if "n" * 32 not in t.value("WiFi network"):
+            t.fail("the menu does not show the network")
+        t.open("WiFi network")                # left with Esc at each step: nothing changes
+        t.wait_for("No scan was possible", 20)
+        t.pick("Other network")
+        t.enter("other")
+        t.see("Password for other")
+        t.key("esc")
+        if "n" * 32 not in t.value("WiFi network"):
+            t.fail("Esc at the password lost the network")
+        t.open("WiFi network")
+        t.wait_for("No scan was possible", 20)
+        t.pick("Other network")
+        t.enter("My net 'x' \"y\"")
+        t.enter("p" * 63)
+        if "My net 'x' \"y\"" not in t.value("WiFi network"):
+            t.fail("the second network is not taken")
+    finally:
+        t.end()
+
+
 # ---------------- the answers file ----------------
 
 VALID = {"disk": 40, "erase": 40, "user": "ann", "password": "secret-1"}
@@ -817,12 +860,14 @@ def main():
     sys.exit(bool(bad))
 
 
-def apart():
-    """a worker's own /run and /tmp: cig-install allows only one at a time"""
+def apart(shared=None):
+    """a worker's own /run and /tmp: cig-install allows only one at a time. shared: a file in
+    /run that stays the same one for all workers"""
     os.unshare(os.CLONE_NEWNS)
-    for c in (["mount", "--make-rprivate", "/"], ["mount", "-t", "tmpfs", "tmpfs", "/run"],
-              ["mount", "-t", "tmpfs", "tmpfs", "/tmp"]):
-        subprocess.run(c, check=True)
+    keep = "touch /tmp/shared; mount --bind %s /tmp/shared; " % shared if shared else ""
+    put = "; touch %s; mount --bind /tmp/shared %s" % (shared, shared) if shared else ""
+    subprocess.run(["sh", "-ec", "mount --make-rprivate /; mount -t tmpfs tmpfs /tmp; " + keep +
+                    "mount -t tmpfs tmpfs /run" + put], check=True)
 
 
 def one(i):

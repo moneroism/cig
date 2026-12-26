@@ -32,6 +32,8 @@ In the VM, with `src/installer/test` copied to a folder:
     python3 live.py                       # one list of cases per disk, at the same time
     python3 live.py "network goes away"
 
+One of the two at a time: a disk that `live.py` installs to is in use, and the installer refuses it.
+
 To test a changed installer without a new ISO, compile it there (the medium has the compiler) and
 mount it over the one of the medium. `/tmp` is noexec, so it has to lie on a tmpfs elsewhere:
 

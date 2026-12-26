@@ -320,6 +320,15 @@ def _(d):
     no_mounts()
 
 
+LONGEST = dict(user="u" + "x" * 30 + "9", hostname="h" + "-long" * 12 + "9z", password="a:b'c\"$HOME `id` \\n%s #;*~")
+
+
+@case(22, "the longest names and a password full of signs (last here: this disk can be booted afterwards)")
+def _(d):
+    install(d, expect=("is installed on",), **LONGEST)
+    check_system(d, user=LONGEST["user"], host=LONGEST["hostname"], password=LONGEST["password"])
+
+
 # ---------------- the 64 G disk: the network, disks in use, kept partitions ----------------
 
 def table(disk, *parts):
@@ -367,10 +376,12 @@ def _(d):
 def _(d):
     table(d, "size=1G, type=L")
     before = sh("sfdisk -d /dev/" + d)
-    sh("mkfs.ext4 -q -F " + part(d, 1))
+    sh("mkdir -p /tmp/m; mkfs.ext4 -q -F " + part(d, 1))
     holder = subprocess.Popen(["unshare", "-m", "sh", "-c", "mount -t ext4 %s /tmp/m && sleep 300" % part(d, 1)])
     try:
         time.sleep(2)
+        if holder.poll() is not None:
+            raise Failed("the case is void: nothing holds the disk")
         install(d, code=1, expect=("holds it", "Nothing on /dev/%s was changed" % d))
     finally:
         sh("kill $(cat /proc/%d/task/%d/children) 2>/dev/null; true" % (holder.pid, holder.pid))
@@ -547,9 +558,20 @@ def end_leftovers():
             pass
 
 
+def build_log(disk):
+    """the end of the newest package build log on the disk that was installed to"""
+    sh("umount -R %s; mkdir -p /tmp/t; mount -t ext4 -o ro %s /tmp/t" % (TARGET, part(disk, 2)), ok=False)
+    end = sh("cd /tmp/t/var/cig/logs && f=$(ls -t | head -1) && echo $f && tail -12 $f", ok=False)
+    sh("umount /tmp/t", ok=False)
+    return "\n    newest build log: " + end.replace("\n", "\n    ") if end else ""
+
+
 def disk_cases(job):
     size, names = job
-    apart()
+    # one build at a time, as smoke wants it: its lock is shared, the rest of /run is each worker's own
+    lock = "/run/smoke-builder.%s" % sh("id -u _cigbuild")
+    os.close(os.open(lock, os.O_RDWR | os.O_CREAT, 0o600))
+    apart(lock)
     sh("mount -t tmpfs tmpfs /var/log; mkdir -p /run/pkgs.real; mount --bind %s /run/pkgs.real" % PKGS)
     out = []
     for name, f in CASES[size]:
@@ -565,6 +587,7 @@ def disk_cases(job):
                 why = str(e) if isinstance(e, Failed) else traceback.format_exc()
                 try:
                     why += "\n    log: " + "\n    ".join(open(LOG, errors="replace").read()[-700:].splitlines())
+                    why += build_log(DISK[size or 40])
                 except OSError:
                     pass
             print("%s %s (%d G, %d s)%s" % ("FAIL" if why else "ok  ", name, size or 40, time.time() - t0,

@@ -295,12 +295,12 @@ static void wifi_screen(struct state *s)
 			continue;
 		if (c == k - 2) {
 			snprintf(ssid, sizeof(ssid), "%s", s->ssid);
-			if (!ui_input("Network: WiFi", "Network name (SSID):", ssid, sizeof(ssid), false) || !*ssid)
-				continue;
-			if (strlen(ssid) > 32) {
+			bool ok;
+			while ((ok = ui_input("Network: WiFi", "Network name (SSID):", ssid, sizeof(ssid), false)) &&
+			       strlen(ssid) > 32)
 				ui_msg("Network: WiFi", "A network name has at most 32 characters.");
+			if (!ok || !*ssid)
 				continue;
-			}
 			snprintf(shown, sizeof(shown), "%s", ssid);
 		} else {
 			snprintf(ssid, sizeof(ssid), "%s", nets[c].ssid);
