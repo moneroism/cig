@@ -518,8 +518,8 @@ That is dwl, the default desktop: it starts empty, and nothing on it says how to
 | Alt+Shift+q | leave the desktop |
 
 These are dwl's own defaults. In sway and labwc Super+Enter opens a terminal (Super is the Windows key).
-The command `cig-keys` lists the keys of the running desktop; at the first login a terminal opens with
-that list by itself. Ctrl+Alt+F2 is a text console with a login of its own, whatever
+At the first login a terminal opens with these keys by itself; the lists for dwl, sway and labwc are text
+files in `/usr/share/doc/cig/keys`. Ctrl+Alt+F2 is a text console with a login of its own, whatever
 the desktop does.
 
 ### No network after booting

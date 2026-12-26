@@ -1,0 +1,13 @@
+dwl's keys (all with Alt):
+
+  Alt+Shift+Enter     open a terminal
+  Alt+p               start a program: type its name, Enter (package wmenu)
+  Alt+j  Alt+k        the next, the previous window
+  Alt+Enter           make this window the large one
+  Alt+Shift+c         close this window
+  Alt+1 ... Alt+9     another workspace (with Shift: move the window there)
+  Alt+Shift+q         leave the desktop
+
+  Ctrl+Alt+F2         a text console, whatever the desktop does (Ctrl+Alt+F1: back)
+
+These are its default keys; your own settings may have changed them.

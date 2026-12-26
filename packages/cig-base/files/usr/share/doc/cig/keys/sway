@@ -1,0 +1,12 @@
+sway's keys (Super is the Windows key):
+
+  Super+Enter         open a terminal
+  Super+d             start a program: type its name, Enter (package wmenu)
+  Super+arrow         go to another window (with Shift: move this one)
+  Super+Shift+q       close this window
+  Super+1 ... Super+9 another workspace (with Shift: move the window there)
+  Super+Shift+e       leave the desktop
+
+  Ctrl+Alt+F2         a text console, whatever the desktop does (Ctrl+Alt+F1: back)
+
+These are its default keys; your own settings may have changed them.

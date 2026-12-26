@@ -1,0 +1,12 @@
+labwc's keys (Super is the Windows key):
+
+  Super+Enter         open a terminal
+  Alt+Tab             the next window
+  Alt+F4              close this window
+  Super+a             make this window as large as the screen, and back
+  Super+arrow         put this window in one half of the screen
+  right mouse button  on the empty desktop: a menu, to leave it too
+
+  Ctrl+Alt+F2         a text console, whatever the desktop does (Ctrl+Alt+F1: back)
+
+These are its default keys; your own settings may have changed them.
