@@ -5,9 +5,9 @@ Scopes: the program is not told "no", it finds a home folder that is its own and
 usual. Your real files are out of its reach.
 
 ```
-cig-box                                  which programs are boxed, and what each sees
-cig-box off keepassxc                    this one without a box (on: with one again; all: every program)
-cig-box share librewolf ~/Documents/tax  this one may read and change that folder too (unshare: no more)
+smoke box                                  which programs are boxed, and what each sees
+smoke box off keepassxc                    this one without a box (on: with one again; all: every program)
+smoke box share librewolf ~/Documents/tax  this one may read and change that folder too (unshare: no more)
 ```
 
 Changes hold from the program's next start. They are root's (doas), so no boxed program can make them.
@@ -20,10 +20,10 @@ Changes hold from the program's next start. They are root's (doas), so no boxed 
   change these, but not see what lies next to them. A program that is already running does not get more files that
   way: use `~/Shared`, or close it first.
 - `/usr`, `/etc`, `/proc` and `/sys` to read, the graphics card and sound, a temporary and a runtime folder of
-  its own. No camera and no terminals (`cig-box share librewolf /dev/video0` gives it the camera).
+  its own. No camera and no terminals (`smoke box share librewolf /dev/video0` gives it the camera).
 
 **Which programs**: every desktop program from Alpine. Not file managers and terminals, which are of no use in a
-box, and not the parts of a desktop such as Plasma's shell, which start other programs. `cig-box on <program>`
+box, and not the parts of a desktop such as Plasma's shell, which start other programs. `smoke box on <program>`
 boxes those too. A program started by a boxed one runs in the same box. cig's own programs have none;
 `pledge -B <name> -- <command>` puts any command in one.
 

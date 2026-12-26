@@ -8,7 +8,7 @@ CFLAGS  += -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE \
            -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE
 LDFLAGS ?= -Wl,-z,relro,-z,now
 LDFLAGS += -pie
-OBJ     = main.o util.o sha256.o inventory.o install.o claims.o pending.o rollback.o bootentry.o efi.o plan.o remove.o audit.o symbols.o apart.o services.o ima.o libre.o
+OBJ     = main.o util.o sha256.o inventory.o install.o claims.o pending.o rollback.o bootentry.o box.o efi.o plan.o remove.o audit.o symbols.o apart.o services.o ima.o libre.o
 
 smoke: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDFLAGS) -lcrypto
@@ -40,6 +40,7 @@ test: smoke
 	bash test/pool.sh
 	bash test/twostep.sh
 	bash test/rollback.sh ./smoke
+	bash test/box.sh ./smoke
 
 clean:
 	rm -f smoke $(OBJ)

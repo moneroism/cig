@@ -55,6 +55,10 @@ static const char usage_text[] =
 	"                                 (shows the change, asks)\n"
 	"  smoke libre                    how much of this system is free software (libre-meter)\n"
 	"  smoke sign --all | <file>...   Layer 3: sign for the kernel (smoke signs what it installs)\n"
+	"  smoke box                      Alpine's desktop programs that run in a box, and what each sees\n"
+	"  smoke box on|off <program>     (all: every program without a word of its own)\n"
+	"  smoke box share|unshare <program> <path>\n"
+	"                                 it may read and change this file or folder too, or no more\n"
 	"  smoke services                 which enabled services are from installed packages; with Layer 2\n"
 	"                                 on, starts those and asks about the others\n";
 
@@ -1541,6 +1545,11 @@ int main(int argc, char **argv)
 	bool need_root = false;
 	for (size_t i = 0; i < sizeof(privileged) / sizeof(*privileged); i++)
 		need_root |= !strcmp(cmd, privileged[i]);
+	if (!strcmp(cmd, "box")) {
+		if (!box_args(n, args))
+			usage();
+		need_root = n > 0;
+	}
 	if (need_root && !check_only && geteuid() != 0 && !*ROOT)
 		as_root(argc, argv);
 
@@ -1635,6 +1644,8 @@ int main(int argc, char **argv)
 		return audit_libraries(NULL) ? 1 : 0;   /* something added after the update may need its libraries */
 	} else if (!strcmp(cmd, "_previous-kernel-entry") && n == 0) {   /* for cig-kernel-install */
 		return previous_kernel_entry();
+	} else if (!strcmp(cmd, "box")) {
+		return box_cmd(n, args);
 	} else if (!strcmp(cmd, "list")) {
 		if (n >= 1 && n <= 2 && (!strcmp(args[0], "-a") || !strcmp(args[0], "--all")))
 			list_available(n == 2 ? args[1] : "");

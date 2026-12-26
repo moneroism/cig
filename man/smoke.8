@@ -61,6 +61,9 @@
 .Cm sign
 .Fl -all | Ar file ...
 .Nm
+.Cm box
+.Op Cm on | off Ar program | Cm share | unshare Ar program path
+.Nm
 .Cm services
 .Op Fl -boot
 .Sh DESCRIPTION
@@ -247,6 +250,19 @@ How much of the installed system is free software (the libre-meter).
 Sign files for the kernel's IMA appraisal (Layer 3) with the machine's own key.
 .Nm
 signs what it installs; this signs files of your own.
+.It Cm box
+The desktop programs from Alpine Linux that can run in a box, whether they do, and what each sees
+of your files.
+.It Cm box Cm on Ns | Ns Cm off Ar program
+Run it in a box, or without one.
+.Cm all
+stands for every program that has no setting of its own.
+.It Cm box Cm share Ns | Ns Cm unshare Ar program path
+Let it read and change this file or folder of yours too, or no longer.
+.Pp
+The settings are in
+.Pa /etc/box
+and hold from the program's next start.
 .It Cm services Op Fl -boot
 Which enabled services were made by installed packages, unchanged.
 With

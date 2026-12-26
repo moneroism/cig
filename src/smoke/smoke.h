@@ -129,6 +129,10 @@ bool rollback(bool yes);
 /* bootentry.c: the previous kernel in the firmware's boot menu */
 int previous_kernel_entry(void);
 
+/* box.c: smoke box, which programs run in a box and what they see */
+bool box_args(int n, char **args);
+int box_cmd(int n, char **args);
+
 /* claims.c: which package owns which path */
 const char *package_text(const char *f);   /* a package file's .PKGINFO and .FILES */
 void claims_check(const struct strv *order);   /* before the first install; dies on a conflict */
