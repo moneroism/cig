@@ -2,7 +2,7 @@
 # (no network servers, no su, no setuid, no BusyBox TLS).
 name=busybox
 version=1.38.0
-rel=4
+rel=5
 license="GPL-2.0-only"
 source="https://busybox.net/downloads/busybox-$version.tar.bz2"
 signature="https://busybox.net/downloads/busybox-$version.tar.bz2.sig"
@@ -21,6 +21,8 @@ style=custom
 do_build() {
     local p
     for p in "$PKGDIR"/files/security/*.patch; do patch -p1 < "$p"; done
+    # ESPs on disks with 4096-byte sectors (cig's own)
+    patch -p1 < "$PKGDIR/files/mkfs-vfat-4k-sectors.patch"
     cp "$PKGDIR/files/busybox.config" .config
     # options a new busybox version adds get upstream's default; they are listed in the
     # build log (grep NEW) to be reviewed and then written into files/busybox.config

@@ -1,0 +1,22 @@
+mkfs.vfat: the same cluster size on disks with sectors of 4096 bytes
+
+The number of sectors per cluster was chosen as if every sector had 512 bytes: 8 of them are
+32 KiB on a disk with 4096-byte sectors. An ESP of 512 MiB then had 16380 clusters, and a FAT32
+with less than 65525 is not one: blkid shows no UUID for it, and firmware may take it for FAT16.
+
+Found by the installer's tests (src/installer/test/live.py), 2026-12-26. cig's own patch.
+
+--- a/util-linux/mkfs_vfat.c
++++ b/util-linux/mkfs_vfat.c
+@@ -359,6 +359,11 @@
+ 						sect_per_clust = 32;
+ 				}
+ 			}
++			/* those are sectors of 512 bytes: with larger ones the clusters would
++			 * be larger too, and too few for FAT32 (65525 is the minimum) */
++			sect_per_clust /= bytes_per_sect / SECTOR_SIZE;
++			if (sect_per_clust == 0)
++				sect_per_clust = 1;
+ 		} else {
+ 			// floppy, loop, or regular file
+ 			int not_floppy = ioctl(dev, FDGETPRM, &param);
