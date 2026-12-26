@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# login - SDDM starts every session through this, as the user: the same settings as a login on the console,
+# and a session bus that ends with the session
+unset LD_LIBRARY_PATH QT_PLUGIN_PATH QML_IMPORT_PATH QML2_IMPORT_PATH XDG_DATA_DIRS XDG_CONFIG_DIRS
+[ ! -f /etc/profile ] || . /etc/profile
+[ ! -f "$HOME/.profile" ] || . "$HOME/.profile"
+# Plasma's starts its bus itself: that must know where its services are
+[ "$1" != /usr/lib/cig/plasma/session ] || exec "$@"
+exec dbus-run-session -- "$@"

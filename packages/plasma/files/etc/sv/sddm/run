@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# the graphical login, on a console of its own: the text logins stay on the first two (Ctrl+Alt+F1, F2)
+exec 2>&1
+. /usr/lib/cig/plasma/env
+$A/bin/busctl --system status org.freedesktop.login1 > /dev/null 2>&1 || { sleep 1; exit 1; }
+# Xwayland's and the session manager's sockets
+for d in /tmp/.X11-unix /tmp/.ICE-unix; do mkdir -p $d && chown root:root $d && chmod 1777 $d; done
+exec $A/bin/sddm

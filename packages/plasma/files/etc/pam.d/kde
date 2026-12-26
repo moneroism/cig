@@ -1,0 +1,6 @@
+#%PAM-1.0
+# the lock screen: the user's password (Alpine's PAM, base-* are in /usr/lib/alpine/lib/pam.d)
+auth       include     base-auth
+account    include     base-account
+password   include     base-password
+session    include     base-session-noninteractive

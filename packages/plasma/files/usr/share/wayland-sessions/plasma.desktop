@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Plasma
+Comment=KDE Plasma (Wayland)
+Exec=/usr/lib/cig/plasma/session
+DesktopNames=KDE
+Type=Application

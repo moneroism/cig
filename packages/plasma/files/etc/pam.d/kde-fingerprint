@@ -1,0 +1,4 @@
+#%PAM-1.0
+# the lock screen asks this one too: cig has no fingerprint service, so it says "not available" and is not offered
+auth       required    pam_debug.so auth=authinfo_unavail
+account    required    pam_deny.so

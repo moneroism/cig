@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# session - Plasma (wayland-sessions/plasma.desktop)
+. /usr/lib/cig/plasma/env
+exec dbus-run-session -- $A/bin/startplasma-wayland

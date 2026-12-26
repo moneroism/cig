@@ -3,10 +3,10 @@
 # The desktop chosen in the installer starts by itself after logging in on tty1: /etc/cig/session
 # holds its command (startdwl, sway, labwc). tty2 stays a console. Not when the boot audit found
 # problems: they are shown first (cig-audit.sh), and the desktop is started by typing its command.
-# Remove /etc/cig/session to turn it off.
+# Remove /etc/cig/session to turn it off. A graphical login (SDDM, with Plasma) has its own choice.
 # With dbus installed the session has a D-Bus session bus, which ends with it: some desktop programs
 # do not start without one. A program from Alpine may have brought Alpine's D-Bus: then that one.
-if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -r /etc/cig/session ] && [ ! -f /run/cig/audit-problems ] &&
+if [ -z "${WAYLAND_DISPLAY:-}${XDG_SESSION_DESKTOP:-}" ] && [ -r /etc/cig/session ] && [ ! -f /run/cig/audit-problems ] &&
    [ "$(tty 2>/dev/null)" = /dev/tty1 ]; then
     _s=$(grep -v '^#' /etc/cig/session | head -n 1)
     if [ -n "$_s" ] && command -v "$_s" >/dev/null; then

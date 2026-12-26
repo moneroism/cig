@@ -140,6 +140,8 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   cannot do like OpenBSD is in `docs/pledge.md`.
 - Desktop programs from Alpine run in a box: each believes a folder of its own is your home and cannot open
   your real files, except `~/Shared` and what you open with it (`cig-box`, `docs/box.md`).
+- KDE Plasma as an option, never installed by default: a complete desktop with a graphical login, Alpine's
+  build. It alone brings elogind, PAM and polkit, and two small setuid helpers (`docs/plasma.md`).
 - GCC hardening plugins of linux-hardened (latent_entropy, stackleak, randstruct;
   the last two since linux rel 3: kernels built before have only latent_entropy).
 - Protocol families nothing on cig uses are not built (RDS, TIPC, ATM, X.25, Phonet,

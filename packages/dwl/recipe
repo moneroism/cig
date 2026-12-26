@@ -3,7 +3,7 @@
 # (Arch AUR package for 0.9).
 name=dwl
 version=0.9
-rel=5
+rel=6
 license="GPL-3.0-or-later AND MIT AND CC0-1.0"
 source="https://codeberg.org/dwl/dwl/releases/download/v$version/dwl-v$version.tar.gz"
 sha256="51ed5da49942ca3272b6f2c4f1d7641b0b947a6eb1c264dce8a65b4d245596af"
@@ -18,6 +18,8 @@ pre_build() {
 do_install() {
     style_install
     install -D -m 755 "$PKGDIR/files/startdwl" "$DEST/usr/bin/startdwl"
+    # a graphical login (SDDM, with Plasma) starts it as the console does
+    sed -i 's/^Exec=dwl$/Exec=startdwl/' "$DEST/usr/share/wayland-sessions/dwl.desktop"
 }
 group="desktop"
 # the command the installer may start after login on tty1 (/etc/cig/session)

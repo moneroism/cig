@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# prepare - root, after every change of alpine-set-plasma: what Plasma cannot use where smoke puts it.
+# KDE's packages (themes, widgets, wallpapers) must be real files: it refuses links out of their
+# folder. And files that name programs name them where Alpine has them
+set -eu; umask 022; export LC_ALL=C
+A=/usr/lib/alpine V=/var/lib/alpine-apps N=$V/plasma.new
+[ -d $A/share/plasma ] || exit 0   # not all there yet
+rm -rf $N; mkdir -p $N/share/dbus-1/services $N/share/applications $N/xdg/autostart $N/lib
+for d in plasma kpackage wallpapers knsrcfiles; do [ ! -d $A/share/$d ] || cp -rL $A/share/$d $N/share/; done
+F="s,^\(\(Try\)\{0\,1\}Exec=\)/usr/\(bin\|lib\|libexec\)/,\1$A/\3/,"
+for f in $A/share/dbus-1/services/*.service; do sed "$F" "$f" > "$N/share/dbus-1/services/${f##*/}"; done
+for f in $A/share/applications/*.desktop; do sed "$F" "$f" > "$N/share/applications/${f##*/}"; done
+cp -rL $A/etc/xdg/. $N/xdg/
+for f in $A/etc/xdg/autostart/*.desktop; do sed "$F" "$f" > "$N/xdg/autostart/${f##*/}"; done
+# the login screen's theme, with the picture where it is here
+mkdir -p $N/share/sddm/themes
+cp -rL $A/share/sddm/themes/breeze $N/share/sddm/themes/
+sed -i "s,=/usr/share/,=$A/share/," $N/share/sddm/themes/breeze/theme.conf
+ln -s /usr/lib/libudev.so.1 $N/lib/libudev.so.1
+ln -s /usr/lib/elogind/libelogind.so.0 $N/lib/libelogind.so.0
+rm -rf $V/plasma.old; [ ! -d $V/plasma ] || mv $V/plasma $V/plasma.old
+mv $N $V/plasma; rm -rf $V/plasma.old

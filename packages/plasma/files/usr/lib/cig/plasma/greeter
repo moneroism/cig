@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# greeter - what SDDM shows its login screen in: KWin, as Plasma itself, without its shortcuts
+. /usr/lib/cig/plasma/env
+exec $A/bin/kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1

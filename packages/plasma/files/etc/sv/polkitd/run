@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# polkit: whether a program may ask a system service for something. It gives up root itself (user polkitd)
+exec 2>&1
+[ -S /run/dbus/system_bus_socket ] || { sleep 1; exit 1; }
+A=/usr/lib/alpine
+# it must see which user a program that asks belongs to; for all others /proc stays as rc.init made it.
+# Nobody but this service is in the group
+g=$(sed -n 's/^polkitd:[^:]*:\([0-9]*\):.*/\1/p' /etc/group)
+[ -z "$g" ] || mount -o remount,nosuid,nodev,noexec,hidepid=invisible,gid="$g" /proc
+mkdir -p /run/polkit-1 && chmod 755 /run/polkit-1
+for d in actions rules.d; do ln -sfn $A/share/polkit-1/$d /run/polkit-1/$d; done
+exec $A/lib/polkit-1/polkitd --no-debug

@@ -526,6 +526,13 @@ never ticked by default, in a Privacy category of the installer's component scre
 - Tested against simulated access points (mac80211_hwsim and hostapd): WPA2, WPA3, open and hidden networks,
   wrong passwords, switching, forgetting. Not yet on real hardware.
 
+**0.7.0: KDE Plasma as an option** (developer, 2026-12-25/26; `packages/plasma`, `packages/elogind`,
+`alpine-sets`, [`docs/plasma.md`](docs/plasma.md))
+- Alpine's build, apart from cig's files; elogind built by cig; PAM, polkit and SDDM only with Plasma.
+- Tested in a VM: login, logout, lock screen and polkit's window (wrong and right password), shutdown, cold boot,
+  the restored session. Not yet: an installation with it from the ISO, a real graphics card, a laptop
+  (brightness keys, battery, suspend), sway and labwc started from SDDM.
+
 **0.7.0: the installer forgives accidents** (developer's request 2026-12-24; built, `src/installer/skipped.c`,
 screens tested in demo mode in the dev VM; not yet in a real install)
 - Leaving an important step unfinished asks once: what was skipped, what follows from it,
