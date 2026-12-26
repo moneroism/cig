@@ -3,6 +3,7 @@
 # Only the daemon and the library Plasma's programs ask it with: the PAM module is Alpine's own.
 name=elogind
 version=255.27
+track=255   # v255-stable, maintained next to 257; Alpine's musl patches (files/) are for it, 257 needs new ones
 license="GPL-2.0-or-later AND LGPL-2.1-or-later"
 source="elogind-$version.tar.gz::https://github.com/elogind/elogind/archive/refs/tags/v$version.tar.gz"
 signature="tag=https://github.com/elogind/elogind.git#v$version"
