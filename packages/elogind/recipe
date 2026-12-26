@@ -1,6 +1,6 @@
 # elogind - systemd's logind on its own: hands KWin and SDDM the screen and the input devices.
 # Only for Plasma: dwl, sway and labwc use seatd, and nothing installs this unless asked to.
-# Only the daemon: the PAM module and the library that Alpine's programs load are Alpine's own.
+# Only the daemon and the library Plasma's programs ask it with: the PAM module is Alpine's own.
 name=elogind
 version=255.27
 license="GPL-2.0-or-later AND LGPL-2.1-or-later"
@@ -23,6 +23,7 @@ pre_build() {
     # 0001-0010: Alpine's patches for musl (aports, community/elogind); 0005 and 0007 are upstream now.
     # seat-without-udev: cig has no udev, whose tags say which devices belong to the seat
     # without-libmount: one small function used it, cig does not build it
+    # hidden-pid1: users do not see PID 1 (/proc has hidepid), and their programs found no session
     for p in "$PKGDIR"/files/*.patch; do patch -p1 < "$p"; done
     # BusyBox' realpath has no --relative-to
     sed -i "s|run_command('realpath',|run_command('python3', '-c', 'import os, sys; print(os.path.relpath(sys.argv[2], sys.argv[1]))',|
@@ -31,7 +32,9 @@ pre_build() {
 }
 do_install() {
     style_install
-    # no udev reads the rules; nothing in cig links the library (Alpine's programs have their own)
+    # no udev reads the rules; nothing in cig links the library. Plasma's programs take this one instead of
+    # Alpine's (packages/plasma), which finds no session for a user: PID 1 is hidden from them (hidepid)
+    mv "$DEST"/usr/lib/libelogind.so.0* "$DEST/usr/lib/elogind/"
     rm -rf "$DEST/usr/lib/udev" "$DEST/usr/include" "$DEST/usr/lib/pkgconfig" "$DEST"/usr/lib/libelogind.so*
     cp -R "$PKGDIR/files/etc" "$DEST/"
 }

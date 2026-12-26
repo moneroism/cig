@@ -1,0 +1,4 @@
+#!/bin/sh
+mkdir -p /var/log/elogind
+chmod 750 /var/log/elogind
+exec svlogd -tt /var/log/elogind

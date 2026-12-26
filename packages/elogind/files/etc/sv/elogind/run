@@ -6,4 +6,5 @@ exec 2>&1
 # it needs the system bus, and a cgroup for every session
 [ -S /run/dbus/system_bus_socket ] || { sleep 1; exit 1; }
 grep -q ' /sys/fs/cgroup cgroup2 ' /proc/mounts || mount -t cgroup2 -o nosuid,nodev,noexec none /sys/fs/cgroup
+export SYSTEMD_LOG_TARGET=console   # that is stderr, and so its log: there is no syslog
 exec /usr/lib/elogind/elogind

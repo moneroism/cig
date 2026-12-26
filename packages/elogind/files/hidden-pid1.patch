@@ -1,0 +1,15 @@
+--- a/src/basic/cgroup-util.c
++++ b/src/basic/cgroup-util.c
+@@ -1130,7 +1130,11 @@
+         assert(ret_path);
+ 
+         r = cg_pid_get_path(SYSTEMD_CGROUP_CONTROLLER, 1, &p);
+-        if (r < 0)
++        if (r == -ESRCH) { /* cig: /proc has hidepid, users do not see PID 1. sinit is in the root group */
++                p = strdup("/");
++                if (!p)
++                        return -ENOMEM;
++        } else if (r < 0)
+                 return r;
+ 
+ #if 0 /// elogind does not support systemd scopes and slices but other controllers
