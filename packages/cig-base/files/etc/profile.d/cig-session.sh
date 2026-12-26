@@ -10,6 +10,8 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -r /etc/cig/session ] && [ ! -f /run/cig/a
    [ "$(tty 2>/dev/null)" = /dev/tty1 ]; then
     _s=$(grep -v '^#' /etc/cig/session | head -n 1)
     if [ -n "$_s" ] && command -v "$_s" >/dev/null; then
+        # its keys, in a terminal, the first time only (cig-keys shows them again)
+        cig-keys --once "$_s" >/dev/null 2>&1 &
         set -- "$_s"
         [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || ! command -v dbus-run-session >/dev/null || set -- dbus-run-session -- "$_s"
         if [ -n "${XDG_RUNTIME_DIR:-}" ]; then exec "$@" 2> "$XDG_RUNTIME_DIR/session.log"; else exec "$@"; fi

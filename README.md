@@ -507,8 +507,9 @@ That is dwl, the default desktop: it starts empty, and nothing on it says how to
 | Alt+1 … Alt+9 | another workspace (with Shift: move the window there) |
 | Alt+Shift+q | leave the desktop |
 
-These are dwl's own defaults. sway's are in its manual (`man 5 sway`; Super+Enter opens a terminal), labwc
-has a menu under the right mouse button. Ctrl+Alt+F2 is a text console with a login of its own, whatever
+These are dwl's own defaults. In sway and labwc Super+Enter opens a terminal (Super is the Windows key).
+The command `cig-keys` lists the keys of the running desktop; at the first login a terminal opens with
+that list by itself. Ctrl+Alt+F2 is a text console with a login of its own, whatever
 the desktop does.
 
 ### No network after booting

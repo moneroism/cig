@@ -654,6 +654,7 @@ alpine_refresh() {
         [ "$top" != - ] || warn "$p: no longer in Alpine $ALPINE_BRANCH: it stays as it is and gets no updates"
     done <<< "$list"
     if [ "${1:-}" = --check ]; then
+        echo "Programs from Alpine that would be updated:"
         awk '$3 != "-" { if ($1 ~ /^alpine-app-/) n++; else print "  " $1, $2, "->", $3 }
              END { if (n) print "  and", n, "of their libraries" }' <<< "$list"
         return 0

@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# cig-keys - the keys of the running desktop: dwl, sway and labwc start empty and say nothing.
+#   cig-keys                    show them
+#   cig-keys --once <desktop>   from cig-session.sh: in a terminal at a user's first login only
+set -u
+seen=${XDG_STATE_HOME:-$HOME/.local/state}/cig/keys-shown
+
+menu() { command -v wmenu-run >/dev/null; }
+keys() {
+    case "$1" in
+    dwl)
+        echo "dwl's keys (all with Alt):"
+        echo
+        echo "  Alt+Shift+Enter     open a terminal"
+        menu && echo "  Alt+p               start a program: type its name, Enter"
+        echo "  Alt+j  Alt+k        the next, the previous window"
+        echo "  Alt+Enter           make this window the large one"
+        echo "  Alt+Shift+c         close this window"
+        echo "  Alt+1 ... Alt+9     another workspace (with Shift: move the window there)"
+        echo "  Alt+Shift+q         leave the desktop" ;;
+    sway)
+        echo "sway's keys (Super is the Windows key):"
+        echo
+        echo "  Super+Enter         open a terminal"
+        menu && echo "  Super+d             start a program: type its name, Enter"
+        echo "  Super+arrow         go to another window (with Shift: move this one)"
+        echo "  Super+Shift+q       close this window"
+        echo "  Super+1 ... Super+9 another workspace (with Shift: move the window there)"
+        echo "  Super+Shift+e       leave the desktop" ;;
+    labwc)
+        echo "labwc's keys (Super is the Windows key):"
+        echo
+        echo "  Super+Enter         open a terminal"
+        echo "  Alt+Tab             the next window"
+        echo "  Alt+F4              close this window"
+        echo "  Super+a             make this window as large as the screen, and back"
+        echo "  Super+arrow         put this window in one half of the screen"
+        echo "  right mouse button  on the empty desktop: a menu, to leave it too" ;;
+    *) return 1 ;;
+    esac
+    echo
+    echo "  Ctrl+Alt+F2         a text console, whatever the desktop does (Ctrl+Alt+F1: back)"
+    echo
+    echo "These are its default keys; your own settings may have changed them."
+}
+running() { for d in dwl sway labwc; do if pidof "$d" >/dev/null; then echo "$d"; return; fi; done; }
+
+case "${1:-}" in
+"")
+    keys "$(running)" || { echo "cig-keys: none of dwl, sway and labwc is running" >&2; exit 1; } ;;
+--once)
+    d=${2#start}                      # startdwl
+    keys "$d" >/dev/null || exit 0    # a desktop of the user's own: nothing to say
+    [ ! -e "$seen" ] || exit 0
+    command -v foot >/dev/null && [ -n "${XDG_RUNTIME_DIR:-}" ] || exit 0
+    n=0   # the desktop's socket, when it listens (foot tries, the first few times in vain)
+    while [ $n -lt 20 ]; do
+        n=$((n + 1)); sleep 1
+        s=$(sed -n "s,.* $XDG_RUNTIME_DIR/\(wayland-[0-9]*\)$,\1,p" /proc/net/unix | head -n 1)
+        [ -n "$s" ] && [ -n "$(running)" ] || continue
+        mkdir -p "${seen%/*}" && : > "$seen" || exit 0
+        WAYLAND_DISPLAY=$s exec foot sh -c 'clear; cig-keys; echo "This opens only once. To see it again: cig-keys"; echo; exec "${SHELL:-/bin/sh}" -l'
+    done ;;
+*) echo "usage: cig-keys" >&2; exit 1 ;;
+esac

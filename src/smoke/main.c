@@ -1100,7 +1100,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		what = t;
 	}
 	if (!todo.n) {
-		puts("Everything installed matches its recipe.");
+		puts("Every installed package matches its recipe.");
 		if (!check) {
 			pending_nothing_to_do(what);
 			if (!pending_update())
