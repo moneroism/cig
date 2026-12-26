@@ -178,6 +178,9 @@ cig's own system packages are recipes in the cig repository.
   PyPI; `track=` keeps a recipe in its series). It ends with audit's library check: a
   package that was not rebuilt but needs a library version the update replaced fails the
   update (fix: declare the dependency in its recipe, bump its rel). (done)
+- **Programs from Alpine:** the same `smoke update` compares them, and the libraries they brought
+  along, with Alpine's signed index and packs the newer ones on this machine (since 0.6.2). cig's
+  own packages are looked for first: when one is missing, nothing is packed and nothing changes.
 - **From 0.6.1 and older to 0.7.0: two steps.** The smoke of those releases refuses a file that moves
   from one package to another, and 0.7.0 moves gcc's runtime libraries into `gcc-libs`. So the new release
   offers an old smoke only cig-tools and what it needs, and says so; `smoke update` once more, now with

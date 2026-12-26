@@ -121,7 +121,8 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - **WebKit's programs do not work** (tried: GNOME Web, Epiphany): WebKit insists on bubblewrap,
   thus on user namespaces. Whole desktops (GNOME Shell, Plasma) do not either: they need logind and D-Bus's
   system bus, which cig does not have. Their programs work in dwl, sway and labwc.
-- Updates of these libraries come only with `smoke add <program>` again, like for all of Alpine's.
+- `smoke update` updates the programs and their libraries together with cig's packages, `smoke update
+  --check` lists them. A program that Alpine no longer has stays as it is, and smoke says so.
 
 `src/smoke/test/apart.sh` tests this.
 
