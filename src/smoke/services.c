@@ -296,7 +296,11 @@ static void link_run(const char *name, const char *dir)
 void services_refresh(void)
 {
 	char *rs = xasprintf("%s/run/service", ROOT), *es = xasprintf("%s/etc/service", ROOT);
-	if (!layer2_on() || !is_real_dir(rs)) {
+	/* a list that cannot be read is no empty list: that would stop every service */
+	DIR *d = opendir(es);
+	if (d)
+		closedir(d);
+	if (!d || !layer2_on() || !is_real_dir(rs)) {
 		free(rs); free(es);
 		return;
 	}

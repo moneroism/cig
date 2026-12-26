@@ -7,7 +7,8 @@
  *   unveil r /etc/ssl                 (perms r w x c; ~ = the home of the user running it)
  *   program /usr/bin/<name>           (the default; then /usr/sbin/<name>)
  *   noauto                            (no automatic unveils, as pledge -n)
- *   skip doas su smoke cig-*          (default only: programs it never applies to)
+ *   skip doas su smoke cig-*          (default only: programs it never applies to; desktops, file
+ *                                      managers and terminals are known by their menu entries)
  *   off                               (turned off; the default applies instead)
  * Only root's: a profile (or the folder) another user can change is refused. */
 #include <dirent.h>
@@ -51,6 +52,63 @@ static int skipped(const char *s, const char *name)
         snprintf(w, sizeof w, "%.*s", (int)(l < sizeof w ? l : sizeof w - 1), s);
         if (!fnmatch(w, name, 0)) return 1;
         s += l;
+    }
+    return 0;
+}
+
+#ifndef PROFILE_SHARE         /* the test has its own */
+#define PROFILE_SHARE "/usr/share", "/usr/lib/alpine/share"
+#endif
+
+/* does an entry in this folder start name and belong to a program that starts others? With any,
+ * all do (login sessions); else those whose Categories say file manager or terminal */
+static int entry_of(const char *dir, const char *name, int any)
+{
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    int found = 0;
+    while (d && !found && (e = readdir(d))) {
+        size_t n = strlen(e->d_name);
+        if (n < 9 || strcmp(e->d_name + n - 8, ".desktop")) continue;
+        char f[PATH_MAX], line[4096];
+        snprintf(f, sizeof f, "%s/%s", dir, e->d_name);
+        FILE *x = fopen(f, "re");
+        if (!x) continue;
+        int mine = 0, others = any, here = 0;
+        while (fgets(line, sizeof line, x)) {
+            line[strcspn(line, "\n")] = 0;
+            if (*line == '[') here = !strcmp(line, "[Desktop Entry]");
+            if (!here) continue;
+            if (!strncmp(line, "Exec=", 5)) {
+                char *c = line + 5, *b;
+                c += strspn(c, " \"");
+                c[strcspn(c, " \"")] = 0;
+                b = strrchr(c, '/');
+                mine = !strcmp(b ? b + 1 : c, name);
+            } else if (!strncmp(line, "Categories=", 11)) {
+                char c[4200];
+                snprintf(c, sizeof c, ";%s;", line + 11);
+                if (strstr(c, ";FileManager;") || strstr(c, ";TerminalEmulator;")) others = 1;
+            }
+        }
+        fclose(x);
+        found = mine && others;
+    }
+    if (d) closedir(d);
+    return found;
+}
+
+/* a desktop, a file manager or a terminal: what it starts would inherit the default profile, and
+ * lose doas or be killed (Hyprland by another name than the skip line's, Firefox from Dolphin) */
+static int starts_others(const char *name)
+{
+    static const char *share[] = { PROFILE_SHARE };
+    for (size_t i = 0; i < sizeof share / sizeof *share; i++) {
+        char d[PATH_MAX];
+        snprintf(d, sizeof d, "%s/wayland-sessions", share[i]);
+        if (entry_of(d, name, 1)) return 1;
+        snprintf(d, sizeof d, "%s/applications", share[i]);
+        if (entry_of(d, name, 0)) return 1;
     }
     return 0;
 }
@@ -130,6 +188,7 @@ int profile_load(const char *name, char *promises, size_t psize, char *program, 
         }
     }
     fclose(f);
+    if (dflt && starts_others(name)) return -2;
     if (!have_promises) {
         snprintf(err, esize, "%s: no promises line", file);
         return -1;
@@ -210,7 +269,8 @@ int profile_links(const char *pledge_bin, int verbose)
         char real[PATH_MAX];
         if (!realpath(f, real) || access(real, X_OK) < 0 || set_id(real)) continue;
         const char *b = strrchr(real, '/') + 1;
-        if (!strcmp(b, "busybox") || !strcmp(b, "pledge") || in_skip(skips, e->d_name)) continue;
+        if (!strcmp(b, "busybox") || !strcmp(b, "pledge") || in_skip(skips, e->d_name) ||
+            starts_others(e->d_name)) continue;
         snprintf(l, sizeof l, "%s/%s", bindir, e->d_name);
         if (symlink(pledge_bin, l) == 0) made++;
     }
@@ -232,6 +292,7 @@ int profile_links(const char *pledge_bin, int verbose)
         char real[PATH_MAX];
         int keep = !is_off(f) ||
                    (dflt && realpath(l, real) && !set_id(real) && !in_skip(skips, e->d_name) &&
+                    !starts_others(e->d_name) &&
                     strcmp(strrchr(real, '/') + 1, "busybox"));
         if (!keep && unlinkat(dirfd(b), e->d_name, 0) == 0) gone++;
     }

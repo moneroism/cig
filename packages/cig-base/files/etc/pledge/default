@@ -10,9 +10,10 @@ promises stdio rpath wpath cpath dpath fattr chown flock unix inet dns getpw pro
 # (also the scripts that start a compositor or services: startdwl ran dwl under it, and dwl
 # was killed for its device hotplug socket)
 skip sh bash dash zsh fish ksh mksh oksh busybox
-skip foot alacritty kitty st xterm tmux screen nnn
-skip dwl startdwl sway labwc river Hyprland
-skip fuzzel rofi wmenu wmenu-run bemenu dmenu
+# (pledge finds desktops, file managers and terminals by their menu entries too; these need none)
+skip foot alacritty kitty st xterm tmux screen nnn ranger lf yazi mc
+skip dwl startdwl sway labwc river niri wayfire cage Hyprland hyprland start-hyprland hyprctl uwsm
+skip fuzzel rofi wofi tofi wmenu wmenu-run bemenu dmenu
 # programs that start others: a compositor (dbus-run-session, for mako), swaylock (setuid, to
 # check the password: under the filter it could not lock), a terminal for doas (clicks in the bar)
 skip dbus-run-session dbus-launch seatd-launch swayidle yambar
