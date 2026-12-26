@@ -210,10 +210,15 @@ cig's own system packages are recipes in the cig repository.
     recipes changed nothing is compiled: the programs are taken from the installed package, or, if
     their source changed, from the package pool's build of it (`can_repack` in its recipe; prebuilt
     packages only, `-c` compiles).
+  - One part of cig alone: `smoke update smoke` (the name leads to cig-tools), `smoke update cig-base`,
+    `smoke update clock`. The rest stays as installed, except what the part itself needs newer. On an ISO
+    only, not updated on a system: the installer and the live system (cig-installer, cig-live).
   - What this does not tell: that a newer update exists and is being held back. The date of the
     installed one is in `/usr/share/cig/UPDATE`.
   - Publishing (the developer): commit, `git push`, `scripts/publish-packages.sh`, then
     `scripts/publish-update.sh`. It refuses while a package of that commit is missing in the pool.
+    It also refuses when a package's files or source changed but not its version or `rel`
+    (`scripts/check-rel.sh`): `smoke update` would never offer that change.
   - The version releases still carry `cig-release.tar.gz` and its signature: cig 0.6 and older
     updates from GitHub's latest release.
 
