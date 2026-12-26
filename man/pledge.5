@@ -68,6 +68,9 @@ then
 .It Sy noauto
 No automatic unveils (as
 .Fl n ) .
+.It Sy umask Ar mode
+The file mode creation mask when root starts the program, for one that installs
+files every user has to read; a user's own mask is kept.
 .It Sy off
 The profile is off.
 A program whose own profile is off falls back to the default one.

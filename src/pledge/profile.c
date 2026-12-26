@@ -7,6 +7,7 @@
  *   unveil r /etc/ssl                 (perms r w x c; ~ = the home of the user running it)
  *   program /usr/bin/<name>           (the default; then /usr/sbin/<name>)
  *   noauto                            (no automatic unveils, as pledge -n)
+ *   umask 022                         (when root starts it: what it installs, others may read)
  *   skip doas su smoke cig-*          (default only: programs it never applies to; desktops, file
  *                                      managers and terminals are known by their menu entries)
  *   off                               (turned off; the default applies instead)
@@ -180,6 +181,11 @@ int profile_load(const char *name, char *promises, size_t psize, char *program, 
             snprintf(program, PATH_MAX, "%s", s + 8);
         } else if (!strcmp(s, "noauto")) {
             *noauto = 1;
+        } else if (!strncmp(s, "umask ", 6)) {
+            char *e;
+            unsigned long m = strtoul(s + 6, &e, 8);
+            if (e == s + 6 || *e || m > 0777) goto bad;
+            if (getuid() == 0) umask((mode_t)m);     /* a user's own stays */
         } else if (!strcmp(s, "off")) {
         } else if (dflt && !strncmp(s, "skip ", 5)) {
             if (skipped(s + 5, name)) { fclose(f); return -2; }

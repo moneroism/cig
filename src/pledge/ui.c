@@ -203,6 +203,7 @@ struct edit {
     char name[64], program[PATH_MAX];
     uint64_t set;
     int noauto, nuv, ncomments, dirty, off;
+    char umask[8];
     char skip[4096];                   /* the default profile's skip lines, joined */
     char perms[MAXUV][8], path[MAXUV][PATH_MAX];
     char comment[MAXCOMMENTS][256];
@@ -233,6 +234,8 @@ static int load_edit(const char *file, const char *name)
             snprintf(ed.program, sizeof ed.program, "%s", s + 8);
         } else if (!strcmp(s, "noauto")) {
             ed.noauto = 1;
+        } else if (!strncmp(s, "umask ", 6)) {
+            snprintf(ed.umask, sizeof ed.umask, "%.7s", s + 6);
         } else if (!strcmp(s, "off")) {
             ed.off = 1;
         } else if (!strncmp(s, "skip ", 5)) {
@@ -259,6 +262,7 @@ static int save_edit(void)
     fprintf(f, "\n");
     if (ed.program[0]) fprintf(f, "program %s\n", ed.program);
     if (ed.noauto) fprintf(f, "noauto\n");
+    if (ed.umask[0]) fprintf(f, "umask %s\n", ed.umask);
     if (ed.off) fprintf(f, "off\n");
     if (ed.skip[0]) fprintf(f, "skip %s\n", ed.skip);
     for (int i = 0; i < ed.nuv; i++) fprintf(f, "unveil %s %s\n", ed.perms[i], ed.path[i]);

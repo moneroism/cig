@@ -132,6 +132,7 @@ unveil rwc /tmp
 unveil r ~/.curlrc          ~ = the home of the user who runs it
 program /usr/bin/curl       the default: /usr/bin/<name>, then /usr/sbin/<name>
 noauto                      no automatic unveils (as -n)
+umask 022                   when root starts it: what it installs, every user can read (Flatpak)
 skip doas su smoke cig-*    the default profile only: never these
 off                         turned off
 ```
