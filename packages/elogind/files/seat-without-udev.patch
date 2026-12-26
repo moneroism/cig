@@ -1,0 +1,78 @@
+diff --color -ru a/src/login/logind-core.c b/src/login/logind-core.c
+--- a/src/login/logind-core.c
++++ b/src/login/logind-core.c
+@@ -271,6 +271,28 @@
+         return 0;
+ }
+ 
++/* cig: without udev nobody tags devices. Then graphics cards and input devices belong to seat0,
++ * and a graphics card makes the seat. With a running udevd its tags decide, as upstream. */
++bool manager_without_udev(void) {
++        return access("/run/udev/control", F_OK) < 0;
++}
++
++static bool seat_device_tagged(sd_device *d, const char *tag) {
++        const char *subsystem, *name;
++
++        if (!manager_without_udev())
++                return sd_device_has_current_tag(d, tag) > 0;
++
++        if (sd_device_get_subsystem(d, &subsystem) < 0 || sd_device_get_sysname(d, &name) < 0)
++                return false;
++
++        if (streq(subsystem, "input"))
++                return streq(tag, "seat");
++
++        name = startswith(name, "card");
++        return streq(subsystem, "drm") && name && !isempty(name) && in_charset(name, DIGITS);
++}
++
+ int manager_process_seat_device(Manager *m, sd_device *d) {
+         Device *device;
+         int r;
+@@ -278,7 +300,7 @@
+         assert(m);
+ 
+         if (device_for_action(d, SD_DEVICE_REMOVE) ||
+-            sd_device_has_current_tag(d, "seat") <= 0) {
++            !seat_device_tagged(d, "seat")) {
+                 const char *syspath;
+ 
+                 r = sd_device_get_syspath(d, &syspath);
+@@ -306,7 +328,7 @@
+                 }
+ 
+                 seat = hashmap_get(m->seats, sn);
+-                master = sd_device_has_current_tag(d, "master-of-seat") > 0;
++                master = seat_device_tagged(d, "master-of-seat");
+ 
+                 /* Ignore non-master devices for unknown seats */
+                 if (!master && !seat)
+diff --color -ru a/src/login/logind.c b/src/login/logind.c
+--- a/src/login/logind.c
++++ b/src/login/logind.c
+@@ -238,7 +238,12 @@
+         if (r < 0)
+                 return r;
+ 
+-        r = sd_device_enumerator_add_match_tag(e, "master-of-seat");
++        if (manager_without_udev()) {
++                r = sd_device_enumerator_allow_uninitialized(e);
++                if (r >= 0)
++                        r = sd_device_enumerator_add_match_subsystem(e, "drm", /* match = */ true);
++        } else
++                r = sd_device_enumerator_add_match_tag(e, "master-of-seat");
+         if (r < 0)
+                 return r;
+ 
+diff --color -ru a/src/login/logind.h b/src/login/logind.h
+--- a/src/login/logind.h
++++ b/src/login/logind.h
+@@ -247,6 +247,7 @@
+ int manager_add_inhibitor(Manager *m, const char* id, Inhibitor **ret_inhibitor);
+ 
+ int manager_process_seat_device(Manager *m, sd_device *d);
++bool manager_without_udev(void);
+ int manager_process_button_device(Manager *m, sd_device *d);
+ 
+ #if 0 /// elogind does not spawn VTs.

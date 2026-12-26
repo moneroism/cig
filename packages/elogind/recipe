@@ -1,0 +1,37 @@
+# elogind - systemd's logind on its own: hands KWin and SDDM the screen and the input devices.
+# Only for Plasma: dwl, sway and labwc use seatd, and nothing installs this unless asked to.
+# Only the daemon: the PAM module and the library that Alpine's programs load are Alpine's own.
+name=elogind
+version=255.27
+license="GPL-2.0-or-later AND LGPL-2.1-or-later"
+source="elogind-$version.tar.gz::https://github.com/elogind/elogind/archive/refs/tags/v$version.tar.gz"
+signature="tag=https://github.com/elogind/elogind.git#v$version"
+sha256="1ef0dffaad77e8d8ded047895fc5e60b7ab5cf7137d356cebd821cc5a0d566c9"
+keys="7A3D75837798DE1F6CD0EF5B785FFB052CCCA59B"
+depends="dbus libcap"
+makedepends="meson python python-jinja2 gperf m4 pkgconf"
+style=meson
+# no PAM, ACLs, audit or SELinux in it; polkit is only asked over the bus, nothing is linked;
+# power off and reboot go through sinit, as everywhere in cig
+meson_args="-Dpam=disabled -Dacl=disabled -Daudit=disabled -Dselinux=disabled -Dpolkit=enabled
+    -Dman=disabled -Dhtml=disabled -Dtranslations=false -Dtests=false -Dutmp=false -Defi=false
+    -Dmode=release -Dcgroup-controller=elogind -Ddefault-hierarchy=unified
+    -Ddefault-kill-user-processes=false -Dhalt-path=/usr/sbin/poweroff
+    -Dpoweroff-path=/usr/sbin/poweroff -Dreboot-path=/usr/sbin/reboot
+    -Dbashcompletiondir=no -Dzshcompletiondir=no --libexecdir=/usr/lib/elogind"
+pre_build() {
+    # 0001-0010: Alpine's patches for musl (aports, community/elogind); 0005 and 0007 are upstream now.
+    # seat-without-udev: cig has no udev, whose tags say which devices belong to the seat
+    # without-libmount: one small function used it, cig does not build it
+    for p in "$PKGDIR"/files/*.patch; do patch -p1 < "$p"; done
+    # BusyBox' realpath has no --relative-to
+    sed -i "s|run_command('realpath',|run_command('python3', '-c', 'import os, sys; print(os.path.relpath(sys.argv[2], sys.argv[1]))',|
+        s|'--relative-to=@0@'.format(project_build_root)|project_build_root|" meson.build
+    ! grep -q 'relative-to=@0@' meson.build || die "elogind: meson.build changed: check the realpath rule"
+}
+do_install() {
+    style_install
+    # no udev reads the rules; nothing in cig links the library (Alpine's programs have their own)
+    rm -rf "$DEST/usr/lib/udev" "$DEST/usr/include" "$DEST/usr/lib/pkgconfig" "$DEST"/usr/lib/libelogind.so*
+    cp -R "$PKGDIR/files/etc" "$DEST/"
+}

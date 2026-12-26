@@ -1,0 +1,127 @@
+diff --color -ru a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -1366,8 +1366,7 @@
+ conf.set10('BPF_FRAMEWORK', false)
+ #endif // 0
+ 
+-libmount = dependency('mount',
+-                      version : fuzzer_build ? '>= 0' : '>= 2.30')
++libmount = dependency('', required : false) # cig: not needed, see mount-util.c
+ 
+ #if 0 /// UNNEEDED by elogind
+ # libfdisk = dependency('fdisk',
+diff --color -ru a/src/shared/meson.build b/src/shared/meson.build
+--- a/src/shared/meson.build
++++ b/src/shared/meson.build
+@@ -228,7 +228,6 @@
+         'json.c',
+         'label-util.c',
+         'libcrypt-util.c',
+-        'libmount-util.c',
+         'mkdir-label.c',
+         'mount-setup.c',
+         'mount-util.c',
+diff --color -ru a/src/shared/mount-util.c b/src/shared/mount-util.c
+--- a/src/shared/mount-util.c
++++ b/src/shared/mount-util.c
+@@ -43,7 +43,6 @@
+ //#include "tmpfile-util.h"
+ //#include "user-util.h"
+ /// Additional includes needed by elogind
+-#include <libmount.h>
+ 
+ 
+ #if 0 /// UNNEEDED by elogind
+@@ -777,13 +776,44 @@
+ }
+ #endif // 0
+ 
++/* cig: the mount options that are flags, instead of libmount's table (cig builds no libmount, and
++ * this function is all that elogind used it for) */
++static const struct {
++        const char *name;
++        unsigned long id;
++        bool invert;
++} mount_flag_options[] = {
++        { "ro",          MS_RDONLY                },
++        { "rw",          MS_RDONLY,          true },
++        { "nosuid",      MS_NOSUID                },
++        { "suid",        MS_NOSUID,          true },
++        { "nodev",       MS_NODEV                 },
++        { "dev",         MS_NODEV,           true },
++        { "noexec",      MS_NOEXEC                },
++        { "exec",        MS_NOEXEC,          true },
++        { "sync",        MS_SYNCHRONOUS           },
++        { "async",       MS_SYNCHRONOUS,     true },
++        { "dirsync",     MS_DIRSYNC               },
++        { "remount",     MS_REMOUNT               },
++        { "bind",        MS_BIND                  },
++        { "rbind",       MS_BIND | MS_REC         },
++        { "silent",      MS_SILENT                },
++        { "loud",        MS_SILENT,          true },
++        { "noatime",     MS_NOATIME               },
++        { "atime",       MS_NOATIME,         true },
++        { "nodiratime",  MS_NODIRATIME            },
++        { "diratime",    MS_NODIRATIME,      true },
++        { "relatime",    MS_RELATIME              },
++        { "norelatime",  MS_RELATIME,        true },
++        { "strictatime", MS_STRICTATIME           },
++};
++
+ int mount_option_mangle(
+                 const char *options,
+                 unsigned long mount_flags,
+                 unsigned long *ret_mount_flags,
+                 char **ret_remaining_options) {
+ 
+-        const struct libmnt_optmap *map;
+         _cleanup_free_ char *ret = NULL;
+         int r;
+ 
+@@ -803,13 +833,9 @@
+         assert(ret_mount_flags);
+         assert(ret_remaining_options);
+ 
+-        map = mnt_get_builtin_optmap(MNT_LINUX_MAP);
+-        if (!map)
+-                return -EINVAL;
+-
+         for (const char *p = options;;) {
+                 _cleanup_free_ char *word = NULL;
+-                const struct libmnt_optmap *ent;
++                bool found = false;
+ 
+                 r = extract_first_word(&p, &word, ",", EXTRACT_KEEP_QUOTE);
+                 if (r < 0)
+@@ -817,22 +843,21 @@
+                 if (r == 0)
+                         break;
+ 
+-                for (ent = map; ent->name; ent++) {
+-                        /* All entries in MNT_LINUX_MAP do not take any argument.
+-                         * Thus, ent->name does not contain "=" or "[=]". */
+-                        if (!streq(word, ent->name))
++                for (size_t i = 0; i < ELEMENTSOF(mount_flag_options); i++) {
++                        if (!streq(word, mount_flag_options[i].name))
+                                 continue;
+ 
+-                        if (!(ent->mask & MNT_INVERT))
+-                                mount_flags |= ent->id;
+-                        else if (mount_flags & ent->id)
+-                                mount_flags ^= ent->id;
++                        if (mount_flag_options[i].invert)
++                                mount_flags &= ~mount_flag_options[i].id;
++                        else
++                                mount_flags |= mount_flag_options[i].id;
+ 
++                        found = true;
+                         break;
+                 }
+ 
+                 /* If 'word' is not a mount flag, then store it in '*ret_remaining_options'. */
+-                if (!ent->name &&
++                if (!found &&
+                     !startswith_no_case(word, "x-") &&
+                     !strextend_with_separator(&ret, ",", word))
+                         return -ENOMEM;

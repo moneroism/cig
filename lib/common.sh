@@ -918,6 +918,8 @@ pkg_pin() {
     record_keys "$p"
     if [ $changed -eq 1 ]; then
         if [ -w "$(recipe_path "$p")" ]; then
+            grep -q '^sha256=' "$(recipe_path "$p")" ||
+                die "$p: nothing pinned: the recipe has no sha256= line (put an empty one, sha256=\"\", below its source)"
             sed -i "s|^sha256=.*|sha256=\"$new\"|" "$(recipe_path "$p")"
             info "$p: recipe updated"
         else
