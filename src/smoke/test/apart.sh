@@ -66,7 +66,7 @@ mkdir -p "$R/lib/moz"; : > "$R/lib/moz/libxul.so"; mkdir -p "$R/share/applicatio
 is "Mozilla's own folder" "$(grep LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 'export LD_LIBRARY_PATH=$A/lib/moz'
 sh -n "$DEST/usr/bin/prog"; is "start script is valid" $? 0
 printf '#!/bin/sh\necho "$QML_IMPORT_PATH $GI_TYPELIB_PATH $XDG_CONFIG_DIRS"\n' > "$R/bin/env"; chmod 755 "$R/bin/env"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=/A R=$R,; s,exec .* \$A,exec \$R," "$DEST/usr/bin/env"
-is "where Qt's and GNOME's modules are" "$(env -u XDG_CONFIG_DIRS sh "$DEST/usr/bin/env")" "/A/lib/qt6/qml /A/lib/girepository-1.0 /A/etc/xdg:/etc/xdg"
+is "where Qt's and GNOME's modules are" "$(env -u XDG_CONFIG_DIRS sh "$DEST/usr/bin/env")" "/A/lib/qt6/qml /A/lib/girepository-1.0 /A/etc/xdg:/var/lib/alpine-apps/xdg:/etc/xdg"
 printf '#!/bin/sh\necho "$PATH"\n' > "$R/bin/path"; chmod 755 "$R/bin/path"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=$R,; s,pledge -[Bb] test -- ,," "$DEST/usr/bin/path"
 is "image loaders' bwrap, last" "$(PATH=/usr/bin:/bin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
 is "and only once" "$(PATH=/usr/bin:/bin:/usr/lib/cig/glycin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
@@ -103,6 +103,11 @@ eval "$(apart_caches)"; mkdir -p "$T/m"; printf '[Desktop Entry]\nMimeType=image
 printf '[Desktop Entry]\nMimeType=image/png;$(id);\n' > "$T/m/b.desktop"; printf '[Desktop Entry]\nExec=c\n' > "$T/m/c.desktop"
 eval "$(declare -f post_install | sed "s,/var/lib/alpine-apps,$T/v,; s,/usr/share/applications/,$T/m/,; s,A=/usr/lib/alpine,A=$T/none,; s,chown _cigbuild,true,")"; post_install
 is "what opens a file" "$(tr '\n' ' ' < "$T/v/share/applications/mimeinfo.cache")" "[MIME Cache] image/png=a.desktop;b.desktop; image/jpeg=a.desktop; "
+is "a menu for KDE's programs" "$(grep -c '<Include><All/></Include>' "$T/v/xdg/menus/applications.menu") $(stat -c %a "$T/v/xdg/menus/applications.menu")" "1 644"
+# the file types: all files, but nothing that is a link
+eval "$(declare -f apart_types | sed 's/chown -R 0:0/true/')"; mkdir -p "$T/y/image" "$T/y/packages" "$T/w"; echo c > "$T/y/mime.cache"; echo x > "$T/y/image/avif.xml"; chmod 700 "$T/y/image"
+apart_types "$T/y" "$T/w"; is "file types" "$? $(cd "$T/w/mime" && echo *) $(stat -c %a "$T/w/mime/image")" "0 image mime.cache 755"
+ln -s /etc/passwd "$T/y/image/evil.xml"; apart_types "$T/y" "$T/w"; is "a link among them is refused, the old ones stay" "$? $(ls "$T/w") $(ls "$T/w/mime/image")" "1 mime avif.xml"
 # a box by default (docs/box.md): desktop programs; file managers, terminals and a desktop's own parts not
 k=0; box() { rm -rf "$T/b"; mkdir -p "$T/b/share/applications"; for x in "$@"; do printf "[Desktop Entry]\n$x\n" > "$T/b/share/applications/$((k += 1)).desktop"; done; apart_box "$T/b"; }
 is "box: a program" "$(box 'Categories=Graphics;Viewer;')" B

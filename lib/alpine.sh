@@ -315,7 +315,7 @@ apart_programs() {
 A=$ALPINE_ROOT V=/var/lib/alpine-apps
 export XDG_DATA_DIRS="\$A/share:\$V/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export GSETTINGS_SCHEMA_DIR=\$V/schemas QT_PLUGIN_PATH=\$A/lib/qt5/plugins:\$A/lib/qt6/plugins
-export QML_IMPORT_PATH=\$A/lib/qt6/qml XDG_CONFIG_DIRS="\$A/etc/xdg:\${XDG_CONFIG_DIRS:-/etc/xdg}"
+export QML_IMPORT_PATH=\$A/lib/qt6/qml XDG_CONFIG_DIRS="\$A/etc/xdg:\$V/xdg:\${XDG_CONFIG_DIRS:-/etc/xdg}"
 export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-wayland}"
 export GI_TYPELIB_PATH=\$A/lib/girepository-1.0   # GNOME's programs in JavaScript and Python
 # only bwrap is there: what starts GNOME's image loaders shut in (src/pledge/glycin.c)
@@ -372,7 +372,7 @@ post_install() {
     local A=/usr/lib/alpine V=/var/lib/alpine-apps t bad=0
     t=$(mktemp -d) || return 1
     chown _cigbuild "$t" && chmod 755 "$t" || { rm -rf "$t"; return 1; }
-    mkdir -p "$V/schemas" "$V/share/mime" "$V/share/applications"
+    mkdir -p "$V/schemas" "$V/share/applications"
     # which program opens which kind of file: GNOME's programs look only here (desktop-file-utils'
     # update-desktop-database writes the same)
     awk 'BEGIN { print "[MIME Cache]" }
@@ -388,6 +388,12 @@ post_install() {
         }
         END { for (k = 1; k <= c; k++) print order[k] "=" by[order[k]] }' /usr/share/applications/*.desktop > "$t/cache" \
         && install -m 644 "$t/cache" "$V/share/applications/mimeinfo.cache" || bad=1
+    # KDE's programs (Dolphin) know only the programs of a menu, and only Plasma brings one: without it
+    # "open with" is empty on dwl, sway and labwc. Plasma still takes its own (plasma-applications.menu)
+    mkdir -p "$V/xdg/menus" && printf '%s\n' '<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"' \
+        ' "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">' \
+        '<Menu><Name>Applications</Name><DefaultAppDirs/><DefaultDirectoryDirs/><Include><All/></Include></Menu>' \
+        > "$t/menu" && install -m 644 "$t/menu" "$V/xdg/menus/applications.menu" || bad=1
     if [ -x $A/bin/glib-compile-schemas ] && [ -d $A/share/glib-2.0/schemas ]; then
         smoke _as-builder _cigbuild -- $A/bin/glib-compile-schemas --targetdir="$t" $A/share/glib-2.0/schemas \
             && [ ! -L "$t/gschemas.compiled" ] \
@@ -395,11 +401,20 @@ post_install() {
     fi
     if [ -x $A/bin/update-mime-database ] && [ -d $A/share/mime/packages ]; then
         smoke _as-builder _cigbuild -- sh -c "mkdir $t/mime && cp -rL $A/share/mime/packages $t/mime/ && $A/bin/update-mime-database $t/mime" > /dev/null 2>&1 \
-            && [ ! -L "$t/mime/mime.cache" ] \
-            && install -m 644 "$t/mime/mime.cache" "$V/share/mime/mime.cache" || bad=1
+            && apart_types "$t/mime" "$V/share" || bad=1
     fi
     rm -rf "$t"
     return $bad
+}
+# all of it: KDE's programs read the file of each type (image/avif.xml), GNOME's the cache. Written by
+# the build user: links are copied as links and then refused
+apart_types() {
+    rm -rf "$2/mime.new"
+    cp -dR "$1" "$2/mime.new" && rm -rf "$2/mime.new/packages" && [ -s "$2/mime.new/mime.cache" ] \
+        && [ -z "$(find "$2/mime.new" ! -type f ! -type d)" ] \
+        && chown -R 0:0 "$2/mime.new" && chmod -R u=rwX,go=rX "$2/mime.new" \
+        && rm -rf "$2/mime" && mv "$2/mime.new" "$2/mime" && return 0
+    rm -rf "$2/mime.new"; return 1
 }
 EOF
 }
