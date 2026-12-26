@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 moneroism
 #
-# CIG_SIGNING_KEY=<fingerprint> sign-release.sh <cig-VERSION.iso> - sign a release, run by
+# CIG_SIGNING_KEY=<fingerprint> sign-release.sh <cig-VERSION.iso>
+# CIG_SIGNING_KEY=<fingerprint> sign-release.sh --update-only <folder> - sign a release, run by
 # the developer with their own GPG key (named explicitly: the tag and SHA256SUMS are signed by
 # the same key, whatever git or gpg would pick by default):
 #   1. a signed git tag vVERSION on the current commit (or checks the one that is there)
@@ -13,20 +14,29 @@
 #   3. cig-VERSION.iso.xz next to the ISO: the download (GitHub takes files up to 2 GiB; the
 #      ISO itself may be larger). Written with xz, which Etcher and Rufus read directly
 #   4. SHA256SUMS next to the ISO, listing all three, and its detached signature SHA256SUMS.asc
+# --update-only: a release without an ISO of its own (new systems are installed from an earlier
+# one and updated): step 3 is left out, and the files are written to <folder>.
 # Every signature is verified before it ends. Nothing is pushed or uploaded: it prints what
 # to publish. Users check a release as README ("Verifying a release") describes.
 set -euo pipefail
 die() { echo "sign-release: $*" >&2; exit 1; }
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-ISO=$(readlink -f "${1:?usage: CIG_SIGNING_KEY=<fingerprint> sign-release.sh <cig-VERSION.iso>}")
+USAGE="usage: CIG_SIGNING_KEY=<fingerprint> sign-release.sh <cig-VERSION.iso> | --update-only <folder>"
+ISO=
+if [ "${1:-}" = --update-only ]; then
+    DIR=$(readlink -f "${2:?$USAGE}"); [ -d "$DIR" ] || die "$DIR: no such folder"
+else
+    ISO=$(readlink -f "${1:?$USAGE}")
+fi
 KEY=${CIG_SIGNING_KEY:?set CIG_SIGNING_KEY to the fingerprint of the release key}
 VERSION=$(cat "$REPO/VERSION")
 TAG=v$VERSION
-NAME=${ISO##*/}
-DIR=${ISO%/*}
-
-[ -f "$ISO" ] || die "$ISO: no such file"
-[ "$NAME" = "cig-$VERSION.iso" ] || die "$NAME: expected cig-$VERSION.iso (VERSION says $VERSION)"
+if [ -n "$ISO" ]; then
+    NAME=${ISO##*/}
+    DIR=${ISO%/*}
+    [ -f "$ISO" ] || die "$ISO: no such file"
+    [ "$NAME" = "cig-$VERSION.iso" ] || die "$NAME: expected cig-$VERSION.iso (VERSION says $VERSION)"
+fi
 cd "$REPO"
 # the tag must name what was built: no changes to tracked files (untracked ones do not count)
 [ -z "$(git status --porcelain --untracked-files=no)" ] \
@@ -60,22 +70,26 @@ gpgv --homedir "$GV" --keyring "$GV/keyring.gpg" --status-fd 1 "$DIR/cig-release
 rm -rf "$GV"
 
 cd "$DIR"
+files=
+if [ -n "$ISO" ]; then
+files="$NAME $NAME.xz"
 if [ ! -f "$NAME.xz" ] || [ "$NAME.xz" -ot "$NAME" ]; then
     echo "compressing $NAME (xz -9, several minutes)"
     xz -9 -T0 -k -f "$NAME"
 fi
 xz -t "$NAME.xz" || die "$NAME.xz is damaged"
 [ "$(stat -c %s "$NAME.xz")" -lt 2147483648 ] || echo "   ! $NAME.xz is 2 GiB or more: GitHub will not take it"
-sha256sum "$NAME" "$NAME.xz" cig-release.tar.gz > SHA256SUMS
+fi
+sha256sum $files cig-release.tar.gz > SHA256SUMS
 gpg --local-user "$KEY" --armor --detach-sign --yes --output SHA256SUMS.asc SHA256SUMS
 gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS 2>/dev/null | signed_by_key \
     || die "SHA256SUMS.asc does not verify with $KEY"
-sha256sum -c SHA256SUMS || die "the ISO does not match SHA256SUMS"
+sha256sum -c SHA256SUMS || die "a file does not match SHA256SUMS"
 
 cat <<EOF
 
 Signed. To publish (nothing was pushed or uploaded):
   git -C $REPO push origin $TAG
-  upload to the release $TAG: $NAME.xz, cig-release.tar.gz, cig-release.tar.gz.sig,
+  upload to the release $TAG: ${ISO:+$NAME.xz, }cig-release.tar.gz, cig-release.tar.gz.sig,
       SHA256SUMS, SHA256SUMS.asc (smoke update finds the newest release's files)
 EOF

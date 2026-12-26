@@ -113,6 +113,8 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
   HEIC and JPEG XL, the program that makes previews for file managers, and for KDE's previews Qt's plugins for
   webp, tiff, avif, HEIC and JPEG XL.
 - The program's own settings in `/etc` lie there as usual; those of its libraries in `/usr/lib/alpine/etc`.
+- Dolphin works without a D-Bus session, but a file moved to the trash stays on the screen until something
+  else in the folder changes. With `smoke add dbus` and a new login it disappears at once.
 - Some programs, KDE's Koko for one, do not start without a D-Bus session: `smoke add dbus` and log in again,
   the desktop then has one. Most only warn.
 - **They run in a box** ([box.md](box.md)): each has a home folder of its own and does not see your files, except
