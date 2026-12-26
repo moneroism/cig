@@ -493,6 +493,24 @@ cig is an independent distribution built from scratch. The bootstrap method
 (cross toolchain → temporary tools → chroot → final system) was inspired by
 Linux From Scratch and Musl-LFS; cig does not follow either book.
 
+### An empty screen after logging in
+
+That is dwl, the default desktop: it starts empty, and nothing on it says how to go on. Its keys:
+
+| Keys | What they do |
+|---|---|
+| Alt+Shift+Enter | open a terminal (foot) |
+| Alt+p | start a program: type its name, Enter |
+| Alt+j, Alt+k | the next, the previous window |
+| Alt+Enter | swap the window with the large one |
+| Alt+Shift+c | close the window |
+| Alt+1 … Alt+9 | another workspace (with Shift: move the window there) |
+| Alt+Shift+q | leave the desktop |
+
+These are dwl's own defaults. sway's are in its manual (`man 5 sway`; Super+Enter opens a terminal), labwc
+has a menu under the right mouse button. Ctrl+Alt+F2 is a text console with a login of its own, whatever
+the desktop does.
+
 ### No network after booting
 
 The installer sets up a network cable (`eth0`), WiFi (`wlan0`) and USB tethering (`usb0`: an Android
