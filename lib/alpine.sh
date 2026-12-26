@@ -230,7 +230,7 @@ alpine_desktop() {
         some=1
         grep -qi '^Terminal=true' "$f" || return 0
     done
-    [ -z "$some" ] || return 1
+    [ -z "$some" ] && [ -n "$(ls "$1/usr/bin" 2>/dev/null)" ] || return 1   # a library alone is none
     case " ${2:-}" in *" so:libgtk-"[34].so*|*" so:libQt"[56]Gui.so*|*" so:libgtk-layer-shell.so"*|*" so:libgtk4-layer-shell.so"*) return 0 ;; esac
     return 1
 }

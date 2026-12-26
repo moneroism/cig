@@ -33,9 +33,10 @@ mkdir -p "$F/usr/sbin"; printf '#!/bin/sh\n' > "$F/usr/sbin/unix_chkpwd"; chmod 
 mkdir -p "$F/etc/own" "$F/etc/fonts"; echo set > "$F/etc/own/rc"; : > "$F/etc/fonts/x"
 size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
-mkdir -p "$T/nomenu/usr/bin"; tk() { alpine_desktop "$T/nomenu" "$1" && echo yes || echo no; }
+mkdir -p "$T/nomenu/usr/bin" "$T/nomenu/usr/lib"; : > "$T/nomenu/usr/bin/bar"; tk() { alpine_desktop "$T/nomenu" "$1" && echo yes || echo no; }
 is "without a menu entry: built on GTK or Qt" "$(tk 'so:libfmt.so.12 so:libgtk-3.so.0')$(tk 'so:libgtk-4.so.1')$(tk 'so:libQt6Gui.so.6')$(tk 'so:libgtk4-layer-shell.so.0')" yesyesyesyes
 is "without a menu entry: anything else" "$(tk 'so:libc.musl-x86_64.so.1 so:libglib-2.0.so.0')$(tk 'so:libgtk-frdp.so')$(tk '')" nonono
+rm "$T/nomenu/usr/bin/bar"; is "a library built on GTK, no program with it" "$(tk 'so:libgtk-4.so.1')" no
 apart_place "$F" /lib/alpine/lib/ld.so
 is "Qt's strings, two bytes a character" "$(strings -el "$R/bin/prog" | grep ^/ | tr '\n' ' ')" "/lib/lib/qt /lib/libexec /lib/share/own/w /usr/share/other/w /usr/local/lib /lib/libexec/h%1 /usr/bin/w /lib/bin/prog /lib/sbin/prog /usr/bin/prog9 "
 is "the password helper stays where cig's is" "$(strings "$R/bin/prog" | grep chkpwd | tr '\n' ' ')" "/usr/sbin/unix_chkpwd "
