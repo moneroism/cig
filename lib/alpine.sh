@@ -661,7 +661,7 @@ alpine_refresh() {
     fi
     for top in $(awk '/^alpine-/ && !/^alpine-app-/ && $3 == "explicit" { print substr($1, 8) }' "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"); do
         p=$(for r in $ALPINE_REPOS; do sed -n 's/^P://p' "$CIG_VAR/alpine/$ALPINE_BRANCH/$r/APKINDEX"; done |
-            awk -v n="$top" 'tolower($0) == n { print; exit }')
+            awk -v n="$top" '!f && tolower($0) == n { print; f = 1 }')   # to the end: sed must not lose its reader
         [ -n "$p" ] || continue
         # beside the recipes in use: all of a program's are taken over, or none
         mkdir -p "$CIG_VAR/local"; out=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")

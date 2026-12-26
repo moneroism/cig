@@ -138,6 +138,19 @@ is "update: another version, the first repository's" "$(upd "alpine-prog 1.9_r0-
 is "update: the same version placed by an older cig" "$(upd "alpine-prog 2.0_r3-1 explicit")" "alpine-prog 2.0_r3-1 2.0_r3-$R2;"
 is "update: gone from Alpine" "$(upd "alpine-old 1_r0-$R2 explicit")" "alpine-old 1_r0-$R2 -;"
 is "update: a package whose own name starts with app-" "$(upd "alpine-app-x 1_r0-$R2 explicit")" ""
+# the whole step, in cigbuild's strict mode, with an index as long as Alpine's: programs are read again
+# under their real name; one that fails keeps its recipe, the others get theirs
+refresh() (
+    set -euo pipefail; CIG_VAR=$T/up SMOKE_ROOT=$T/upr ALPINE_REPOS="main community" ALPINE_BRANCH=v0
+    upd "alpine-prog 1.9_r0-$R2 explicit" "alpine-bad 1_r0-$R2 explicit" "alpine-app-qt 6_r1-$R2 dependency" > /dev/null
+    { printf 'P:bad\nV:2-r0\n\n'; seq 1 30000 | sed 's/.*/P:filler-&\nV:1-r0\n/'; } >> "$CIG_VAR/alpine/v0/community/APKINDEX"
+    mkdir -p "$CIG_VAR/local/packages/alpine-bad"; echo old > "$CIG_VAR/local/packages/alpine-bad/recipe"
+    alpine_index() { :; }; alpine_settle() { :; }; warn() { :; }
+    alpine_import() { mkdir -p "$ALPINE_OUT/alpine-${1,,}"; echo "new $1" > "$ALPINE_OUT/alpine-${1,,}/recipe"; [ "$1" != bad ] || exit 1; }
+    alpine_refresh
+)
+refresh; is "update: programs are read again, one that fails stays" \
+    "$? $(cat "$T/up/local/packages/alpine-prog/recipe" "$T/up/local/packages/alpine-bad/recipe" | tr '\n' ' ')$(ls "$T/up/local")" "0 new Prog old packages"
 upd "x 1 1" > /dev/null; is "the age of an index" "$(alpine_newest "$T/up/alpine/v0/main/APKINDEX")" 90
 ("$SMOKE" _apart "$R" /lib/other/ld.so) 2> /dev/null; is "another loader on top is refused" $? 1
 "$SMOKE" _apart "$R" /a/path/that/is/too/long/for/it 2> /dev/null; is "a loader's path too long" $? 1
