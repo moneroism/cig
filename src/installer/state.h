@@ -48,13 +48,14 @@ struct state {
 	                             key (IMA; off by default; needs the kernel compiled here) */
 	int l3_mode;              /* its passphrase: 0 at every smoke change, 1 once per boot, 2 none */
 	char l3pass[256];
-	char warnings[1024];      /* optional steps that did not work (shown at the end) */
+	char warnings[4096];      /* optional steps that did not work (shown at the end) */
 	bool rollback;            /* updates keep the old versions for smoke rollback (/etc/smoke/smoke.conf) */
 	/* skipped steps (skipped.c) */
 	bool wifi_card, cable;    /* a WiFi card; a network cable (or tethering) that works */
 	unsigned sec_left, sec_done;   /* sections left with Esc, sections finished: one bit each */
 	unsigned accepted;        /* "continue anyway", one bit per check */
 	bool generic_kernel;      /* only if the media kernel finds root by name */
+	bool *disk_changed;       /* shared with the installing process: it began writing to the disk */
 };
 
 /* the DNS choice as a short value for the menu */
@@ -63,11 +64,14 @@ bool comp_on(const struct state *s, const char *name);
 /* the component whose session starts after login on tty1, NULL for none */
 const struct comp *session_comp(const struct state *s);
 
-void do_install(struct state *s);   /* returns only on success */
+/* returns only on success; a failure is shown and ends the process (exit 1) */
+void do_install(struct state *s);
+void install_cleanup(void);         /* unmounts what an ended install left mounted */
+const char *disk_busy(const char *disk);   /* why it can't be written to now, or NULL */
 bool needs_network(void);           /* a netinstall medium on the live system */
 bool cable_network(void);           /* a DHCP lease on a cable or a phone's USB tethering */
 void disk_screen(struct state *s);
 char *disk_auto(struct state *s);   /* --answers: auto layout, NULL or why not */
-char *size_h(unsigned long long bytes);   /* 512M / 40G / 1.8T */
+char *size_h(unsigned long long bytes);   /* 512M / 40G / 39.5G / 1.8T */
 
 #endif

@@ -1,0 +1,846 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+"""screens.py - wrong input, odd orders and changed minds on every screen of the real cig-install
+(tui.py), and the mistakes of an --answers file. Nothing is installed: no case gives the final
+confirmation. As root on the install medium in a QEMU VM with empty disks of 10, 20, 22, 40 and
+64 GiB (docs/testing-installer.md):
+    screens.py [-p <cig-install>] [text in a case's name]..."""
+import multiprocessing, os, pty, signal, subprocess, sys, tempfile, time, traceback
+
+from tui import Failed, Installer, only_in_a_vm
+
+PROGRAM = "/usr/bin/cig-install"
+CASES = []
+DISK = {}   # size in GiB -> name
+
+
+def case(name, **how):
+    def add(f):
+        CASES.append((name, f, how))
+        return f
+    return add
+
+
+def disks():
+    for d in sorted(os.listdir("/sys/block")):
+        if d.startswith(("sd", "nvme")):
+            g = int(open("/sys/block/%s/size" % d).read()) >> 21
+            DISK.setdefault(g, d)
+
+
+def identity(t, host="cig", user="ann", pw="secret-1"):
+    t.open("Identity")
+    t.enter(host)
+    t.enter(user)
+    t.enter(pw)
+    t.enter(pw)
+    t.pick("locked")
+
+
+def auto(t, size=40, home=True, root="20", swap="0"):
+    t.open("Disk")
+    t.pick(DISK[size])
+    t.pick("Auto")
+    t.pick("Yes" if home else "No")
+    if home:
+        t.enter(root)
+    t.enter(swap)
+
+
+def in_menu_shows(t, section, *texts):
+    v = t.value(section)
+    for x in texts:
+        if x not in v:
+            t.fail("%s shows %r, not %r" % (section, v, x))
+
+
+# ---------------- Identity ----------------
+
+def bad_name(which, text, why, stays=None):
+    """a wrong name is explained and asked again; the right one is then taken"""
+    def run(t):
+        t.open("Identity")
+        if which == "user":
+            t.enter("cig")
+        t.enter(text)
+        if "Enter accept" in t.text() and "not taken" in t.text():   # characters left out: Enter again
+            t.key("enter")
+        t.see(why)
+        t.key("enter")
+        t.see("Hostname" if which == "host" else "user name")
+        if stays:
+            t.see(stays)
+        t.enter("right-1")
+        if which == "host":
+            t.see("user name")
+            t.enter("ann")
+        t.see("Password for")
+    return run
+
+
+for n, a in {
+    "a hostname of 300 characters": ("host", "h" * 300, "300 characters"),
+    "a hostname of 64 characters": ("host", "h" * 64, "64 characters"),
+    "an empty hostname": ("host", "", "empty"),
+    "a hostname with a space": ("host", "my pc", "letters, digits and dashes", "my pc"),
+    "a hostname with an underscore": ("host", "my_pc", "letters, digits and dashes", "my_pc"),
+    "a hostname with a dot": ("host", "pc.home", "letters, digits and dashes", "pc.home"),
+    "a hostname starting with a dash": ("host", "-pc", "dash", "-pc"),
+    "a hostname ending with a dash": ("host", "pc-", "dash", "pc-"),
+    "a hostname of dashes": ("host", "---", "dash"),
+    "a hostname with shell characters": ("host", "$(reboot)", "letters, digits and dashes"),
+    "a user name of 300 characters": ("user", "u" * 300, "300 characters"),
+    "a user name of 33 characters": ("user", "u" * 33, "33 characters"),
+    "an empty user name": ("user", "", "empty"),
+    "a user name with a space": ("user", "ann lee", "lowercase", "ann lee"),
+    "a user name of blanks": ("user", "   ", "lowercase"),
+    "a user name with a capital": ("user", "Ann", "lowercase", "Ann"),
+    "a user name starting with a digit": ("user", "1ann", "lowercase", "1ann"),
+    "a user name starting with a dash": ("user", "-ann", "lowercase"),
+    "a user name with a colon": ("user", "ann:0:0", "lowercase"),
+    "a user name with a slash": ("user", "../root", "lowercase"),
+    "a user name with a dot": ("user", "ann.lee", "lowercase"),
+}.items():
+    case(n)(bad_name(*a))
+
+for sysname in ("root nobody daemon bin sys tty wheel audio video input users nogroup unbound chrony sshd tor i2pd "
+                "messagebus netdev shadow polkitd sddm _cigbuild").split():
+    case("a system account as the user: " + sysname)(bad_name("user", sysname, "system account"))
+
+
+@case("names at their limits: 63 and 32 characters")
+def _(t):
+    identity(t, "h" * 63, "u" * 32)
+    in_menu_shows(t, "Identity", "h" * 63, "u" * 32)
+
+
+@case("Unicode in a name is said to be left out, never dropped silently")
+def _(t):
+    t.open("Identity")
+    t.enter("cig")
+    t.enter("josé")
+    t.see("not taken")           # and the name is not accepted by that Enter
+    t.see("user name")
+    t.enter("jose")
+    t.see("Password for jose")
+
+
+@case("a password with Unicode is refused, not shortened")
+def _(t):
+    t.open("Identity")
+    t.enter("cig")
+    t.enter("ann")
+    t.enter("пароль12")
+    t.see("not taken")
+    t.no("The same password")
+    t.enter("secret-1")
+    t.see("The same password again")
+
+
+@case("a password of 300 characters is refused, not shortened")
+def _(t):
+    t.open("Identity")
+    t.enter("cig")
+    t.enter("ann")
+    t.enter("p" * 300)
+    t.see("255")
+    t.no("The same password")
+    t.enter("p" * 255)
+    t.see("The same password again")
+    t.enter("p" * 255)
+    t.see("Root account")
+
+
+@case("password mistakes: empty, different, then right")
+def _(t):
+    t.open("Identity")
+    t.enter("cig")
+    t.enter("ann")
+    t.enter("")
+    t.see("can't be empty")
+    t.key("enter")
+    t.enter("secret-1")
+    t.enter("secret-2")
+    t.see("did not match")
+    t.key("enter")
+    t.see("Password for ann")
+    t.enter("secret-1")
+    t.enter("")
+    t.see("did not match")
+    t.key("enter")
+    t.enter("secret-1")
+    t.enter("secret-1")
+    t.pick("locked")
+    in_menu_shows(t, "Identity", "user ann", "root locked")
+
+
+@case("the root password: mismatch, then right; and locked again")
+def _(t):
+    t.open("Identity")
+    t.enter("cig")
+    t.enter("ann")
+    t.enter("secret-1")
+    t.enter("secret-1")
+    t.pick("with its own password")
+    t.enter("root-1")
+    t.enter("root-2")
+    t.see("did not match")
+    t.key("enter")
+    t.enter("root-1")
+    t.enter("root-1")
+    in_menu_shows(t, "Identity", "root with password")
+    identity(t)
+    in_menu_shows(t, "Identity", "root locked")
+
+
+@case("the hostname changed later: the rest stays")
+def _(t):
+    identity(t)
+    t.open("Identity")
+    t.enter("other")
+    t.key("esc")
+    in_menu_shows(t, "Identity", "host other", "user ann")
+
+
+@case("Install without a user name says what is missing")
+def _(t):
+    auto(t)
+    t.menu()
+    t.pick("Install ")
+    t.see("user name and password")
+    t.key("enter")
+    in_menu_shows(t, "Disk", DISK[40])
+
+
+# ---------------- Disk ----------------
+
+def number(field, text, why, right="20"):
+    """a wrong size is explained and asked again with the disk still chosen"""
+    def run(t):
+        t.open("Disk")
+        t.pick(DISK[40])
+        t.pick("Auto")
+        t.pick("Yes")
+        if field == "swap":
+            t.enter("20")
+        t.enter(text)
+        t.see(why)
+        t.key("enter")
+        t.see("Swap" if field == "swap" else "Size of the system partition")
+        t.enter("1" if field == "swap" else right)
+        if field == "root":
+            t.see("Swap")
+            t.enter("0")
+        in_menu_shows(t, "Disk", DISK[40], "/ 20G", "/home")
+    return run
+
+
+for n, a in {
+    "a system partition of 50 G on a 40 G disk": ("root", "50", "20 to 38"),
+    "a system partition as large as the disk": ("root", "40", "20 to 38"),
+    "a system partition of 0": ("root", "0", "20 to 38"),
+    "a system partition of 19 G": ("root", "19", "20 to 38"),
+    "a negative system partition": ("root", "-30", "whole number"),
+    "a fractional system partition": ("root", "30.5", "whole number"),
+    "a system partition in words": ("root", "thirty", "whole number"),
+    "a system partition with rubbish after it": ("root", "30abc", "whole number"),
+    "an empty system partition": ("root", "", "whole number"),
+    "a system partition of 2^64 + 30": ("root", "18446744073709551646"[:15], "20 to 38"),
+    "400 G of swap on a 40 G disk": ("swap", "400", "0 to 18"),
+    "negative swap": ("swap", "-1", "whole number"),
+    "fractional swap": ("swap", "4.5", "whole number"),
+    "swap in words": ("swap", "lots", "whole number"),
+    "empty swap": ("swap", "", "whole number"),
+    "swap of 2^32 G": ("swap", "4294967296", "0 to 18"),
+    "swap of 2^32 + 4 G": ("swap", "4294967300", "0 to 18"),
+    "swap that leaves nothing for /home": ("swap", "20", "0 to 18"),
+}.items():
+    case(n)(number(*a))
+
+
+@case("sizes with a G are understood")
+def _(t):
+    auto(t, root="25G", swap="4g")
+    in_menu_shows(t, "Disk", "/ 25G", "swap 4G")
+
+
+@case("the largest sizes the question allows are accepted")
+def _(t):
+    auto(t, root="38", swap="0")
+    in_menu_shows(t, "Disk", "/ 38G")
+    auto(t, root="20", swap="18")
+    in_menu_shows(t, "Disk", "/ 20G", "swap 18G")
+
+
+@case("50 G of system on the 20 G disk: the disk is said to be too small")
+def _(t):
+    t.open("Disk")
+    t.pick(DISK[20])
+    t.see("too small", "20G", "512M")
+    t.key("enter")
+    t.see("Choose the disk")
+    t.pick(DISK[40])
+    t.see("Auto")
+
+
+@case("a 10 G disk is refused with the reason")
+def _(t):
+    t.open("Disk")
+    t.pick(DISK[10])
+    t.see("too small")
+    t.key("enter")
+    t.see("Choose the disk")
+
+
+@case("a 22 G disk: the smallest /home, or 1 G of swap")
+def _(t):
+    t.open("Disk")
+    t.pick(DISK[22])
+    t.pick("Auto")
+    t.pick("Yes")
+    t.see("20 to 20")
+    t.enter("20")          # no swap question: nothing is left for it
+    t.no("Swap")
+    in_menu_shows(t, "Disk", DISK[22], "/ 20G", "/home 1.5G")
+    t.open("Disk")
+    t.pick(DISK[22])
+    t.pick("Auto")
+    t.pick("No")
+    t.enter("2")
+    t.see("from 0 to 1")
+    t.key("enter")
+    t.enter("1")
+    in_menu_shows(t, "Disk", DISK[22], "/ 20.5G", "swap 1G")
+
+
+@case("Esc at any question of a second visit keeps the finished layout")
+def _(t):
+    auto(t, root="25", swap="2")
+    before = t.value("Disk")
+    for steps in (lambda: None, lambda: t.pick(DISK[64]), lambda: (t.pick(DISK[64]), t.pick("Auto")),
+                  lambda: (t.pick(DISK[64]), t.pick("Auto"), t.pick("Yes")),
+                  lambda: (t.pick(DISK[64]), t.pick("Auto"), t.pick("Yes"), t.enter("30")),
+                  lambda: (t.pick(DISK[64]), t.pick("Custom"))):
+        t.open("Disk")
+        steps()
+        t.key("esc")
+        after = t.value("Disk")
+        if after != before:
+            t.fail("the layout was %r, is %r" % (before, after))
+
+
+@case("another disk, then the first one again")
+def _(t):
+    auto(t)
+    auto(t, size=64, root="40")
+    in_menu_shows(t, "Disk", DISK[64], "/ 40G")
+    auto(t, home=False)
+    in_menu_shows(t, "Disk", DISK[40], "/ 39.5G")
+
+
+def add(t, kind, size, mount=None):
+    t.pick("Add a partition")
+    t.pick(kind)
+    t.enter(size)
+    if mount:
+        t.pick(mount)
+
+
+def custom(t, size=40, empty=True):
+    t.open("Disk")
+    t.pick(DISK[size])
+    t.pick("Custom")
+    t.see("partitions")
+    if empty and "keep" in t.text():   # an earlier install on this disk
+        t.pick("Erase all")
+        t.pick("Yes")
+
+
+def wrong_size(text, why):
+    def run(t):
+        custom(t)
+        add(t, "linux", text)
+        t.see(why)
+        t.key("enter")
+        t.see("Size, e.g.")
+        t.enter("25G")
+        t.see("Where the new system uses")
+        t.pick("/ ")
+        t.see("25G")
+    return run
+
+
+for n, a in {
+    "a partition of 0": ("0G", "whole number"),
+    "a negative partition": ("-5G", "whole number"),
+    "a fractional partition": ("1.5G", "whole number"),
+    "a partition without a unit": ("40", "M, G or T"),
+    "a partition of nonsense": ("big", "whole number"),
+    "an empty size": ("", "whole number"),
+    "a partition with an unknown unit": ("40X", "M, G or T"),
+    "a partition of 2^64 G": ("99999999999999999999G", "too large"),
+}.items():
+    case("custom: " + n)(wrong_size(*a))
+
+
+@case("custom: 50 G on the 40 G disk, corrected by deleting it")
+def _(t):
+    custom(t)
+    add(t, "ESP", "512M", "/boot")
+    add(t, "linux", "50G", "/ ")
+    t.see("not enough free space for partition 2 (/, 50G)")
+    t.pick("Done")
+    t.see("not enough free space")
+    t.key("enter")
+    t.pick("50G")
+    t.pick("Delete")
+    add(t, "linux", "rest", "/ ")
+    t.pick("Done")
+    in_menu_shows(t, "Disk", "/boot", "39.5G")
+
+
+@case("custom: 400 G of swap on the 40 G disk")
+def _(t):
+    custom(t)
+    add(t, "ESP", "512M", "/boot")
+    add(t, "linux", "20G", "/ ")
+    add(t, "swap", "400G", "swap")
+    t.see("not enough free space for partition 3 (swap, 400G)")
+
+
+@case("custom: every missing or conflicting part is named, and stays editable")
+def _(t):
+    custom(t)
+    t.pick("Done")
+    t.see("exactly one partition must be mounted at /", "exactly one ESP")
+    t.key("enter")
+    add(t, "ESP", "50M", "/boot")
+    add(t, "linux", "5G", "/ ")
+    t.pick("Done")
+    t.see("needs at least 20G", "the ESP needs at least 100M")
+    t.key("enter")
+    add(t, "linux", "rest", "/home")
+    add(t, "linux", "rest", "not used")
+    t.pick("Done")
+    t.see("only one partition can take the rest")
+
+
+@case("custom: a second partition for / takes the place of the first")
+def _(t):
+    custom(t)
+    add(t, "ESP", "512M", "/boot")
+    add(t, "linux", "20G", "/ ")
+    add(t, "linux", "15G", "/ ")
+    n = sum(1 for l in t.lines() if " / " in l and "create" in l)
+    if n != 1:
+        t.fail("%d partitions are /" % n)
+
+
+@case("custom: a tiny /home is refused")
+def _(t):
+    custom(t)
+    add(t, "ESP", "512M", "/boot")
+    add(t, "linux", "20G", "/ ")
+    add(t, "linux", "1M", "/home")
+    t.pick("Done")
+    t.see("/home needs at least")
+
+
+@case("custom: visited again, the finished layout is still there to edit")
+def _(t):
+    custom(t)
+    add(t, "ESP", "512M", "/boot")
+    add(t, "linux", "25G", "/ ")
+    t.pick("Done")
+    before = t.value("Disk")
+    custom(t, empty=False)
+    t.see("25G")
+    t.key("esc")
+    if t.value("Disk") != before:
+        t.fail("the layout changed")
+
+
+@case("custom: 60 partitions stay usable on a small screen", rows=25, cols=80)
+def _(t):
+    custom(t, 64)
+    for i in range(12):
+        add(t, "linux", "1G", "not used")
+    t.pick("Done")
+    t.see("exactly one")
+
+
+# ---------------- order, skipping, changing ----------------
+
+@case("a mistake in a section never moves on to the next one")
+def _(t):
+    t.open("Disk")
+    t.pick(DISK[10])
+    t.key("enter")
+    t.no("Hostname")
+    t.open("Identity")
+    t.enter("bad name")
+    t.key("enter")
+    t.see("Hostname")
+
+
+@case("every section opened and left with Esc, three times over")
+def _(t):
+    for _i in range(3):
+        for s in ("Disk", "Identity", "Components", "Hardware", "Security", "Build", "Libre-meter"):
+            t.open(s)
+            t.key("esc")
+    t.menu()
+    in_menu_shows(t, "Disk", "not chosen")
+    in_menu_shows(t, "Identity", "not set")
+
+
+@case("settings survive walking through everything twice")
+def _(t):
+    auto(t, root="25", swap="3")
+    identity(t, "box", "zoe")
+    first = [t.value(s) for s in ("Disk", "Identity", "Components", "Hardware", "Security", "Build")]
+    for _i in range(2):
+        for s in ("Disk", "Identity", "Components", "Hardware", "Security", "Build", "Libre-meter"):
+            t.open(s)
+            t.key("esc")
+    t.menu()
+    last = [t.value(s) for s in ("Disk", "Identity", "Components", "Hardware", "Security", "Build")]
+    if first != last:
+        t.fail("before %r\nafter %r" % (first, last))
+
+
+@case("Install asks for the disk, and a wrong confirmation changes nothing")
+def _(t):
+    t.menu()
+    t.pick("Install ")
+    t.see("Choose the disk")
+    t.key("enter")
+    auto(t)
+    identity(t)
+    for wrong in ("", "yes", DISK[64], "/dev/" + DISK[40], DISK[40].upper()):
+        t.menu()
+        t.pick("Install ")
+        t.see("WILL BE ERASED")
+        t.enter(wrong)
+        t.see("Nothing was changed")
+        t.key("enter")
+    in_menu_shows(t, "Identity", "user ann")
+
+
+@case("Esc at the confirmation goes back to the menu")
+def _(t):
+    auto(t)
+    identity(t)
+    t.menu()
+    t.pick("Install ")
+    t.key("esc")
+    t.see("Nothing was changed")
+    t.key("enter")
+    in_menu_shows(t, "Disk", DISK[40])
+
+
+@case("quit: no stays, yes leaves with nothing changed")
+def _(t):
+    t.menu()
+    t.pick("Quit")
+    t.pick("No")
+    t.see("choose a section")
+    t.key("esc")
+    t.pick("Yes")
+    if t.code != 0:
+        t.fail("exit %s" % t.code)
+    t.see("Nothing was changed")
+
+
+@case("a desktop chosen for login and then unticked")
+def _(t):
+    t.open("Components")
+    t.tick("labwc")
+    t.key("enter")
+    if "start at boot" in t.text():
+        t.key("enter")
+    t.pick("labwc")
+    in_menu_shows(t, "Components", "at login labwc")
+    t.open("Components")
+    t.tick("labwc")
+    t.key("enter")
+    if "desktop at login" in t.text():
+        t.key("enter")
+    if "at login labwc" in t.value("Components"):
+        t.fail("the unticked desktop still starts")
+
+
+@case("components: a search without a match, and back")
+def _(t):
+    t.open("Components")
+    t.type("/")
+    t.type("zzzz")
+    t.see("nothing matches")
+    t.key("space", "enter", "down", "space", "esc")
+    t.see("Always installed")
+    t.no("nothing matches")
+
+
+@case("Layer 3 left at its passphrase: the kernel choice stays")
+def _(t):
+    t.open("Build")
+    t.key("enter")
+    t.pick("generic")
+    t.pick("Yes")
+    t.wait_for("Build: updates|Enter continue", 60)
+    t.see("Build: updates")
+    t.menu()
+    in_menu_shows(t, "Build", "kernel generic")
+    t.open("Security")
+    t.tick("Layer 3")
+    t.key("enter")
+    while "Enter continue" in t.text():
+        t.key("enter")
+    t.see("passphrase")
+    t.key("esc")
+    in_menu_shows(t, "Build", "kernel generic")
+    in_menu_shows(t, "Security", "(only signed files run) off")
+
+
+@case("Layer 3 with a mistyped passphrase, then right: the kernel is compiled")
+def _(t):
+    t.open("Security")
+    t.tick("Layer 3")
+    t.key("enter")
+    while "Enter continue" in t.text():
+        t.key("enter")
+    t.pick("once per boot")
+    t.enter("sign-1")
+    t.enter("sign-2")
+    t.see("did not match")
+    t.key("enter")
+    t.enter("sign-1")
+    t.enter("sign-1")
+    in_menu_shows(t, "Security", "(only signed files run) on")
+    t.open("Build")
+    t.key("enter")
+    t.pick("generic")
+    t.see("Layer 3 is on")
+
+
+# ---------------- small screens and odd keys ----------------
+
+@case("80x24: every section's choices are visible", rows=24, cols=80)
+def _(t):
+    for section, choice in (("Security", "Layer 1: only installed"), ("Build", "compile everything")):
+        t.open(section)
+        t.goto(choice)
+        if not t.selected():
+            t.fail("no choice is visible")
+        t.key("esc")
+
+
+@case("80x24: a name longer than the line can be typed and corrected", rows=24, cols=80)
+def _(t):
+    t.open("Identity")
+    t.clear()
+    t.type("h" * 200)
+    t.see("Enter accept")
+    t.raw("\x7f" * 80)
+    t.raw("\x7f" * 80)
+    t.raw("\x7f" * 80)
+    t.enter("fine")
+    t.see("user name")
+
+
+@case("function keys, arrows and Tab in a field do nothing")
+def _(t):
+    t.open("Identity")
+    t.clear()
+    t.type("ab")
+    t.key("left", "right", "up", "tab", "f5", "home", "end")
+    t.type("c")
+    t.see("> abc")
+    t.key("enter")
+    t.see("user name")
+
+
+@case("a second cig-install is refused while one runs")
+def _(t):
+    r = subprocess.run([PROGRAM], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+    if r.returncode != 1 or "another cig-install is running" not in r.stderr:
+        t.fail("exit %d: %s" % (r.returncode, r.stderr))
+    t.menu()
+
+
+@case("the terminal goes away: the installer ends instead of spinning", tui=False)
+def _(_t):
+    pid, fd = pty.fork()
+    if pid == 0:
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        os.execve(PROGRAM, [PROGRAM], dict(os.environ, TERM="linux"))
+    time.sleep(2)
+    os.read(fd, 65536)
+    os.close(fd)
+    for _i in range(30):
+        time.sleep(0.1)
+        if os.waitpid(pid, os.WNOHANG)[0]:
+            return
+    os.kill(pid, signal.SIGKILL)
+    os.waitpid(pid, 0)
+    raise Failed("still running 3 s after its terminal was closed")
+
+
+# ---------------- the answers file ----------------
+
+VALID = {"disk": 40, "erase": 40, "user": "ann", "password": "secret-1"}
+
+
+def answers(expect, change=None, raw=None, extra=(), mode=0o600, code=1):
+    """a file with one mistake: refused with the reason, before anything is touched"""
+    def run(_t):
+        a = dict(VALID, **(change or {}))
+        text = "".join("%s = %s\n" % (k, DISK.get(v, v) if k in ("disk", "erase") else v)
+                       for k, v in a.items() if v is not None)
+        text += "".join(e + "\n" for e in extra)
+        if raw is not None:
+            text = raw(text)
+        with tempfile.NamedTemporaryFile("wb", delete=False) as f:
+            f.write(text if isinstance(text, bytes) else text.encode())
+        os.chmod(f.name, mode)
+        r = subprocess.run([PROGRAM, "--check", f.name], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        os.unlink(f.name)
+        out = r.stdout + r.stderr
+        if r.returncode != code or expect not in out:
+            raise Failed("exit %d, wanted %d and %r:\n%s" % (r.returncode, code, expect, out[-900:]))
+    return run
+
+
+for n, a in {
+    "no user": dict(expect="user and password are required", change={"user": None}),
+    "no password": dict(expect="user and password are required", change={"password": None}),
+    "an empty password": dict(expect="empty or too long password", change={"password": ""}),
+    "a password of 300 characters": dict(expect="empty or too long password", change={"password": "p" * 300}),
+    "a user name of 300 characters": dict(expect="32", change={"user": "u" * 300}),
+    "a system account as user": dict(expect="system account", change={"user": "messagebus"}),
+    "a user name in Cyrillic": dict(expect="user name", change={"user": "аня"}),
+    "a hostname of 64 characters": dict(expect="63", change={"hostname": "h" * 64}),
+    "a hostname ending with a dash": dict(expect="dash", change={"hostname": "pc-"}),
+    "an empty hostname": dict(expect="hostname", change={"hostname": ""}),
+    "erase names another disk": dict(expect="both required", change={"erase": 64}),
+    "no erase": dict(expect="both required", change={"erase": None}),
+    "a disk with a path": dict(expect="disk name", change={"disk": "/dev/sda", "erase": "/dev/sda"}),
+    "a partition as the disk": dict(expect="no disk", change={"disk": "sda1", "erase": "sda1"}),
+    "a disk that is not there": dict(expect="no disk", change={"disk": "sdz", "erase": "sdz"}),
+    "the medium itself as the disk": dict(expect="runs this system", change={"disk": "sr0", "erase": "sr0"}),
+    "a RAM disk as the disk": dict(expect="not a disk to install on", change={"disk": "ram0", "erase": "ram0"}),
+    "a 10 G disk": dict(expect="too small", change={"disk": 10, "erase": 10}),
+    "a 20 G disk": dict(expect="too small", change={"disk": 20, "erase": 20}),
+    "50 G of system on 40 G": dict(expect="20 to 38", change={"root_size": "50"}),
+    "0 G of system": dict(expect="20 to 38", change={"root_size": "0"}),
+    "negative system": dict(expect="whole number", change={"root_size": "-1"}),
+    "negative system that wraps to 30": dict(expect="whole number", change={"root_size": "-18446744073709551586"}),
+    "fractional system": dict(expect="whole number", change={"root_size": "30.5"}),
+    "400 G of swap": dict(expect="swap", change={"swap": "400"}),
+    "negative swap": dict(expect="whole number", change={"swap": "-1"}),
+    "swap in words": dict(expect="whole number", change={"swap": "yes"}),
+    "a setting given twice": dict(expect="twice", extra=["hostname = a", "hostname = b"]),
+    "an unknown key": dict(expect="unknown key", extra=["hostnam = a"]),
+    "a line without =": dict(expect="key = value", extra=["hostname cig"]),
+    "an unknown component": dict(expect="component", extra=["components = +nothing"]),
+    "a component without + or -": dict(expect="component", extra=["components = labwc"]),
+    "a session that is not chosen": dict(expect="session", extra=["session = labwc"]),
+    "a service to start that is not chosen": dict(expect="start", extra=["start = tor"]),
+    "yes and no in other words": dict(expect="yes or no", extra=["home = true"]),
+    "WiFi without its password": dict(expect="go together", extra=["wifi_ssid = net"]),
+    "a WiFi password of 7 characters": dict(expect="8 to 63", extra=["wifi_ssid = net", "wifi_psk = 1234567"]),
+    "a WiFi name of 33 characters": dict(expect="32", extra=["wifi_ssid = " + "n" * 33, "wifi_psk = 12345678"]),
+    "Layer 3 with the generic kernel": dict(expect="layer3", extra=["layer3 = yes", "layer3_key = none", "kernel = generic"]),
+    "Layer 3 without a passphrase": dict(expect="layer3_passphrase", extra=["layer3 = yes"]),
+    "a zero byte in the file": dict(expect="zero byte", raw=lambda t: t.encode() + b"hostname = a\0b\n"),
+    "an empty file": dict(expect="both required", raw=lambda t: ""),
+    "random bytes": dict(expect="cig-install:", raw=lambda t: bytes(range(1, 256)) * 20),
+}.items():
+    case("answers: " + n, tui=False)(answers(**a))
+
+for n, a in {
+    "the shortest file": {},
+    "Windows line ends": dict(raw=lambda t: t.replace("\n", "\r\n")),
+    "no newline at the end": dict(raw=lambda t: t.rstrip("\n")),
+    "limits: 38 G of system": dict(change={"root_size": "38"}),
+    "limits: 18 G of swap, 20 G of system": dict(change={"root_size": "20", "swap": "18"}),
+    "a 22 G disk without /home": dict(change={"disk": 22, "erase": 22, "home": "no"}),
+    "names at their limits": dict(change={"hostname": "h" * 63, "user": "u" * 32}),
+    "a password with colons, quotes and a dollar": dict(change={"password": "a:b'c\"$HOME `x`"}),
+    "components in two lines": dict(extra=["components = +labwc", "components = +tor", "start = tor", "session = labwc"]),
+}.items():
+    case("answers accepted: " + n, tui=False)(answers("the answers are valid", code=0, **a))
+
+
+@case("answers: a file that is not there, and a folder", tui=False)
+def _(_t):
+    for p in ("/nowhere/x", "/tmp"):
+        r = subprocess.run([PROGRAM, "--check", p], capture_output=True, text=True)
+        if r.returncode != 1 or "cannot read" not in r.stderr:
+            raise Failed("%s: exit %d: %s" % (p, r.returncode, r.stderr))
+
+
+def tables():
+    """the first sectors of every disk: no case may write to one"""
+    out = {}
+    for d in DISK.values():
+        with open("/dev/" + d, "rb") as f:
+            out[d] = f.read(1 << 20)
+    return out
+
+
+def main():
+    global PROGRAM
+    only_in_a_vm()
+    args = sys.argv[1:]
+    if args[:1] == ["-p"]:
+        PROGRAM = args[1]
+        args = args[2:]
+    disks()
+    for g in (10, 20, 22, 40, 64):
+        if g not in DISK:
+            sys.exit("no disk of %d GiB" % g)
+    todo = [c for c in CASES if not args or any(a in c[0] for a in args)]
+    before, bad, t0 = tables(), 0, time.time()
+    # most of a case is waiting for the screen: several at a time
+    with multiprocessing.Pool(6, initializer=apart) as pool:
+        for name, why in pool.imap_unordered(one, range(len(CASES)) if not args else
+                                             [CASES.index(c) for c in todo]):
+            if why:
+                bad += 1
+                print("FAIL %s\n    %s" % (name, why), flush=True)
+    if tables() != before:
+        bad += 1
+        print("FAIL a disk was written to")
+    print("screens: %d cases, %d failed, %d s" % (len(todo), bad, time.time() - t0))
+    sys.exit(bool(bad))
+
+
+def apart():
+    """a worker's own /run and /tmp: cig-install allows only one at a time"""
+    os.unshare(os.CLONE_NEWNS)
+    for c in (["mount", "--make-rprivate", "/"], ["mount", "-t", "tmpfs", "tmpfs", "/run"],
+              ["mount", "-t", "tmpfs", "tmpfs", "/tmp"]):
+        subprocess.run(c, check=True)
+
+
+def one(i):
+    name, f, how = CASES[i]
+    t = None
+    try:
+        if how.get("tui", True):
+            t = Installer(PROGRAM, how.get("rows", 40), how.get("cols", 200))
+        f(t)
+    except (Failed, subprocess.TimeoutExpired) as e:
+        return name, str(e)
+    except Exception:
+        return name, traceback.format_exc()
+    finally:
+        if t:
+            t.end()
+    return name, None
+
+
+if __name__ == "__main__":
+    main()

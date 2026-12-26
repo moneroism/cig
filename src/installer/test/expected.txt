@@ -16,7 +16,7 @@ unit: sectors
 /dev/sda2 : start=1050624, size=208662528, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-root"
 == auto-tiny-root
 problems:
-P the system partition (/) needs at least 20G
+P the system partition (/) needs at least 20G, it has 10G
 == dualboot-keep
 problems:
 table:
@@ -33,7 +33,7 @@ sector-size: 512
 /dev/sda5 : start=199436288, size=8388608, type=0657FD6D-A4AB-43C4-84E5-0933C84B4F4F, name="cig-swap"
 == replace-root
 problems:
-P not enough free space for partition 4
+P not enough free space for partition 4 (/, 30G); the largest free space is 20G
 == two-rests
 problems:
 P only one partition can take the rest of the disk
@@ -61,3 +61,110 @@ unit: sectors
 /dev/sda1 : start=2048, size=2097152, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="ESP"
 /dev/sda2 : start=2099200, size=104857600, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-root"
 /dev/sda3 : start=106956800, size=102756352, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-home"
+== swap-400G
+problems:
+P not enough free space for partition 3 (swap, 400G); the largest free space is 59.5G
+== size-zero
+size 0G: Not a size: a whole number and M, G or T, such as 512M or 40G, or the word rest.
+problems:
+P exactly one partition must be mounted at /
+P exactly one ESP must be mounted at /boot
+== size-fraction
+size 1.5G: Not a size: a whole number and M, G or T, such as 512M or 40G, or the word rest.
+problems:
+P exactly one partition must be mounted at /
+P exactly one ESP must be mounted at /boot
+== size-no-unit
+size 40: Not a size: a whole number and M, G or T, such as 512M or 40G, or the word rest.
+problems:
+P exactly one partition must be mounted at /
+P exactly one ESP must be mounted at /boot
+== size-unit
+size 40X: Not a size: a whole number and M, G or T, such as 512M or 40G, or the word rest.
+problems:
+P exactly one partition must be mounted at /
+P exactly one ESP must be mounted at /boot
+== size-negative
+size -5G: Not a size: a whole number and M, G or T, such as 512M or 40G, or the word rest.
+problems:
+P exactly one partition must be mounted at /
+P exactly one ESP must be mounted at /boot
+== size-huge
+size 99999999999T: That is too large for any disk.
+problems:
+P exactly one partition must be mounted at /
+P exactly one ESP must be mounted at /boot
+== tiny-home
+problems:
+P /home needs at least 1G
+== tiny-esp
+problems:
+P the ESP needs at least 100M
+== moved-root
+partition 1: /boot, keep
+partition 2: not used, keep
+partition 3: not used, keep
+partition 4: /, FORMAT
+problems:
+table:
+label: gpt
+label-id: 11111111-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
+/dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root-old"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-root"
+== root-to-home
+partition 1: /boot, keep
+partition 2: not used, keep
+partition 3: /home, keep
+partition 4: /, FORMAT
+problems:
+table:
+label: gpt
+label-id: 11111111-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
+/dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-home"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-root"
+== root-then-unused
+partition 1: /boot, keep
+partition 2: not used, keep
+partition 3: /, FORMAT
+partition 4: not used, keep
+problems:
+table:
+label: gpt
+label-id: 11111111-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
+/dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home-old"
+== format-kept
+partition 1: /boot, keep
+partition 2: not used, keep
+partition 3: /, FORMAT
+partition 4: /home, FORMAT
+problems:
+table:
+label: gpt
+label-id: 11111111-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
+/dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home"

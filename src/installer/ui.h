@@ -31,16 +31,24 @@ void ui_checklist(const char *title, const char *text, const char *const *items,
 void ui_catalog(const char *title, const char *text, const char *const *groups,
                 const char *const *names, const char *const *descs, bool *on, int n);
 
-/* a line of text; hidden for passwords. false on Esc (buf unchanged). */
+/* a line of text; hidden for passwords. false on Esc (buf unchanged). Characters that do not
+ * fit or can't be typed here are said to be left out, and Enter then does not take the line
+ * yet: nothing is ever shortened unseen. */
 bool ui_input(const char *title, const char *prompt, char *buf, size_t n, bool hidden);
 
 bool ui_yesno(const char *title, const char *text, bool def);
 /* whether the last screen was left with Esc (the main menu's walk through the sections stops) */
 bool ui_escaped(void);
+void ui_unfinished(void);   /* as if it were */
 void ui_msg(const char *title, const char *text);
 
 /* a long text that scrolls (arrows, PgUp/PgDn, Home/End); Enter or Esc closes it */
 void ui_text(const char *title, const char *text);
+
+/* does the text fit above an input line? */
+bool ui_fits(const char *text);
+/* the screen after another process drew on it */
+void ui_resume(void);
 
 /* a message shown while something short runs (no key needed; the next screen replaces it) */
 void ui_wait(const char *title, const char *text);

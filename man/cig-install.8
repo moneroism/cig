@@ -1,6 +1,6 @@
 .\" SPDX-License-Identifier: GPL-3.0-or-later
 .\" Copyright (C) 2026 moneroism
-.Dd December 4, 2026
+.Dd December 26, 2026
 .Dt CIG-INSTALL 8
 .Os cig
 .Sh NAME
@@ -10,6 +10,8 @@
 .Nm
 .Nm
 .Fl -answers Ar file
+.Nm
+.Fl -check Ar file
 .Sh DESCRIPTION
 .Nm
 installs cig on a disk.
@@ -78,6 +80,13 @@ against the new system.
 An optional component that fails is skipped and named at the end; a base package that
 fails stops the install.
 .Pp
+After a failure, or Ctrl-C during the install, the reason is shown, the disk is unmounted
+and the main menu comes back with every setting kept, to change what is needed and install
+again.
+Only one
+.Nm
+runs at a time.
+.Pp
 The kernel goes to
 .Pa EFI/BOOT/BOOTX64.EFI ,
 with a firmware boot entry
@@ -91,6 +100,9 @@ it gets a boot entry of its own at the first kernel update.
 .Ss Answers file
 .Fl -answers Ar file
 installs without screens or keys and writes its progress as plain text.
+.Fl -check Ar file
+reads such a file and checks it against this computer's disk and the components, says what would
+be installed and exits: nothing is changed.
 The file holds
 .Dq Ar key No = Ar value
 lines;

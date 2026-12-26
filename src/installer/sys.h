@@ -14,6 +14,9 @@ char *xstrdup(const char *s);
 char *xasprintf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
+/* false: another cig-install is running */
+bool lock_installer(void);
+
 /* called about once a second while a command runs (to redraw progress) */
 extern void (*run_tick)(void);
 

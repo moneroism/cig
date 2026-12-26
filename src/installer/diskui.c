@@ -15,8 +15,10 @@ char *size_h(unsigned long long b)
 {
 	if (b >= 1ULL << 40)
 		return xasprintf("%.1fT", (double)b / (double)(1ULL << 40));
-	if (b >= 1ULL << 30)
-		return xasprintf("%.0fG", (double)b / (double)(1ULL << 30));
+	if (b >= 1ULL << 30) {   /* 19.5G never looks like 20G */
+		double g = (double)b / (double)(1ULL << 30);
+		return xasprintf(g < 100 && g - (double)(int)g >= 0.05 && g - (double)(int)g < 0.95 ? "%.1fG" : "%.0fG", g);
+	}
 	return xasprintf("%.0fM", (double)b / (double)(1ULL << 20));
 }
 
@@ -129,6 +131,18 @@ static void choose_mount(struct state *s, int i)
 		return;
 	}
 	opts[n++] = "not used";
+	/* its mount point now, or the first one no other partition has: Enter never takes one away */
+	bool found = false;
+	for (int o = 0; o < n - 1 && !found; o++)
+		if (!strcmp(p->mount, opts[o]))
+			sel = o, found = true;
+	for (int o = 0; o < n && !found; o++) {
+		bool taken = false;
+		for (int j = 0; j < s->lay.n && o < n - 1; j++)
+			taken |= j != i && !strcmp(s->lay.p[j].mount, opts[o]);
+		if (!taken)
+			sel = o, found = true;
+	}
 	int c = ui_menu("Mount point", "Where the new system uses this partition:", opts, NULL, n, &sel);
 	if (c < 0)
 		return;
@@ -143,14 +157,18 @@ static void add_part(struct state *s)
 	char size[32] = "";
 	int sel = 0, k = ui_menu("Add a partition", "Type:", kinds, NULL, 3, &sel);
 	uint64_t sectors;
-	if (k < 0 || !ui_input("Add a partition", "Size, e.g. 512M, 40G, 1T, or rest:", size, sizeof(size), false))
+	if (k < 0)
 		return;
-	if (!parse_size(size, s->lay.sect, &sectors)) {
-		ui_msg("Add a partition", "That is not a size.");
-		return;
+	for (const char *bad = ""; bad;) {
+		if (!ui_input("Add a partition", "Size, e.g. 512M, 40G, 1T, or rest:", size, sizeof(size), false))
+			return;
+		if ((bad = parse_size(size, s->lay.sect, &sectors)))
+			ui_msg("Add a partition", bad);
 	}
 	int i = layout_new(&s->lay, kv[k], sectors, "");
-	if (i >= 0)
+	if (i < 0)
+		ui_msg("Add a partition", "There is no room for another partition in the table.");
+	else
 		choose_mount(s, i);
 }
 
@@ -203,8 +221,10 @@ static bool editor(struct state *s)
 		const char *perr = layout_place(&s->lay);
 		int n = s->lay.n, total = n + 4;
 		char **items = xmalloc((size_t)total * sizeof(char *));
-		char *text = xasprintf("%s#   partition    size          type   fs     mount  action",
-		                       s->lay.wipe ? "The whole disk will be erased (new partition table).\n\n" : "");
+		/* problems first: the list of deleted partitions may be long */
+		char *text = xasprintf("%s%s%s%s#   partition    size          type   fs     mount  action",
+		                       s->lay.wipe ? "The whole disk will be erased (new partition table).\n\n" : "",
+		                       perr ? "!! " : "", perr ? perr : "", perr ? "\n\n" : "");
 		for (int i = 0; i < n; i++) {
 			struct part *p = &s->lay.p[i];
 			char dev[96], *sz = size_h((unsigned long long)(p->psize ? p->psize : p->size) * s->lay.sect);
@@ -240,9 +260,7 @@ static bool editor(struct state *s)
 				                 s->lay.orig[o].fs[0] ? s->lay.orig[o].fs : "unformatted", s->lay.orig[o].name);
 			}
 		}
-		if (perr)
-			text = xasprintf("%s\n\n!! %s", text, perr);
-		else {
+		if (!perr) {
 			char *fr = size_h((unsigned long long)s->lay.free * s->lay.sect);
 			text = xasprintf("%s\n\nunused space: %s", text, fr);
 			free(fr);
@@ -276,87 +294,153 @@ static bool editor(struct state *s)
 }
 
 /* the system partition's size to suggest: root_g, or half the disk (at least 20G) when root_g
- * leaves nothing for /home (the default 40G on a 40G disk) */
-static unsigned root_fit(unsigned root_g, unsigned long long size_g)
+ * leaves too little for /home (the default 40G on a 40G disk) */
+static unsigned root_fit(unsigned root_g, uint64_t mib)
 {
-	return root_g < size_g ? root_g : (unsigned)(size_g / 2 > 20 ? size_g / 2 : 20);
+	unsigned half = (unsigned)(mib / 2048);
+	return root_g >= 20 && root_g <= auto_max_root(mib) ? root_g : half > 20 ? half : 20;
 }
 
+static uint64_t mib_of(const char *disk)
+{
+	return sectors_of(disk) * sect_of(disk) >> 20;
+}
+
+/* the smallest disk cig fits on, as text; NULL when this one is large enough */
+static char *too_small(const char *disk, unsigned esp_mib)
+{
+	if (mib_of(disk) >= ROOT_MIB + esp_mib)
+		return NULL;
+	char *sz = size_h((unsigned long long)mib_of(disk) << 20);
+	char *t = xasprintf("/dev/%s is too small: it has %s, and cig needs 20G for the system and 512M for the ESP "
+	                    "(the partition the firmware boots from).", disk, sz);
+	free(sz);
+	return t;
+}
+
+/* a number of G from min to max; false on Esc. Anything else is explained and asked again */
+static bool ask_g(const char *title, const char *what, unsigned min, unsigned max, unsigned *g)
+{
+	char buf[32], *q = xasprintf("%s, in G, %u to %u:", what, min, max);
+	bool ok;
+	snprintf(buf, sizeof(buf), "%u", *g);
+	while ((ok = ui_input(title, q, buf, sizeof(buf), false))) {
+		unsigned v;
+		if (parse_g(buf, &v) && v >= min && v <= max) {
+			*g = v;
+			break;
+		}
+		char *m = xasprintf("\"%s\" is not possible here: a whole number of G (GiB) from %u to %u.", buf, min, max);
+		ui_msg(title, m);
+		free(m);
+	}
+	free(q);
+	return ok;
+}
+
+/* false: left with Esc */
 static bool auto_layout(struct state *s)
 {
-	char buf[16];
-	unsigned long long size_g = sectors_of(s->disk) * sect_of(s->disk) >> 30;
-	s->sep_home = ui_yesno("Auto layout", "Separate /home partition?", s->sep_home);
-	if (s->sep_home && size_g < 21) {
-		ui_msg("Auto layout", "The disk is too small for a separate /home (the system needs at least 20G).");
+	uint64_t mib = mib_of(s->disk);
+	unsigned max = auto_max_root(mib);
+	if (max < 20) {
+		ui_msg("Auto layout", "This disk has no room for a separate /home (the system needs 20G, /home 1G): "
+		                      "everything goes on one partition.");
 		s->sep_home = false;
+	} else {
+		s->sep_home = ui_yesno("Auto layout", "Separate /home partition?", s->sep_home);
+		if (ui_escaped())
+			return false;
 	}
 	if (s->sep_home) {
-		snprintf(buf, sizeof(buf), "%u", root_fit(s->root_g, size_g));
-		char *q = xasprintf("Size of the system partition in G (rest goes to /home), 20 to %llu:", size_g - 1);
-		bool ok = ui_input("Auto layout", q, buf, sizeof(buf), false);
-		free(q);
-		unsigned long v = strtoul(buf, NULL, 10);
-		if (!ok || v < 20 || v >= size_g) {
-			ui_msg("Auto layout", "The system partition needs at least 20G and must leave room for /home.");
+		s->root_g = root_fit(s->root_g, mib);
+		if (!ask_g("Auto layout", "Size of the system partition (the rest goes to /home)", 20, max, &s->root_g))
 			return false;
-		}
-		s->root_g = (unsigned)v;
 	}
-	snprintf(buf, sizeof(buf), "%u", s->swap_g);
-	if (!ui_input("Auto layout", "Swap partition in G (0 = none; swap is not encrypted):", buf, sizeof(buf), false))
+	max = auto_max_swap(mib, s->sep_home, s->root_g);
+	if (s->swap_g > max)
+		s->swap_g = max;
+	if (max && !ask_g("Auto layout", "Swap partition (0 = none; swap is not encrypted)", 0, max, &s->swap_g))
 		return false;
-	s->swap_g = (unsigned)strtoul(buf, NULL, 10);
 	layout_clear(&s->lay, s->disk, sect_of(s->disk), sectors_of(s->disk));
 	layout_auto(&s->lay, s->sep_home, s->root_g, s->swap_g);
-	char *err = problems(s);
-	if (err) {
-		ui_msg("Problems", err);
-		free(err);
-		return false;
-	}
 	return true;
+}
+
+/* not a disk to install on: RAM disks, optical drives, device-mapper; eMMC hardware partitions
+ * (mmcblk0boot0, mmcblk0rpmb) are firmware areas */
+static bool no_disk(const char *nm)
+{
+	static const char *const skip[] = { ".", "loop", "ram", "zram", "sr", "fd", "dm-", "md" };
+	for (size_t i = 0; i < sizeof(skip) / sizeof(*skip); i++)
+		if (!strncmp(nm, skip[i], strlen(skip[i])))
+			return true;
+	return !strncmp(nm, "mmcblk", 6) && (strstr(nm, "boot") || strstr(nm, "rpmb"));
 }
 
 /* the auto layout without questions (cig-install --answers): s->disk, sep_home, root_g,
  * swap_g as given; NULL or why not (caller frees) */
 char *disk_auto(struct state *s)
 {
-	char *sys = system_disk();
+	char *sys = system_disk(), *small;
 	bool own = sys && !strcmp(sys, s->disk);
 	free(sys);
 	if (own)
 		return xasprintf("/dev/%s runs this system", s->disk);
-	unsigned long long size_g = sectors_of(s->disk) * sect_of(s->disk) >> 30;
-	if (!size_g)
-		return xasprintf("no disk /dev/%s", s->disk);
+	if (no_disk(s->disk))
+		return xasprintf("/dev/%s is not a disk to install on", s->disk);
+	uint64_t mib = mib_of(s->disk);
+	if (!mib)
+		return xasprintf("there is no disk /dev/%s", s->disk);
+	if ((small = too_small(s->disk, AUTO_MIB)))
+		return small;
+	unsigned max = auto_max_root(mib);
+	if (s->sep_home && max < 20)
+		return xasprintf("/dev/%s has no room for a separate /home (the system needs 20G, /home 1G): home = no", s->disk);
 	if (s->sep_home && !s->root_given)
-		s->root_g = root_fit(s->root_g, size_g);
-	if (s->sep_home && (s->root_g < 20 || s->root_g >= size_g))
-		return xasprintf("/dev/%s has %lluG: the system partition needs 20G or more and must leave room for "
-		                 "/home (home = no for one partition)", s->disk, size_g);
+		s->root_g = root_fit(s->root_g, mib);
+	if (s->sep_home && (s->root_g < 20 || s->root_g > max))
+		return xasprintf("root_size = %u is not possible on /dev/%s: 20 to %u", s->root_g, s->disk, max);
+	max = auto_max_swap(mib, s->sep_home, s->root_g);
+	if (s->swap_g > max)
+		return xasprintf("swap = %u is not possible on /dev/%s next to the other partitions: 0 to %u", s->swap_g, s->disk, max);
 	layout_clear(&s->lay, s->disk, sect_of(s->disk), sectors_of(s->disk));
 	layout_auto(&s->lay, s->sep_home, s->root_g, s->swap_g);
 	return problems(s);
 }
 
-void disk_screen(struct state *s)
+/* what was chosen before a visit of the disk screen: Esc brings it back */
+struct before {
+	char disk[64];
+	struct layout lay;
+	bool ok, sep_home;
+	unsigned root_g, swap_g;
+};
+
+static void restore(struct state *s, struct before *b)
+{
+	snprintf(s->disk, sizeof(s->disk), "%s", b->disk);
+	s->layout_ok = b->ok;
+	s->sep_home = b->sep_home;
+	s->root_g = b->root_g;
+	s->swap_g = b->swap_g;
+	layout_clear(&s->lay, "", 512, 1 << 20);
+	s->lay = b->lay;
+	memset(&b->lay, 0, sizeof(b->lay));
+}
+
+/* one of the disks into s->disk; false on Esc or when there is none */
+static bool choose_disk(struct state *s)
 {
 	char *sys = system_disk(), *text = xstrdup("Choose the disk to install on.");
 	char **items = NULL, **names = NULL;
-	int n = 0, sel = 0;
+	int n = 0, sel = 0, c;
 	DIR *d = opendir("/sys/block");
 	struct dirent *e;
 	while (d && (e = readdir(d))) {
 		const char *nm = e->d_name;
-		static const char *skip[] = { ".", "loop", "ram", "zram", "sr", "fd", "dm-", "md" };
-		bool sk = false;
-		for (size_t i = 0; i < sizeof(skip) / sizeof(*skip); i++)
-			sk |= !strncmp(nm, skip[i], strlen(skip[i]));
-		/* eMMC hardware partitions (mmcblk0boot0, mmcblk0rpmb) are firmware areas, not disks */
-		sk |= !strncmp(nm, "mmcblk", 6) && (strstr(nm, "boot") || strstr(nm, "rpmb"));
 		unsigned long long bytes = sectors_of(nm) * sect_of(nm);
-		if (sk || !bytes)
+		if (no_disk(nm) || !bytes)
 			continue;
 		char *mp = xasprintf("/sys/block/%s/device/model", nm), *model = read_text(mp), *sz = size_h(bytes);
 		if (!model) {   /* eMMC and SD cards name themselves in device/name */
@@ -376,7 +460,8 @@ void disk_screen(struct state *s)
 			names = realloc(names, (size_t)(n + 1) * sizeof(char *));
 			if (!items || !names)
 				exit(1);
-			items[n] = xasprintf("%-10s %-7s %s%s", nm, sz, model ? model : "", removable ? " (removable)" : "");
+			items[n] = xasprintf("%-10s %-7s %s%s%s", nm, sz, model ? model : "", removable ? " (removable)" : "",
+			                     disk_busy(nm) ? " (in use)" : "");
 			names[n] = xstrdup(nm);
 			if (!strcmp(nm, s->disk))
 				sel = n;
@@ -386,26 +471,82 @@ void disk_screen(struct state *s)
 	}
 	if (d)
 		closedir(d);
-	if (!n) {
-		ui_msg("Disk", "No usable disk found.");
-		return;
+	free(sys);
+	for (;;) {
+		if (!n) {
+			ui_msg("Disk", "No usable disk found.");
+			c = -1;
+			break;
+		}
+		c = ui_menu("Disk", text, (const char *const *)items, NULL, n, &sel);
+		if (c < 0)
+			break;
+		const char *busy = disk_busy(names[c]);
+		char *why = busy ? xasprintf("/dev/%s can't be used now: %s.", names[c], busy) : too_small(names[c], ESP_MIB);
+		if (!why)
+			break;
+		ui_msg("Disk", why);
+		free(why);
 	}
-	int c = ui_menu("Disk", text, (const char *const *)items, NULL, n, &sel);
+	if (c >= 0) {
+		if (strcmp(s->disk, names[c]))
+			s->layout_ok = false;
+		snprintf(s->disk, sizeof(s->disk), "%s", names[c]);
+	}
+	for (int i = 0; i < n; i++) {
+		free(items[i]);
+		free(names[i]);
+	}
+	free(items);
+	free(names);
 	free(text);
-	if (c < 0)
-		return;
-	if (strcmp(s->disk, names[c]))
-		s->layout_ok = false;
-	snprintf(s->disk, sizeof(s->disk), "%s", names[c]);
+	return c >= 0;
+}
 
+/* left with Esc at any question: the layout that was finished before stays */
+void disk_screen(struct state *s)
+{
 	static const char *const modes[] = { "Auto: erase the whole disk, default layout",
 	                                     "Custom: edit the partition table (keep, delete, add)" };
-	int msel = 0, m = ui_menu("Partitioning", "ESP, system, optional swap and /home - or your own layout.",
-	                          modes, NULL, 2, &msel);
-	if (m == 0) {
-		s->layout_ok = auto_layout(s);
-	} else if (m == 1) {
-		load(s);
-		s->layout_ok = editor(s);
+	static struct before was;
+	static bool custom;   /* the finished layout came from the editor */
+	int msel = s->layout_ok && custom;
+	snprintf(was.disk, sizeof(was.disk), "%s", s->disk);
+	was.ok = s->layout_ok;
+	was.sep_home = s->sep_home;
+	was.root_g = s->root_g;
+	was.swap_g = s->swap_g;
+	if (s->layout_ok)
+		layout_copy(&was.lay, &s->lay);
+	bool done = false;
+	if (choose_disk(s)) {
+		int m = ui_menu("Partitioning", "ESP, system, optional swap and /home - or your own layout.",
+		                modes, NULL, 2, &msel);
+		char *small = m == 0 ? too_small(s->disk, AUTO_MIB) : NULL;
+		if (small) {
+			ui_msg("Auto layout", small);
+			free(small);
+		} else if (m == 0) {
+			done = auto_layout(s);
+			char *err = done ? problems(s) : NULL;
+			if (err) {   /* sfdisk's word: nothing the questions could have ruled out */
+				ui_msg("Problems", err);
+				free(err);
+				done = false;
+			}
+		} else if (m == 1) {
+			if (!s->layout_ok || !custom)   /* else the layout made here before, to change it */
+				load(s);
+			done = editor(s);
+		}
+		custom = done ? m == 1 : custom;
 	}
+	if (!done) {
+		restore(s, &was);
+		ui_unfinished();   /* also after a message: the next section must not open */
+		return;
+	}
+	s->layout_ok = true;
+	if (was.ok)
+		layout_clear(&was.lay, "", 512, 1 << 20);
 }

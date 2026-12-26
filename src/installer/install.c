@@ -19,6 +19,8 @@
 #include "fwlog.h"
 #include "wifi.h"
 
+#define ESP_FREE_MIB 48   /* a kept ESP: the kernel, twice while it is replaced */
+
 static struct state *S;
 static char step_name[256];
 
@@ -54,15 +56,21 @@ static void cleanup_mounts(void)
 	static const char *sub[] = { "/dev/pts", "/dev", "/proc", "/sys", "/run", "/boot", "/home", "" };
 	for (size_t i = 0; i < sizeof(sub) / sizeof(*sub); i++) {
 		char *p = xasprintf("%s%s", TARGET, sub[i]);
-		if (mounted(p)) {
+		/* a command that was just stopped may hold it for another moment */
+		for (int tries = 0; mounted(p) && tries < 10; tries++) {
 			char *argv[] = { "umount", p, NULL };
-			run(argv);
+			if (run(argv) != 0)
+				usleep(300000);
 		}
 		free(p);
 	}
 }
 
-/* the last thing on screen must be the failure, never something that reads like success */
+void install_cleanup(void)
+{
+	cleanup_mounts();
+}
+
 /* a copy of the log on the install medium's writable CIG-DATA partition (a USB stick): the
  * live system runs from RAM, and its log is gone after a reboot. The log holds no passwords
  * (they go to programs through stdin). Returns whether it was saved */
@@ -121,6 +129,7 @@ static bool log_to_medium(void)
 	return ok;
 }
 
+/* the last thing on screen must be the failure, never something that reads like success */
 static _Noreturn void fail(const char *why)
 {
 	char *msg, *tail = NULL, *log = read_text(LOG);
@@ -140,21 +149,29 @@ static _Noreturn void fail(const char *why)
 	}
 	cleanup_mounts();
 	bool saved = log_to_medium();
-	msg = xasprintf("!! INSTALLATION FAILED at: %s\n!! /dev/%s is NOT bootable. Full log: %s%s\n\n%s\n\n"
-	                "Last lines of the log:\n%s", step_name, S->disk, LOG,
-	                saved ? "\n!! A copy is on the medium's CIG-DATA partition: cig-install.log" : "", why,
+	/* the reason first: a small screen shows only the start */
+	char *state = xasprintf(*S->disk_changed ? "/dev/%s is NOT bootable." : "Nothing on /dev/%s was changed.", S->disk);
+	msg = xasprintf("!! INSTALLATION FAILED at: %s\n\n%s\n\n%s Full log: %s%s\nAll settings are kept: change "
+	                "what is needed and install again.\n\nLast lines of the log:\n%s", step_name, why, state, LOG,
+	                saved ? "\nA copy is on the medium's CIG-DATA partition: cig-install.log" : "",
 	                tail ? tail : "");
-	ui_msg("INSTALLATION FAILED", msg);
-	ui_end();
-	printf("\n!! INSTALLATION FAILED at: %s\n!! /dev/%s is NOT bootable. Full log: %s\n", step_name, S->disk, LOG);
-	exit(1);
+	ui_text("INSTALLATION FAILED", msg);
+	exit(1);   /* the menu, or the end of --answers (install_apart in main.c) */
 }
 
-#define RUN(...) do { \
-		char *argv_[] = { __VA_ARGS__, NULL }; \
-		if (run(argv_) != 0) \
-			fail("command failed: " #__VA_ARGS__); \
-	} while (0)
+/* a command the install can't do without */
+static void must_run(char *const argv[])
+{
+	int rc = run(argv);
+	if (rc == 0)
+		return;
+	char *t = xstrdup("");
+	for (int i = 0; argv[i]; i++)
+		t = xasprintf("%s %s", t, argv[i]);
+	fail(xasprintf("this command failed (exit status %d):%s", rc, t));
+}
+
+#define RUN(...) must_run((char *const[]){ __VA_ARGS__, NULL })
 
 /* is dev the disk itself or one of its partitions? (sda: sda, sda1, not sdab; nvme0n1:
  * nvme0n1, nvme0n1p1, not nvme0n12) */
@@ -225,6 +242,56 @@ static bool disk_held(const char *disk)
 	return held;
 }
 
+const char *disk_busy(const char *disk)
+{
+	if (disk_in_use("/proc/mounts", disk))
+		return "it has mounted partitions; unmount them first";
+	if (disk_in_use("/proc/swaps", disk))
+		return "a swap partition on it is in use; swapoff it first";
+	if (disk_held(disk))
+		return "device-mapper or RAID uses it (LUKS, LVM, md); close it first";
+	/* anything else that holds the disk or a partition of it, also where /proc/mounts does not
+	 * show it: the kernel gives it to nobody else then (sfdisk asks the same way) */
+	char dev[96];
+	snprintf(dev, sizeof(dev), "/dev/%s", disk);
+	int fd = open(dev, O_RDONLY | O_EXCL | O_CLOEXEC);
+	if (fd < 0 && errno == EBUSY)
+		return "another program or mount holds it";
+	if (fd >= 0)
+		close(fd);
+	return NULL;
+}
+
+static void mkdirs(const char *p)
+{
+	char *argv[] = { "mkdir", "-p", (char *)p, NULL };
+	if (run(argv) != 0)
+		fail(xasprintf("cannot create %s", p));
+}
+
+/* a kept ESP must have room for the kernel, twice while it is replaced: known before anything
+ * changes, not after hours of compiling */
+static void check_kept_esp(const struct state *s)
+{
+	for (int i = 0; i < s->lay.n; i++) {
+		const struct part *p = &s->lay.p[i];
+		if (strcmp(p->mount, "/boot") || p->isnew || p->format)
+			continue;
+		char dev[96];
+		struct statvfs vf;
+		part_dev(s->disk, p->num, dev, sizeof(dev));
+		mkdirs(TARGET);
+		RUN("mount", "-t", "vfat", "-o", "ro", dev, TARGET);
+		bool ok = statvfs(TARGET, &vf) == 0;
+		unsigned long long mib = ok ? (unsigned long long)vf.f_bavail * vf.f_frsize >> 20 : 0;
+		cleanup_mounts();
+		if (mib < ESP_FREE_MIB)
+			fail(xasprintf("the ESP that is kept (%s) has only %llu MiB free: the kernel needs %d MiB there.\n"
+			               "Delete files on it, or format it (Disk) if no other system boots from it.",
+			               dev, mib, ESP_FREE_MIB));
+	}
+}
+
 /* a path inside the new system: its /usr links are absolute (/usr/pkg/...) and only
  * resolve there, never from the install media */
 static bool target_has(const char *path)
@@ -240,13 +307,6 @@ static void put_file(const char *path, const char *text, mode_t mode)
 		fail(xasprintf("cannot write %s: %s", path, strerror(errno)));
 	if (chmod(path, mode) != 0)
 		fail(xasprintf("cannot chmod %s", path));
-}
-
-static void mkdirs(const char *p)
-{
-	char *argv[] = { "mkdir", "-p", (char *)p, NULL };
-	if (run(argv) != 0)
-		fail(xasprintf("cannot create %s", p));
 }
 
 static char *fs_uuid(const char *dev)
@@ -593,6 +653,11 @@ void do_install(struct state *s)
 	int N_ROOT = 0;
 	S = s;
 	run_tick = redraw;
+	{   /* the log of an earlier try stays, once */
+		char *old = xasprintf("%s.old", LOG);
+		rename(LOG, old);
+		free(old);
+	}
 	put_file(LOG, "", 0600);
 
 	/* ---- the machine's hardware: the medium's cig-check (a temporary, removable package), quick
@@ -613,22 +678,25 @@ void do_install(struct state *s)
 	/* ---- partitioning ---- */
 	step("Partitioning /dev/%s", s->disk);
 	cleanup_mounts();
-	if (disk_in_use("/proc/mounts", s->disk))
-		fail("the disk has mounted partitions; unmount them first");
-	if (disk_in_use("/proc/swaps", s->disk))
-		fail("the disk has a swap partition in use; swapoff it first");
-	if (disk_held(s->disk))
-		fail("the disk is in use by device-mapper or RAID (LUKS, LVM, md); close it first");
-	if (layout_place(&s->lay))
-		fail("the partition layout does not fit the disk");
+	const char *busy = disk_busy(s->disk);
+	if (busy)
+		fail(xasprintf("the disk can't be used now: %s", busy));
+	const char *place = layout_place(&s->lay);
+	if (place)
+		fail(xasprintf("the partition layout does not fit the disk: %s", place));
+	check_kept_esp(s);
 	old_table = disk_table(s->disk);
 	{
 		char *script = table_script(&s->lay), *d = xasprintf("/dev/%s", s->disk);
 		logf_("%s", script);
 		char *wipe = s->lay.wipe ? "always" : "never";   /* kept partitions are never wiped */
+		*s->disk_changed = true;
 		char *argv[] = { "sfdisk", "--wipe", wipe, "--wipe-partitions", wipe, d, NULL };
-		if (run_input(argv, script) != 0)
+		if (run_input(argv, script) != 0) {
+			char *now = disk_table(s->disk);   /* refused, or written and then failed? */
+			*s->disk_changed = !old_table || !now || strcmp(old_table, now);
 			fail("sfdisk could not write the partition table");
+		}
 		free(script);
 		free(d);
 		sleep(2);
@@ -1016,6 +1084,15 @@ void do_install(struct state *s)
 			free(names);
 			free(log);
 		}
+	}
+
+	/* a system without its kernel on the ESP does not start (a full ESP, for example): not a
+	 * warning at the end */
+	{
+		char *argv[] = { "chroot", TARGET, "sh", "-c",
+			"for k in /usr/lib/modules/*/vmlinuz; do cmp -s \"$k\" /boot/EFI/BOOT/BOOTX64.EFI && exit 0; done; exit 1", NULL };
+		if (run(argv) != 0)
+			fail("the kernel is not on the ESP (EFI/BOOT/BOOTX64.EFI): see the log for why it could not be put there");
 	}
 
 	/* Layer 3: every installed program signed, then smoke signs what it installs from now on */

@@ -2,6 +2,7 @@
 /* Copyright (C) 2026 moneroism */
 /* ui.c - ncurses screens for the installer */
 #include <curses.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +34,14 @@ void ui_init(void)
 		/* greys only (the developer, 2026-11-26: cyan was painful to look at) */
 		init_pair(1, COLOR_BLACK, COLOR_WHITE);   /* selection */
 		init_pair(2, -1, -1);                     /* titles, frames */
+	}
+}
+
+void ui_resume(void)
+{
+	if (active) {
+		endwin();   /* the next refresh sets the terminal up again and draws everything */
+		clearok(curscr, TRUE);
 	}
 }
 
@@ -68,7 +77,15 @@ static bool escaped;   /* the last key closed something with Esc (ui_escaped) */
 
 static int key(void)
 {
-	int k = getch();
+	int k;
+	errno = 0;
+	while ((k = getch()) == ERR && errno == EINTR)
+		errno = 0;
+	if (k == ERR) {   /* the terminal is gone (and SIGHUP ignored): nobody can answer any more */
+		ui_end();
+		fprintf(stderr, "%s: no terminal to read keys from\n", ui_name);
+		exit(1);
+	}
 	if (k == '\r')
 		k = '\n';
 	escaped = k == KEY_ESC;
@@ -78,6 +95,11 @@ static int key(void)
 bool ui_escaped(void)
 {
 	return escaped;
+}
+
+void ui_unfinished(void)
+{
+	escaped = true;
 }
 
 /* frame and title; returns the first free row */
@@ -103,25 +125,75 @@ static void footer(const char *keys)
 	mvprintw(LINES - 1, 1, "%s", keys);
 }
 
-/* text with newlines, wrapped at the screen width; returns the next row */
+/* the length of the text's first line, wrapped at the last space before the screen's edge */
+static int line_len(const char *p)
+{
+	int w = COLS - 3, len = (int)strcspn(p, "\n");
+	if (len > w) {
+		int cut = w;
+		while (cut > 0 && p[cut] != ' ')
+			cut--;
+		len = cut > 0 ? cut : w;
+	}
+	return len;
+}
+
+static const char *next_line(const char *p)
+{
+	p += line_len(p);
+	return *p == '\n' || *p == ' ' ? p + 1 : p;
+}
+
+static int text_rows(const char *text)
+{
+	int n = 0;
+	for (const char *p = text; p && *p; p = next_line(p))
+		n++;
+	return n;
+}
+
+/* text with newlines, wrapped at the screen width, up to row end; returns the next row */
+static int text_until(int y, const char *text, int end)
+{
+	for (const char *p = text; p && *p && y < end; p = next_line(p))
+		mvprintw(y++, 2, "%.*s", line_len(p), p);
+	return y;
+}
+
 static int text_block(int y, const char *text)
 {
-	const char *p = text;
-	int w = COLS - 3;
-	while (p && *p && y < LINES - 3) {
-		int len = (int)strcspn(p, "\n");
-		if (len > w) {   /* wrap at the last space */
-			int cut = w;
-			while (cut > 0 && p[cut] != ' ')
-				cut--;
-			len = cut > 0 ? cut : w;
-		}
-		mvprintw(y++, 2, "%.*s", len, p);
-		p += len;
-		if (*p == '\n' || *p == ' ')
-			p++;
+	return text_until(y, text, LINES - 3);
+}
+
+bool ui_fits(const char *text)
+{
+	return text_rows(text) <= LINES - 10;   /* title, field, note and keys */
+}
+
+/* a menu's text, leaving rows for the items: a long one is cut on a small screen, "?" shows it */
+static int menu_text(int y, const char *text, int items, bool *cut)
+{
+	int room = LINES - 4 - y - (items < 6 ? items : 6);
+	*cut = text && text_rows(text) > room;
+	if (!text)
+		return y;
+	if (*cut) {
+		y = text_until(y, text, y + (room > 1 ? room - 1 : 0));
+		mvprintw(y++, 2, "... (? shows the whole text)");
+	} else {
+		y = text_block(y, text);
 	}
-	return y;
+	return y + 1;
+}
+
+/* the selected row, visible without colours too */
+static void lit(bool on)
+{
+	int a = has_colors() ? (int)(COLOR_PAIR(1) | A_BOLD) : (int)A_REVERSE;
+	if (on)
+		attron(a);
+	else
+		attroff(a);
 }
 
 int ui_menu(const char *title, const char *text, const char *const *items,
@@ -129,27 +201,29 @@ int ui_menu(const char *title, const char *text, const char *const *items,
 {
 	int cur = sel && *sel >= 0 && *sel < n ? *sel : 0, top = 0;
 	for (;;) {
-		int y = frame(title), k, rows, wname = 0;
-		if (text)
-			y = text_block(y, text) + 1;
+		int k, rows, wname = 0;
+		bool cut;
+		int y = menu_text(frame(title), text, n, &cut);
 		rows = LINES - 3 - y;
 		if (rows < 1)
 			rows = 1;
 		for (int i = 0; i < n; i++)
 			if ((int)strlen(items[i]) > wname)
 				wname = (int)strlen(items[i]);
+		if (wname > COLS - 5)
+			wname = COLS - 5;
 		if (cur < top)
 			top = cur;
 		if (cur >= top + rows)
 			top = cur - rows + 1;
 		for (int i = top; i < n && i < top + rows; i++) {
 			if (i == cur)
-				attron(COLOR_PAIR(1) | A_BOLD);
-			mvprintw(y + i - top, 2, " %-*s ", wname, items[i]);
+				lit(true);
+			mvprintw(y + i - top, 2, " %-*.*s ", wname, wname, items[i]);
 			if (values && values[i])
 				printw(" %.*s", COLS - wname - 8 > 0 ? COLS - wname - 8 : 0, values[i]);
 			if (i == cur)
-				attroff(COLOR_PAIR(1) | A_BOLD);
+				lit(false);
 		}
 		footer("Up/Down move   Enter choose   Esc back");
 		refresh();
@@ -170,6 +244,10 @@ int ui_menu(const char *title, const char *text, const char *const *items,
 			escaped = true;
 			trace_screen(k);
 			return -1;
+		case '?':
+			if (cut)
+				ui_text(title, text);
+			break;
 		}
 		trace_screen(k);
 	}
@@ -179,9 +257,9 @@ void ui_checklist(const char *title, const char *text, const char *const *items,
 {
 	int cur = 0, top = 0;
 	for (;;) {
-		int y = frame(title), rows, k;
-		if (text)
-			y = text_block(y, text) + 1;
+		int rows, k;
+		bool cut;
+		int y = menu_text(frame(title), text, n, &cut);
 		rows = LINES - 3 - y;
 		if (rows < 1)
 			rows = 1;
@@ -191,10 +269,10 @@ void ui_checklist(const char *title, const char *text, const char *const *items,
 			top = cur - rows + 1;
 		for (int i = top; i < n && i < top + rows; i++) {
 			if (i == cur)
-				attron(COLOR_PAIR(1) | A_BOLD);
+				lit(true);
 			mvprintw(y + i - top, 2, " [%c] %-*.*s ", on[i] ? 'x' : ' ', COLS - 12, COLS - 12, items[i]);
 			if (i == cur)
-				attroff(COLOR_PAIR(1) | A_BOLD);
+				lit(false);
 		}
 		footer("Up/Down move   Space toggle   Enter done");
 		refresh();
@@ -203,6 +281,10 @@ void ui_checklist(const char *title, const char *text, const char *const *items,
 		case KEY_UP: case 'k': cur = cur > 0 ? cur - 1 : n - 1; break;
 		case KEY_DOWN: case 'j': cur = cur < n - 1 ? cur + 1 : 0; break;
 		case ' ': on[cur] = !on[cur]; break;
+		case '?':
+			if (cut)
+				ui_text(title, text);
+			break;
 		case '\n': case KEY_ESC:
 			trace_screen(k);
 			return;
@@ -258,9 +340,9 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 					sel = rows[r];
 				}
 
-		int y = frame(title), height;
-		if (text)
-			y = text_block(y, text) + 1;
+		int height;
+		bool cut;
+		int y = menu_text(frame(title), text, 6, &cut);
 		if (typing || *filter) {
 			mvprintw(y, 2, "Search: %s%s", filter, typing ? "_" : "");
 			y += 2;
@@ -283,11 +365,11 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 			}
 			int i = rows[r], w = COLS - wname - 14;
 			if (r == pos)
-				attron(COLOR_PAIR(1) | A_BOLD);
+				lit(true);
 			mvprintw(y + r - top, 3, " [%c] %-*s  %-*.*s", on[i] ? 'x' : ' ', wname, names[i],
 			         w > 0 ? w : 0, w > 0 ? w : 0, descs[i]);
 			if (r == pos)
-				attroff(COLOR_PAIR(1) | A_BOLD);
+				lit(false);
 		}
 		footer(typing ? "Type to search   Enter keep   Esc clear"
 		              : "Up/Down move   Space toggle   / search   Enter done");
@@ -321,6 +403,10 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 			break;
 		case '/':
 			typing = true;
+			break;
+		case '?':
+			if (cut)
+				ui_text(title, text);
 			break;
 		case KEY_ESC:
 			if (*filter) {
@@ -356,17 +442,31 @@ bool ui_input(const char *title, const char *prompt, char *buf, size_t n, bool h
 	snprintf(edit, n, "%s", hidden ? "" : buf);
 	len = strlen(edit);
 	curs_set(1);
+	bool lost = false;      /* something typed was left out since the last Enter */
+	char note[200] = "";
 	for (;;) {
-		int y = frame(title), k;
-		y = text_block(y, prompt) + 1;
-		mvprintw(y, 2, "> ");
-		for (size_t i = 0; i < len; i++)
+		int y = text_until(frame(title), prompt, LINES - 7) + 1, k;
+		size_t room = COLS > 12 ? (size_t)COLS - 7 : 5, from = len > room ? len - room : 0;   /* a long line: its end */
+		mvprintw(y, 2, from ? "<" : ">");
+		move(y, 4);
+		for (size_t i = from; i < len; i++)
 			addch(hidden ? '*' : (unsigned char)edit[i]);
-		footer("Enter accept   Esc cancel");
-		move(y, 4 + (int)len);
+		text_block(y + 2, note);
+		footer("Enter accept   Ctrl-U clear   Esc cancel");
+		move(y, 4 + (int)(len - from));
 		refresh();
 		k = key();
 		trace_screen(hidden && k >= 32 && k <= 255 ? '*' : k);   /* never a password (or a byte of a UTF-8 one) in the trace */
+		if (k == '\n' && lost) {   /* not yet: the line is not what was typed */
+			lost = false;
+			size_t l = strlen(note);
+			if (hidden) {
+				memset(edit, 0, n);
+				len = 0;
+			}
+			snprintf(note + l, sizeof(note) - l, hidden ? " Type another one." : " Check the line, then Enter.");
+			continue;
+		}
 		if (k == '\n') {
 			snprintf(buf, n, "%s", edit);
 			break;
@@ -376,10 +476,23 @@ bool ui_input(const char *title, const char *prompt, char *buf, size_t n, bool h
 			curs_set(0);
 			return false;
 		}
-		if ((k == KEY_BACKSPACE || k == 127 || k == 8) && len)
+		if ((k == KEY_BACKSPACE || k == 127 || k == 8) && len) {
 			edit[--len] = '\0';
-		else if (k >= 32 && k < 127 && len + 1 < n)
+		} else if (k == 21) {   /* Ctrl-U */
+			memset(edit, 0, n);
+			len = 0;
+			lost = false;
+			note[0] = '\0';
+		} else if (k >= 32 && k < 127 && len + 1 < n) {
 			edit[len++] = (char)k, edit[len] = '\0';
+		} else if (k >= 32 && k < 256 && k != 127) {
+			lost = true;
+			if (k < 127)
+				snprintf(note, sizeof(note), "The rest was not taken: at most %zu characters fit here.", n - 1);
+			else
+				snprintf(note, sizeof(note), "A character was not taken: only the letters a-z, digits and symbols of a "
+				         "US keyboard work here.");
+		}
 	}
 	memset(edit, 0, n);   /* passwords: don't leave copies around */
 	free(edit);
@@ -421,15 +534,8 @@ void ui_text(const char *title, const char *text)
 	}
 	/* wrapped lines, as text_block wraps them */
 	const char **line = NULL;
-	int *len = NULL, n = 0, cap = 0, w = COLS - 3;
-	for (const char *p = text; p && *p;) {
-		int l = (int)strcspn(p, "\n");
-		if (l > w) {
-			int cut = w;
-			while (cut > 0 && p[cut] != ' ')
-				cut--;
-			l = cut > 0 ? cut : w;
-		}
+	int *len = NULL, n = 0, cap = 0;
+	for (const char *p = text; p && *p; p = next_line(p)) {
 		if (n == cap) {
 			cap = cap ? cap * 2 : 64;
 			const char **nl = realloc(line, (size_t)cap * sizeof(*line));
@@ -440,10 +546,7 @@ void ui_text(const char *title, const char *text)
 			len = nn;
 		}
 		line[n] = p;
-		len[n++] = l;
-		p += l;
-		if (*p == '\n' || *p == ' ')
-			p++;
+		len[n++] = line_len(p);
 	}
 	int top = 0, k;
 	for (;;) {

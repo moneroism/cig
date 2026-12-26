@@ -10,7 +10,7 @@ t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
    -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/disk_test" disk_test.c ../disk.c
-"$t/disk_test" > "$t/c.txt"
+"$t/disk_test" > "$t/c.txt" || { cat "$t/c.txt"; exit 1; }
 diff -u expected.txt "$t/c.txt" && echo "as expected: $(grep -c '^==' expected.txt) scenarios"
 cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -Wno-unused-parameter -O2 \
    -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/wifi_test" wifi_test.c ../wifi.c
@@ -21,3 +21,10 @@ cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic
 cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
    -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/skipped_test" skipped_test.c ../skipped.c
 "$t/skipped_test"
+# every account a package creates is refused as the user's name: adduser would fail at the end
+names=$(sed -n '/taken\[\] = {/,/};/p' ../main.c)
+for a in $(sed -n -E 's/^ *(addgroup|adduser) .*-S .* ?([a-z_][a-z0-9_-]*)$/\2/p; s/^ *addgroup -S ([a-z_0-9-]+).*/\1/p' ../../../packages/*/recipe | sort -u); do
+    case "$names" in *"\"$a\""*) ;; *) echo "FAIL: the system account $a could be chosen as the user (main.c: taken)"; exit 1 ;; esac
+done
+echo "system accounts: all refused as the user's name"
+# the real screens are tested in a VM: screens.py, live.sh (docs/testing-installer.md)

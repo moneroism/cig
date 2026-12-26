@@ -8,3 +8,18 @@ two-rests        | load ; mount 1 /boot ; new linux rest / ; new linux rest -
 ntfs-home        | load ; mount 1 /boot ; mount 3 / ; mount 2 /home
 keep-root        | load ; mount 1 /boot ; mount 3 / ; format 3 no
 fresh-custom     | wipe ; new esp 1G /boot ; new linux 50G / ; new linux rest /home
+# wrong sizes, and what is said about them
+swap-400G        | auto yes 40 400
+size-zero        | wipe ; new linux 0G /
+size-fraction    | wipe ; new linux 1.5G /
+size-no-unit     | wipe ; new linux 40 /
+size-unit        | wipe ; new linux 40X /
+size-negative    | wipe ; new linux -5G /
+size-huge        | wipe ; new linux 99999999999T /
+tiny-home        | wipe ; new esp 1G /boot ; new linux 50G / ; new linux 1M /home
+tiny-esp         | wipe ; new esp 50M /boot ; new linux 50G /
+# / moved from partition 3 to 4: 3 is not used any more, and never formatted
+moved-root       | load ; mount 1 /boot ; mount 3 / ; mount 4 / ; flags
+root-to-home     | load ; mount 1 /boot ; mount 3 / ; mount 3 /home ; mount 4 / ; flags
+root-then-unused | load ; mount 1 /boot ; mount 4 / ; mount 4 - ; mount 3 / ; flags
+format-kept      | load ; mount 1 /boot ; mount 4 /home ; format 4 yes ; mount 4 /home ; mount 3 / ; flags

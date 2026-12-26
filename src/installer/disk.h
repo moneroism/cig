@@ -16,6 +16,14 @@
 
 #define MAX_PARTS 128
 
+/* what the installed system needs, in MiB: / (20 GiB), /home and the ESP; with the auto layout's
+ * ESP the partition tables and the alignment take the rest of AUTO_MIB */
+#define ROOT_MIB (20 * 1024)
+#define HOME_MIB 1024
+#define ESP_MIB  100
+#define ESP_MIB_4K 260   /* 4096-byte sectors: FAT32 has at least 65525 clusters of one sector */
+#define AUTO_MIB (512 + 2)
+
 enum kind { K_ESP, K_LINUX, K_SWAP, K_OTHER };
 
 struct part {
@@ -42,6 +50,7 @@ struct layout {
 	struct part orig[MAX_PARTS];   /* the disk before editing (for "deleted") */
 	int norig;
 	uint64_t free;         /* unused space after placing (sectors) */
+	bool toomany;          /* the disk has more partitions than MAX_PARTS: never rewritten */
 };
 
 extern const char *const FS_LINUX[];   /* filesystems offered for / and /home */
@@ -50,6 +59,8 @@ void layout_clear(struct layout *l, const char *disk, uint64_t sect, uint64_t to
 /* parse `sfdisk -d` output; fs_of(dev) returns the filesystem type of a partition or "" */
 void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t total_sectors,
                  const char *dump, const char *(*fs_of)(const char *dev));
+/* a deep copy into an empty (all zero) or used dst */
+void layout_copy(struct layout *dst, const struct layout *src);
 void layout_auto(struct layout *l, bool sep_home, unsigned root_g, unsigned swap_g);
 int layout_new(struct layout *l, enum kind k, uint64_t sectors, const char *mount);
 void layout_del(struct layout *l, int i);
@@ -66,6 +77,13 @@ char *table_script(const struct layout *l);
 const char *part_name(const struct layout *l, int i);
 const char *eff_fs(const struct part *p);
 void part_dev(const char *disk, int num, char *out, size_t n);
-bool parse_size(const char *s, uint64_t sect, uint64_t *sectors);
+/* "512M", "40G", "1T" or "rest" (0); NULL or what is wrong with it */
+const char *parse_size(const char *s, uint64_t sect, uint64_t *sectors);
+/* a whole number of G ("40", "40G"); false for anything else (signs, fractions, words) */
+bool parse_g(const char *s, unsigned *g);
+/* the auto layout on a disk of so many MiB: the largest system partition with a separate /home
+ * and the largest swap, in G (below 20 and 0: there is no room) */
+unsigned auto_max_root(uint64_t mib);
+unsigned auto_max_swap(uint64_t mib, bool sep_home, unsigned root_g);
 
 #endif

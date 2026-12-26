@@ -64,28 +64,62 @@ void part_dev(const char *disk, int num, char *out, size_t n)
 	snprintf(out, n, "/dev/%s%s%d", disk, digit ? "p" : "", num);
 }
 
-bool parse_size(const char *s, uint64_t sect, uint64_t *sectors)
+const char *parse_size(const char *s, uint64_t sect, uint64_t *sectors)
 {
+	static const char *const what = "Not a size: a whole number and M, G or T, such as 512M or 40G, or the word rest.";
 	char *end;
 	unsigned long long v;
 	uint64_t unit;
-	if (!strcmp(s, "rest")) {
+	s += strspn(s, " ");
+	size_t n = strlen(s);
+	while (n && s[n - 1] == ' ')
+		n--;
+	if (n == 4 && !strncmp(s, "rest", 4)) {
 		*sectors = 0;
-		return true;
+		return NULL;
 	}
 	if (!isdigit((unsigned char)*s))
-		return false;
-	v = strtoull(s, &end, 10);
+		return what;
+	v = strtoull(s, &end, 10);   /* too many digits: the largest number, refused below */
 	switch (*end) {
 	case 'M': case 'm': unit = 1ULL << 20; break;
 	case 'G': case 'g': unit = 1ULL << 30; break;
 	case 'T': case 't': unit = 1ULL << 40; break;
-	default: return false;
+	default: return what;
 	}
-	if (end[1] || v == 0 || v > (UINT64_MAX / unit))
-		return false;
+	if (end + 1 != s + n || v == 0)
+		return what;
+	if (v > UINT64_MAX / 2 / unit)   /* half: sums of sizes and positions stay in range */
+		return "That is too large for any disk.";
 	*sectors = v * unit / sect;
-	return true;
+	return NULL;
+}
+
+bool parse_g(const char *s, unsigned *g)
+{
+	unsigned long v = 0;
+	s += strspn(s, " ");
+	if (!isdigit((unsigned char)*s))
+		return false;
+	for (; isdigit((unsigned char)*s); s++)
+		if (v < 100000000)   /* more: any larger number, it fits no disk either */
+			v = v * 10 + (unsigned long)(*s - '0');
+	s += strspn(s, " ");
+	s += *s == 'G' || *s == 'g';
+	s += strspn(s, " ");
+	*g = (unsigned)v;
+	return !*s;
+}
+
+unsigned auto_max_root(uint64_t mib)
+{
+	return mib > AUTO_MIB + HOME_MIB ? (unsigned)((mib - AUTO_MIB - HOME_MIB) / 1024) : 0;
+}
+
+unsigned auto_max_swap(uint64_t mib, bool sep_home, unsigned root_g)
+{
+	uint64_t need = AUTO_MIB + (sep_home ? (uint64_t)root_g * 1024 + HOME_MIB : ROOT_MIB);
+	return mib > need ? (unsigned)((mib - need) / 1024) : 0;
 }
 
 static void geometry(struct layout *l, uint64_t sect, uint64_t total)
@@ -107,6 +141,17 @@ void layout_clear(struct layout *l, const char *disk, uint64_t sect, uint64_t to
 	copy(l->disk, sizeof(l->disk), disk);
 	geometry(l, sect, total);
 	l->wipe = true;
+}
+
+void layout_copy(struct layout *dst, const struct layout *src)
+{
+	layout_clear(dst, src->disk, src->sect, src->last + 2 + 16384 / src->sect);
+	*dst = *src;
+	dst->header = src->header ? xstrdup(src->header) : NULL;
+	for (int i = 0; i < src->n; i++)
+		dst->p[i].line = src->p[i].line ? xstrdup(src->p[i].line) : NULL;
+	for (int i = 0; i < src->norig; i++)
+		dst->orig[i].line = src->orig[i].line ? xstrdup(src->orig[i].line) : NULL;
 }
 
 static const char *default_mkfs(enum kind k)
@@ -138,7 +183,17 @@ void layout_del(struct layout *l, int i)
 	l->n--;
 }
 
-/* one partition per mount point; existing ones: / is always formatted, unused never */
+/* no longer what it was mounted as: an existing partition keeps its data again (/ had been set
+ * to be formatted) */
+static void unmount_part(struct part *p)
+{
+	p->mount[0] = '\0';
+	if (!p->isnew)
+		p->format = false;
+}
+
+/* one partition per mount point; existing ones: / is always formatted, unused never, and a new
+ * mount point never formats what the user did not ask to format */
 bool layout_set_mount(struct layout *l, int i, const char *mount)
 {
 	enum kind k = l->p[i].kind;
@@ -146,17 +201,16 @@ bool layout_set_mount(struct layout *l, int i, const char *mount)
 	                                 (k == K_ESP && !strcmp(mount, "/boot")) ||
 	                                 (k == K_SWAP && !strcmp(mount, "swap")))))
 		return false;
+	if (!strcmp(l->p[i].mount, mount))
+		return true;   /* as it was, with what was chosen for formatting it */
 	if (*mount)
 		for (int j = 0; j < l->n; j++)
 			if (!strcmp(l->p[j].mount, mount))
-				l->p[j].mount[0] = '\0';
+				unmount_part(&l->p[j]);
+	unmount_part(&l->p[i]);
 	copy(l->p[i].mount, sizeof(l->p[i].mount), mount);
-	if (!l->p[i].isnew) {
-		if (!strcmp(mount, "/"))
-			l->p[i].format = true;
-		if (!*mount)
-			l->p[i].format = false;
-	}
+	if (!l->p[i].isnew && !strcmp(mount, "/"))
+		l->p[i].format = true;
 	return true;
 }
 
@@ -205,8 +259,12 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 				if (k == 4)
 					l->last = strtoull(ln + 9, NULL, 10);
 			}
-		if (strncmp(ln, "/dev/", 5) || l->n == MAX_PARTS)
+		if (strncmp(ln, "/dev/", 5))
 			continue;
+		if (l->n == MAX_PARTS) {   /* the new table would lack it: its data would be lost unsaid */
+			l->toomany = true;
+			continue;
+		}
 		char dev[128], v[128];
 		size_t dl = strcspn(ln, " ");
 		snprintf(dev, sizeof(dev), "%.*s", (int)dl, ln);
@@ -266,7 +324,35 @@ static uint64_t align_up(const struct layout *l, uint64_t s)
 	return (s + l->align - 1) / l->align * l->align;
 }
 
-static char place_err[96];
+static char place_err[160];
+
+static void size_name(char *out, size_t n, uint64_t bytes)
+{
+	if (bytes >= 1ULL << 30 && bytes % (1ULL << 30))
+		snprintf(out, n, "%.1fG", (double)(bytes / (1ULL << 20)) / 1024);
+	else if (bytes >= 1ULL << 30)
+		snprintf(out, n, "%lluG", (unsigned long long)(bytes >> 30));
+	else
+		snprintf(out, n, "%lluM", (unsigned long long)(bytes >> 20));
+}
+
+/* "partition 3 (swap, 400G)"; what is free for it */
+static const char *no_room(const struct layout *l, int i, const uint64_t *gs, const uint64_t *ge, int ng)
+{
+	const struct part *p = &l->p[i];
+	uint64_t best = 0;
+	char want[32], have[32];
+	for (int j = 0; j < ng; j++) {
+		uint64_t s = align_up(l, gs[j]);
+		if (s <= ge[j] && ge[j] - s + 1 > best)
+			best = ge[j] - s + 1;
+	}
+	size_name(want, sizeof(want), p->size * l->sect);
+	size_name(have, sizeof(have), best * l->sect);
+	snprintf(place_err, sizeof(place_err), "not enough free space for partition %d (%s%s%s); the largest free space is %s",
+	         i + 1, p->mount, *p->mount ? ", " : "", p->size ? want : "rest", have);
+	return place_err;
+}
 
 const char *layout_place(struct layout *l)
 {
@@ -319,10 +405,8 @@ const char *layout_place(struct layout *l)
 			if (s <= ge[j] && ge[j] - s + 1 >= p->size)
 				bi = j;
 		}
-		if (bi < 0) {
-			snprintf(place_err, sizeof(place_err), "not enough free space for partition %d", i + 1);
-			return place_err;
-		}
+		if (bi < 0)
+			return no_room(l, i, gs, ge, ng);
 		p->pstart = align_up(l, gs[bi]);
 		p->psize = p->size;
 		gs[bi] = p->pstart + p->size;
@@ -343,10 +427,8 @@ const char *layout_place(struct layout *l)
 				bi = j;
 			}
 		}
-		if (bi < 0) {
-			snprintf(place_err, sizeof(place_err), "no free space left for partition %d", i + 1);
-			return place_err;
-		}
+		if (bi < 0)
+			return no_room(l, i, gs, ge, ng);
 		p->pstart = align_up(l, gs[bi]);
 		p->psize = best;
 		gs[bi] = p->pstart + best;
@@ -415,6 +497,8 @@ char *layout_check(struct layout *l)
 	char *err = xstrdup("");
 	int nroot = 0, nboot = 0, nhome = 0, nswap = 0;
 	const char *perr = layout_place(l);
+	if (l->toomany)
+		cat(&err, "this disk has more than %d partitions: its table can't be edited here\n", MAX_PARTS);
 	if (perr)
 		cat(&err, "%s\n", perr);
 	for (int i = 0; i < l->n; i++) {
@@ -429,18 +513,24 @@ char *layout_check(struct layout *l)
 			nroot++;
 			if (!p->format)
 				cat(&err, "the system partition (/) must be formatted\n");
-			if (!perr && p->psize * l->sect >> 30 < 20)
-				cat(&err, "the system partition (/) needs at least 20G\n");
+			if (!perr && p->psize * l->sect >> 20 < ROOT_MIB) {
+				char have[32];
+				size_name(have, sizeof(have), p->psize * l->sect);
+				cat(&err, "the system partition (/) needs at least 20G, it has %s\n", have);
+			}
 		} else if (!strcmp(m, "/home")) {
 			nhome++;
 			if (!fs_linux(fs))
 				cat(&err, "/home: no ext4 filesystem to keep; format it\n");
+			if (!perr && p->isnew && p->psize * l->sect >> 20 < HOME_MIB)
+				cat(&err, "/home needs at least 1G\n");
 		} else if (!strcmp(m, "/boot")) {
 			nboot++;
 			if (strcmp(fs, "vfat"))
 				cat(&err, "/boot (ESP): no FAT filesystem to keep; format it\n");
-			if (!perr && p->psize * l->sect >> 20 < 100)
-				cat(&err, "the ESP needs at least 100M\n");
+			int min = l->sect > 512 && p->format ? ESP_MIB_4K : ESP_MIB;
+			if (!perr && p->psize * l->sect >> 20 < (uint64_t)min)
+				cat(&err, "the ESP needs at least %dM%s\n", min, min == ESP_MIB ? "" : " on this disk (its sectors have 4096 bytes)");
 		} else if (!strcmp(m, "swap")) {
 			nswap++;
 			if (strcmp(fs, "swap"))

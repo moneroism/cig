@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
@@ -88,6 +90,14 @@ char *read_text(const char *p)
 	return buf;
 }
 
+/* one installer at a time: a second one, on another console, would write to the same disks.
+ * Held until the last process of this one ends */
+bool lock_installer(void)
+{
+	int fd = open("/run/cig-install.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+	return fd < 0 || flock(fd, LOCK_EX | LOCK_NB) == 0;
+}
+
 static void log_argv(char *const argv[])
 {
 	FILE *f = fopen(LOG, "a");
@@ -112,6 +122,7 @@ static int spawn(char *const argv[], const char *input, int out_fd)
 	if ((pid = fork()) < 0)
 		return 127;
 	if (pid == 0) {
+		signal(SIGPIPE, SIG_DFL);   /* ignored in the installer itself (main.c) */
 		if (input) {
 			dup2(in[0], 0);
 			close(in[1]);

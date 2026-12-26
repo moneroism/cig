@@ -9,11 +9,15 @@
  * walks on from there), Install is at the bottom. Nothing is written to any disk before
  * the final confirmation (typing the disk name).
  */
+#include <errno.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -24,30 +28,50 @@
 #include "ui.h"
 #include "wifi.h"
 
-static bool valid_name(const char *s, bool user)
+/* why a name can't be used (caller frees), or NULL: a hostname as in DNS, one label; a user name
+ * as adduser takes it */
+static char *name_problem(const char *s, bool user)
 {
-	size_t n = strlen(s);
-	if (!n || n > (user ? 32 : 63))
-		return false;
-	for (size_t i = 0; i < n; i++) {
-		char c = s[i];
-		bool ok = user ? ((c >= 'a' && c <= 'z') || c == '_' || (i && ((c >= '0' && c <= '9') || c == '-')))
-		               : ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-		                  (i && c == '-'));
-		if (!ok)
-			return false;
-	}
-	return true;
+	const char *what = user ? "user name" : "hostname";
+	size_t n = strlen(s), max = user ? 32 : 63;
+	if (!n)
+		return xasprintf("The %s can't be empty.", what);
+	if (n > max)
+		return xasprintf("That has %zu characters: a %s has at most %zu.", n, what, max);
+	bool ok = user ? *s != '-' && !(*s >= '0' && *s <= '9') : *s != '-' && s[n - 1] != '-';
+	for (size_t i = 0; i < n && ok; i++)
+		ok = (s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-' ||
+		     (user ? s[i] == '_' : s[i] >= 'A' && s[i] <= 'Z');
+	if (!ok)
+		return xasprintf(user ? "A %s has only lowercase letters, digits, - and _, and starts with a letter or _."
+		                      : "A %s has only letters, digits and dashes, and no dash at its start or end.", what);
+	if (!user)
+		return NULL;
+	/* accounts the system or its packages create (test/run.sh compares it with the recipes):
+	 * adduser would fail at the end of the install, or the package's own setup */
+	static const char *const taken[] = {
+		"root", "nobody", "daemon", "bin", "sys", "tty", "wheel", "audio", "video", "input", "users", "nogroup",
+		"_cigbuild", "chrony", "i2pd", "messagebus", "netdev", "polkitd", "sddm", "shadow", "sshd", "tor", "unbound" };
+	for (size_t i = 0; i < sizeof(taken) / sizeof(*taken); i++)
+		if (!strcmp(s, taken[i]))
+			return xasprintf("%s is a system account. Choose another user name.", s);
+	return NULL;
 }
 
-/* accounts the system or its packages create: adduser would fail at the end of the install */
-static bool taken_name(const char *n)
+/* asks until the name is right (into out); false on Esc */
+static bool ask_name(const char *question, bool user, char *out, size_t n)
 {
-	static const char *const taken[] = { "root", "nobody", "unbound", "chrony", "sshd", "daemon", "bin", "sys",
-	                                     "tty", "wheel", "audio", "video", "input", "users", "nogroup", NULL };
-	for (int i = 0; taken[i]; i++)
-		if (!strcmp(n, taken[i]))
+	char buf[512];   /* larger than any name may be: what is too long is said, not cut */
+	snprintf(buf, sizeof(buf), "%s", out);
+	while (ui_input("Identity", question, buf, sizeof(buf), false)) {
+		char *why = name_problem(buf, user);
+		if (!why) {
+			memcpy(out, buf, strnlen(buf, n - 1) + 1);   /* it fits: name_problem */
 			return true;
+		}
+		ui_msg("Identity", why);
+		free(why);
+	}
 	return false;
 }
 
@@ -79,28 +103,9 @@ static bool password(const char *title, const char *who, char *out, size_t n)
 
 static void identity_screen(struct state *s)
 {
-	char buf[64];
-	snprintf(buf, sizeof(buf), "%s", s->host);
-	if (!ui_input("Identity", "Hostname (letters, digits, dashes):", buf, sizeof(buf), false))
-		return;
-	if (!valid_name(buf, false)) {
-		ui_msg("Identity", "A hostname is letters, digits and dashes, not starting with a dash.");
-		return;
-	}
-	snprintf(s->host, sizeof(s->host), "%s", buf);
-	snprintf(buf, sizeof(buf), "%s", s->user);
-	if (!ui_input("Identity", "Your user name (lowercase letters, digits, - and _):", buf, sizeof(buf), false))
-		return;
-	if (!valid_name(buf, true)) {
-		ui_msg("Identity", "A user name starts with a lowercase letter or _, then letters, digits, - or _.");
-		return;
-	}
-	if (taken_name(buf)) {
-		ui_msg("Identity", "That name belongs to a system account. Choose another user name.");
-		return;
-	}
-	snprintf(s->user, sizeof(s->user), "%.32s", buf);
-	if (!password("Identity", s->user, s->userpass, sizeof(s->userpass)))
+	if (!ask_name("Hostname (letters, digits, dashes):", false, s->host, sizeof(s->host)) ||
+	    !ask_name("Your user name (lowercase letters, digits, - and _):", true, s->user, sizeof(s->user)) ||
+	    !password("Identity", s->user, s->userpass, sizeof(s->userpass)))
 		return;
 	static const char *const modes[] = { "locked: admin tasks only through doas (recommended)",
 	                                     "with its own password" };
@@ -415,11 +420,6 @@ static void security_screen(struct state *s)
 		s->layer3 = false;
 		return;
 	}
-	if (s->generic_kernel) {
-		ui_msg("Security: Layer 3", "Layer 3 needs the kernel compiled on this machine (with its key): "
-		                            "the generic kernel is no longer chosen (Build).");
-		s->generic_kernel = false;
-	}
 	static const char *const modes[] = {
 		"at every smoke change that installs (the key is never usable without you)",
 		"once per boot (kept in the kernel's keyring until shutdown: root malware could sign meanwhile)",
@@ -433,6 +433,11 @@ static void security_screen(struct state *s)
 		return;
 	s->l3_mode = c;
 	s->layer3 = true;
+	if (s->generic_kernel) {   /* only now: Esc above changes nothing */
+		ui_msg("Security: Layer 3", "Layer 3 needs the kernel compiled on this machine (with its key): "
+		                            "the generic kernel is no longer chosen (Build).");
+		s->generic_kernel = false;
+	}
 }
 
 static void build_screen(struct state *s)
@@ -557,9 +562,16 @@ static bool confirm(struct state *s)
 	if (*open)
 		text = xasprintf("%s\n\nSkipped:\n%.*s", text, (int)strlen(open) - 1, open);
 	free(open);
-	text = xasprintf("%s\n\nType the disk name (%s) to install:", text, s->disk);
-	char buf[64] = "";
-	bool ok = ui_input("Install", text, buf, sizeof(buf), false) && !strcmp(buf, s->disk);
+	char buf[64] = "", *ask = xasprintf("%s\n\nType the disk name (%s) to install:", text, s->disk);
+	bool ok = true;
+	if (!ui_fits(ask)) {   /* a long list: all of it first */
+		ui_text("Install: what will change", text);
+		ok = !ui_escaped();
+		ask = xasprintf("%s\n\nType the disk name (%s) to install:", s->lay.wipe
+		                ? xasprintf("ALL DATA ON /dev/%s WILL BE ERASED.", s->disk)
+		                : "The partitions listed before will be deleted, formatted or kept as shown there.", s->disk);
+	}
+	ok = ok && ui_input("Install", ask, buf, sizeof(buf), false) && !strcmp(buf, s->disk);
 	if (!ok)
 		ui_msg("Install", "Not confirmed. Nothing was changed.");
 	return ok;
@@ -606,6 +618,18 @@ static void settings(struct state *s)
 	s->root_g = 40;
 }
 
+/* "2026-12-31 23:59", and a day that exists */
+static bool valid_date(const char *s)
+{
+	int y, mo, d, h, mi;
+	char rest;
+	if (sscanf(s, "%4d-%2d-%2d %2d:%2d%c", &y, &mo, &d, &h, &mi, &rest) != 5 || y < 2026 || y > 2099)
+		return false;
+	struct tm t = { .tm_year = y - 1900, .tm_mon = mo - 1, .tm_mday = d, .tm_hour = h, .tm_min = mi };
+	time_t at = timegm(&t);   /* moves February 31 into March */
+	return at > 0 && t.tm_mon == mo - 1 && t.tm_mday == d && t.tm_hour == h && t.tm_min == mi;
+}
+
 /* a clock behind the medium's build time (a flat clock battery, a firmware reset: one laptop
  * said March 2024) makes signatures look made in the future and TLS certificates not yet
  * valid. rc.init moved it forward to the build time; ask for the real time, also for the
@@ -622,19 +646,16 @@ static void clock_screen(void)
 	struct tm tm;
 	gmtime_r(&now, &tm);
 	strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
-	char *q = xasprintf("This machine's clock was behind (a flat clock battery or a firmware reset); it was "
+	char *q = xasprintf("This computer's clock was behind (a flat clock battery or a firmware reset); it was "
 	                    "set to %s UTC, when this medium was built. Signature checks, TLS and DNSSEC need the "
 	                    "right time.\n\nThe current date and time in UTC (YYYY-MM-DD HH:MM):", buf);
-	bool ok = ui_input("Clock", q, buf, sizeof(buf), false);
+	bool ok;
+	while ((ok = ui_input("Clock", q, buf, sizeof(buf), false)) && !valid_date(buf))
+		ui_msg("Clock", "Not a date and time in the form YYYY-MM-DD HH:MM, from 2026 to 2099. Esc leaves the "
+		                "clock as it is.");
 	free(q);
-	int y, mo, d, h, mi;
 	if (!ok)
 		return;
-	if (sscanf(buf, "%d-%d-%d %d:%d", &y, &mo, &d, &h, &mi) != 5 || y < 2026 || mo < 1 || mo > 12 ||
-	    d < 1 || d > 31 || h < 0 || h > 23 || mi < 0 || mi > 59) {
-		ui_msg("Clock", "Not a date in the form YYYY-MM-DD HH:MM (2026 or later); the clock stays as it is.");
-		return;
-	}
 	char *argv[] = { "date", "-u", "-s", buf, NULL }, *hw[] = { "hwclock", "-w", "-u", NULL };
 	if (run(argv) != 0 || run(hw) != 0)
 		ui_msg("Clock", "The clock could not be set.");
@@ -669,6 +690,13 @@ static void preflight(struct state *s)
 		fprintf(stderr, "cig-install: cigbuild/smoke not found in %s\n", s->share);
 		exit(1);
 	}
+	if (!getenv("CIG_INSTALL_DEMO")) {
+		if (!lock_installer()) {
+			fputs("cig-install: another cig-install is running (on another console?)\n", stderr);
+			exit(1);
+		}
+		install_cleanup();   /* of one that was killed: its mounts would keep the disk busy */
+	}
 	mkdir(WORKDIR, 0700);
 	/* long builds: keep the console from blanking while the installer runs */
 	if (isatty(1)) {
@@ -677,7 +705,7 @@ static void preflight(struct state *s)
 	}
 }
 
-/* ---------------- cig-install --answers <file> ---------------- */
+/* ---------------- cig-install --answers <file> (--check <file>: only look at it) ---------------- */
 
 /* every answer the menus would ask, as "key = value" lines (# starts a comment line):
  *   disk = sda            required; ERASED (auto layout)
@@ -706,7 +734,10 @@ static void preflight(struct state *s)
  * Progress goes to stdout as plain text, no screens and no keys: for testing (serial console). */
 static _Noreturn void bad_answer(const char *path, int line, const char *msg)
 {
-	fprintf(stderr, "cig-install: %s:%d: %s\n", path, line, msg);
+	if (line)
+		fprintf(stderr, "cig-install: %s:%d: %s\n", path, line, msg);
+	else   /* about the file as a whole */
+		fprintf(stderr, "cig-install: %s: %s\n", path, msg);
 	exit(1);
 }
 
@@ -722,13 +753,16 @@ static bool yes_no(const char *v, const char *path, int line)
 static void read_answers(struct state *s, const char *path)
 {
 	struct stat st;
-	char *text = read_text(path), erase[64] = "";
+	bool there = stat(path, &st) == 0;
+	char *text = there && !S_ISDIR(st.st_mode) ? read_text(path) : NULL, erase[64] = "", *seen = xstrdup("\n");
 	int ln = 0;
 	if (!text) {
 		fprintf(stderr, "cig-install: cannot read %s\n", path);
 		exit(1);
 	}
-	if (stat(path, &st) == 0 && (st.st_mode & 077))
+	if (S_ISREG(st.st_mode) && (off_t)strlen(text) != st.st_size)   /* all after it would be ignored */
+		bad_answer(path, 0, "a zero byte in it: not a text file");
+	if (st.st_mode & 077)
 		fprintf(stderr, "cig-install: warning: %s holds passwords and others can read it (chmod 600)\n", path);
 	s->swap_g = 0;
 	/* strtok_r would skip empty lines and miscount: split by hand */
@@ -753,6 +787,15 @@ static void read_answers(struct state *s, const char *path)
 		size_t vn = strlen(v);
 		while (vn && (v[vn - 1] == ' ' || v[vn - 1] == '\t' || v[vn - 1] == '\r'))
 			v[--vn] = '\0';
+		/* two lines for one answer: a mistake, and the wrong one could count */
+		if (strcmp(k, "components") && strcmp(k, "start")) {
+			char *key = xasprintf("\n%s\n", k), *t = xasprintf("%s%s\n", seen, k);
+			if (strstr(seen, key))
+				bad_answer(path, ln, "this key is given twice");
+			free(key);
+			free(seen);
+			seen = t;
+		}
 		if (!strcmp(k, "disk") || !strcmp(k, "erase")) {
 			if (!*v || strchr(v, '/') || vn >= sizeof(s->disk))
 				bad_answer(path, ln, "a disk name as in /sys/block, e.g. sda");
@@ -760,19 +803,18 @@ static void read_answers(struct state *s, const char *path)
 		} else if (!strcmp(k, "home")) {
 			s->sep_home = yes_no(v, path, ln);
 		} else if (!strcmp(k, "root_size") || !strcmp(k, "swap")) {
-			char *end;
-			unsigned long g = strtoul(v, &end, 10);
-			if (!*v || *end || g > 1u << 20)
-				bad_answer(path, ln, "a size in G");
-			*(!strcmp(k, "swap") ? &s->swap_g : &s->root_g) = (unsigned)g;
+			if (!parse_g(v, !strcmp(k, "swap") ? &s->swap_g : &s->root_g))
+				bad_answer(path, ln, "a whole number of G (GiB)");
 			s->root_given |= !strcmp(k, "root_size");
 		} else if (!strcmp(k, "hostname")) {
-			if (!valid_name(v, false))
-				bad_answer(path, ln, "a hostname is letters, digits and dashes, not starting with a dash");
+			char *why = name_problem(v, false);
+			if (why)
+				bad_answer(path, ln, why);
 			snprintf(s->host, sizeof(s->host), "%s", v);
 		} else if (!strcmp(k, "user")) {
-			if (!valid_name(v, true) || taken_name(v))
-				bad_answer(path, ln, "not a usable user name (or a system account)");
+			char *why = name_problem(v, true);
+			if (why)
+				bad_answer(path, ln, why);
 			snprintf(s->user, sizeof(s->user), "%s", v);
 		} else if (!strcmp(k, "password") || !strcmp(k, "root_password")) {
 			bool root = !strcmp(k, "root_password");
@@ -871,9 +913,14 @@ static void read_answers(struct state *s, const char *path)
 		memset(line, 0, len);   /* no password left in memory longer than needed */
 	}
 	free(text);
+	free(seen);
+	ln = 0;
 	const struct comp *sc = session_comp(s);
 	if (*s->session && strcmp(s->session, "none") && (!sc || strcmp(sc->name, s->session)))
 		bad_answer(path, ln, "session: not a chosen desktop component (or none)");
+	for (int i = 0; i < s->ncomp; i++)
+		if (s->comps[i].start && !s->comps[i].on)
+			bad_answer(path, ln, xasprintf("start: %s is not among the chosen components", s->comps[i].name));
 	if (!*s->disk || strcmp(s->disk, erase))
 		bad_answer(path, ln, "disk = <name> and erase = <the same name> are both required");
 	if (!*s->user || !*s->userpass)
@@ -886,7 +933,53 @@ static void read_answers(struct state *s, const char *path)
 		bad_answer(path, ln, "layer3: layer3_passphrase, or layer3_key = none");
 }
 
-static int install_answers(struct state *s, const char *path)
+/* the install, in a process of its own: whatever ends it (a failure, Ctrl-C, a crash), this one
+ * unmounts the disk and goes on with every setting as it was. Returns its exit status */
+static int install_apart(struct state *s, bool screens)
+{
+	fflush(NULL);
+	*s->disk_changed = false;
+	/* Ctrl-C reaches every process on the terminal: only the install ends */
+	struct sigaction ign = { .sa_handler = SIG_IGN }, dfl = { .sa_handler = SIG_DFL }, was[2];
+	sigaction(SIGINT, &ign, &was[0]);
+	sigaction(SIGQUIT, &ign, &was[1]);
+	pid_t pid = fork();
+	if (pid == 0) {
+		sigaction(SIGINT, &dfl, NULL);
+		sigaction(SIGQUIT, &dfl, NULL);
+		do_install(s);
+		if (screens) {
+			char *m = xasprintf("cig %s is installed on /dev/%s.\n\n%s%sPower off, remove the install "
+			                    "media, and boot from that disk.", s->version, s->disk, s->warnings,
+			                    *s->warnings ? "\n" : "");
+			ui_text("Installed", m);
+		} else {
+			printf("\ncig %s is installed on /dev/%s.\n%s", s->version, s->disk, s->warnings);
+		}
+		exit(0);
+	}
+	int st = 1 << 8;
+	if (pid > 0)
+		while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
+			;
+	sigaction(SIGINT, &was[0], NULL);
+	sigaction(SIGQUIT, &was[1], NULL);
+	ui_resume();
+	if (st)
+		install_cleanup();
+	if (pid < 0 || WIFSIGNALED(st)) {
+		char *m = xasprintf("%s\n\n%s", pid > 0 && WTERMSIG(st) == SIGINT ? "Stopped with Ctrl-C."
+		                    : "The installation ended unexpectedly (see the install log).",
+		                    *s->disk_changed ? "The disk was already being written to: it has no working system now."
+		                                     : "Nothing on the disk was changed.");
+		ui_msg("INSTALLATION STOPPED", m);
+		free(m);
+		return 1;
+	}
+	return WEXITSTATUS(st);
+}
+
+static int install_answers(struct state *s, const char *path, bool check)
 {
 	read_answers(s, path);
 	if (s->generic_kernel && !generic_kernel_ok(s))
@@ -916,13 +1009,15 @@ static int install_answers(struct state *s, const char *path)
 	fputs(open, stdout);
 	free(open);
 	fflush(stdout);
+	if (check) {
+		puts("the answers are valid; nothing was installed or changed (--check)");
+		return 0;
+	}
 	if (getenv("CIG_INSTALL_DEMO")) {
 		puts("demo: would install now");
 		return 0;
 	}
-	do_install(s);
-	printf("\ncig %s is installed on /dev/%s.\n%s", s->version, s->disk, s->warnings);
-	return 0;
+	return install_apart(s, false);
 }
 
 /* the main menu's sections (enum section), and the WiFi question before them */
@@ -1008,19 +1103,27 @@ static void drop_sets(struct state *s)
 int main(int argc, char **argv)
 {
 	static struct state s;
+	signal(SIGPIPE, SIG_IGN);   /* a command that ends before it read its input is only a failed command */
+	bool *shared = mmap(NULL, sizeof(bool), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	if (shared == MAP_FAILED) {
+		perror("cig-install");
+		return 1;
+	}
+	s.disk_changed = shared;
 	umask(022);   /* system files are world-readable, whatever the caller's umask (cig's profile: 027) */
 	settings(&s);
 	if (getenv("CIG_INSTALL_DEMO"))
 		LOG = WORKDIR "/install.log";   /* demo/testing: never touches the real log */
-	if (argc == 3 && !strcmp(argv[1], "--answers")) {
+	bool check = argc == 3 && !strcmp(argv[1], "--check");
+	if (check || (argc == 3 && !strcmp(argv[1], "--answers"))) {
 		preflight(&s);
 		s.ncomp = load_components(s.share, &s.comps, &s.base);
 		drop_sets(&s);
 		look(&s);
-		return install_answers(&s, argv[2]);
+		return install_answers(&s, argv[2], check);
 	}
 	if (argc != 1) {
-		fputs("usage: cig-install [--answers <file>]\n", stderr);
+		fputs("usage: cig-install [--answers <file> | --check <file>]\n", stderr);
 		return 2;
 	}
 	preflight(&s);
@@ -1055,7 +1158,7 @@ int main(int argc, char **argv)
 	/* the sections one after the other, from the first: finishing one opens the next, up to
 	 * Install (never started by itself); Esc goes to the main menu, which lists them all */
 	int sel = 0;
-	bool walk = true;
+	bool walk = true, changed = false;
 	for (;;) {
 		if (walk && sel < 8) {
 			if (do_section(&s, (enum section)sel))
@@ -1065,7 +1168,9 @@ int main(int argc, char **argv)
 			continue;
 		}
 		walk = false;
-		char *v[10];
+		char *v[11];
+		/* asked once before the sections; here to change it (a mistyped password) */
+		int wifi = file_exists("/sys/class/net/wlan0");
 		char *pk = selected(&s), *fw = xstrdup("");
 		for (int i = 0; i < s.ndrv; i++)
 			if (s.drvs[i].on) {
@@ -1087,18 +1192,24 @@ int main(int argc, char **argv)
 		                 s.generic_kernel ? "generic" : "compiled for this machine",
 		                 s.rollback ? ", updates keep the old versions" : "");
 		v[7] = libre_value(&s);
-		v[8] = xstrdup("");
+		v[8] = xstrdup(wifi ? *s.ssid ? s.ssid : "not set" : "");
 		v[9] = xstrdup("");
-		static const char *const items[] = { "Disk", "Identity", "Components", "Alpine packages",
-		                                     "Hardware, network", "Security", "Build", "Libre-meter", "Install",
-		                                     "Quit without changes" };
+		v[10] = xstrdup("");
+		const char *items[11] = { "Disk", "Identity", "Components", "Alpine packages",
+		                          "Hardware, network", "Security", "Build", "Libre-meter", "WiFi network" };
+		items[8 + wifi] = "Install";
+		items[9 + wifi] = changed ? "Quit" : "Quit without changes";
 		char *title = xasprintf("cig %s - choose a section, Install when everything is set", s.version);
-		int c = ui_menu(title, NULL, items, (const char *const *)v, 10, &sel);
+		int c = ui_menu(title, NULL, items, (const char *const *)v, 10 + wifi, &sel);
 		free(title);
-		for (int i = 0; i < 10; i++)
+		for (int i = 0; i < 11; i++)
 			free(v[i]);
 		free(fw);
-		switch (c) {
+		if (wifi && c == 8) {
+			do_section(&s, SEC_WIFI);
+			continue;
+		}
+		switch (c > 8 ? c - wifi : c) {
 		case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7:
 			if (do_section(&s, (enum section)c)) {   /* then on to the next, unless left with Esc */
 				sel = c + 1;
@@ -1121,21 +1232,18 @@ int main(int argc, char **argv)
 				puts("demo: would install now");
 				return 0;
 			}
-			do_install(&s);
-			{
-				char *m = xasprintf("cig %s is installed on /dev/%s.\n\n%s%sPower off, remove the install "
-				                    "media, and boot from that disk.", s.version, s.disk, s.warnings,
-				                    *s.warnings ? "\n" : "");
-				ui_msg("Installed", m);
-				free(m);
-			}
-			ui_end();
-			return 0;
-		case 9: case -1:
-			if (ui_yesno("Quit", "Quit without changes?", true)) {
+			if (install_apart(&s, true) == 0) {
 				ui_end();
-				puts("Nothing was changed.");
 				return 0;
+			}
+			changed |= *s.disk_changed;   /* and back to the menu, to try again */
+			break;
+		case 9: case -1:
+			if (ui_yesno("Quit", changed ? "Quit? The disk was changed, but no working system is on it."
+			                             : "Quit without changes?", true)) {
+				ui_end();
+				puts(changed ? "cig is not installed." : "Nothing was changed.");
+				return changed;
 			}
 			break;
 		}
