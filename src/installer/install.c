@@ -479,7 +479,7 @@ static void efi_boot_entry(struct state *s, const struct part *esp)
 /* how to join a WiFi network after the first boot, for the notes on the last screen */
 static const char *wifi_later(bool iwd)
 {
-	return target_has("/usr/bin/cig-wifi") ? ": cig-wifi" : iwd ? ": iwctl" : ", as root:\n"
+	return iwd ? ": iwctl" : ", as root:\n"
 	       "  wpa_passphrase \"<network>\" >> /etc/wpa_supplicant/wpa_supplicant.conf\n"
 	       "  (type the password, Enter), then: sv restart wpa_supplicant";
 }
@@ -495,7 +495,7 @@ static char *wifi_block(struct state *s, bool in_target)
 	char *net = capture_input(in_target ? chr : live, in);
 	memset(in, 0, strlen(in));
 	free(in);
-	char *b = wpa_block(s->ssid, s->psk, net, false);
+	char *b = wpa_block(s->ssid, s->psk, net);
 	free(net);
 	return b;
 }

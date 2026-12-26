@@ -519,12 +519,11 @@ never ticked by default, in a Privacy category of the installer's component scre
   privacy tools; packages from Alpine carry a small "alpine" label wherever the installer lists them.
 - Maintenance: Tor has frequent security releases, so its recipe has to follow within days.
 
-**0.7.0: a menu for WiFi** (issue #4; decided 2026-12-26: no NetworkManager, an nmtui-like menu of cig's own; built,
-`src/wifi`, package `cig-wifi`)
-- Looks like the installer and uses its screens and network code; for wpa_supplicant and iwd; only for `wheel`,
-  through doas, nothing setuid.
-- Tested against simulated access points (mac80211_hwsim and hostapd): WPA2, WPA3, open and hidden networks,
-  wrong passwords, switching, forgetting. Not yet on real hardware.
+**0.7.0: WiFi after the installation** (issue #4)
+- `wpa_cli`, upstream's own program, which is installed with WiFi anyway; the steps are in the README. A menu of cig's
+  own (`cig-wifi`) was built and taken out again before its release (decided 2026-12-26: fewer `cig-` commands).
+- The steps are tested against simulated access points (mac80211_hwsim and hostapd): WPA2, WPA3, open and hidden
+  networks, a wrong password, switching, after a restart. Not yet on real hardware.
 
 **0.7.0: KDE Plasma as an option** (developer, 2026-12-25/26; `packages/plasma`, `packages/elogind`,
 `alpine-sets`, [`docs/plasma.md`](docs/plasma.md))

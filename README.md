@@ -175,16 +175,13 @@ lib/                cigbuild's shared code (recipes, build styles, hardware dete
 src/smoke/          smoke, the package manager (C; package cig-tools)
 src/installer/      cig-install, the installer (C, ncurses; package cig-installer, media only);
                     test/run.sh checks the partition logic against reference results
-src/wifi/           cig-wifi, the WiFi menu (C, ncurses; package cig-wifi); its screens and
-                    network code are the installer's
 src/pixel/          pixel, terminal animations (C; package pixel)
 src/clock/          clock, the time in large digits for the terminal (C; package clock)
 src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools);
                     glycin.c starts GNOME's image loaders shut in (docs/alpine.md)
 packages/<name>/    one recipe per package (+ files/ for extra files)
 man/                cig's manual pages (mdoc): cig(7), smoke(8), cigbuild(8), cig-recipe(5),
-                    pledge(1), pledge(5) (cig-tools), cig-install(8) (cig-installer) and
-                    cig-wifi(8) (cig-wifi)
+                    pledge(1), pledge(5) (cig-tools) and cig-install(8) (cig-installer)
 assets/             logos and banners (ASCII and braille), with their size and colour rules
 scripts/            bootstrap, the install media (build-media.sh), release signing and VM helpers
 VERSION             the cig release (see "Versions")
@@ -538,19 +535,30 @@ ln -s /etc/sv/udhcpc-usb0 /etc/service/     # do it at every boot
 ```
 
 `wlan0` is there but nothing connects: the system has no saved WiFi network (none was chosen in the
-installer). With the component `cig-wifi` (Network; or `smoke add cig-wifi`, new in 0.7.0) there is a menu:
-run `cig-wifi`, pick the network, type its password. It works with wpa_supplicant and with iwd, for users in
-`wheel`. By hand, as root:
+installer). Start `doas wpa_cli` and type, one line at a time (messages in between are normal):
 
 ```
-wpa_passphrase "network name" >> /etc/wpa_supplicant/wpa_supplicant.conf   # then type the password, Enter
-sv restart wpa_supplicant
-wpa_cli status                   # wpa_state=COMPLETED: connected; ip_address= follows
+scan
+scan_results                                  # a few seconds later: the networks in range
+add_network                                   # answers with a number, 0 for the first: use it below
+set_network 0 ssid "network name"             # with the quotes; the name is case-sensitive
+set_network 0 psk "password"
+set_network 0 key_mgmt WPA-PSK SAE            # WPA2 and WPA3
+set_network 0 ieee80211w 1
+enable_network 0                              # CTRL-EVENT-CONNECTED: connected; the address follows by itself
+save_config                                   # only now it is kept for the next start
+quit
 ```
 
-The name is case-sensitive, and the password is not asked for: the command just waits for it. A network
-that is WPA3 only also needs three lines inside its `network={ }` block: `key_mgmt=SAE`, `ieee80211w=2`
-and `sae_password="the password"`.
+- Without a password: `set_network 0 key_mgmt NONE` instead of the three lines from `psk` on.
+- A network that hides its name also needs `set_network 0 scan_ssid 1`.
+- `pre-shared key may be incorrect`: the password is wrong; set `psk` again, then `enable_network 0`.
+- Later: `list_networks` shows the saved ones, `remove_network <number>` and `save_config` forget one, `status`
+  shows the connection and its address.
+- `select_network <number>` changes to another one by switching the rest off. To keep them for the next start, do
+  not `save_config` after it, or type `enable_network all` first.
+
+Type the password only inside `wpa_cli`, not behind it on the command line, or the shell's history keeps it.
 With iwd installed instead: `iwctl station wlan0 connect "network name"`.
 
 No `wlan0` usually means the WiFi chip's firmware is missing: `dmesg | grep -i firmware` (as root) names

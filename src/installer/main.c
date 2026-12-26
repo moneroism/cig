@@ -264,7 +264,7 @@ static void wifi_screen(struct state *s)
 	char ssid[64] = "", shown[136] = "";
 	for (int sel = 0;;) {
 		ui_wait("Network: WiFi", "Looking for WiFi networks (up to 10 seconds)...");
-		int n = wifi_scan("wlan0", nets, WIFI_MAX, false);
+		int n = wifi_scan("wlan0", nets, WIFI_MAX);
 		const char **items = xmalloc((size_t)(n > 0 ? n + 2 : 2) * sizeof(char *));
 		const char **values = xmalloc((size_t)(n > 0 ? n + 2 : 2) * sizeof(char *));
 		int k = 0;

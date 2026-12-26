@@ -14,8 +14,6 @@
 static FILE *trace_f;
 static bool active;   /* ncurses started; without it (--answers) messages are plain text */
 
-const char *ui_name = "cig installer";
-
 void ui_init(void)
 {
 	active = true;
@@ -83,7 +81,7 @@ static int key(void)
 		errno = 0;
 	if (k == ERR) {   /* the terminal is gone (and SIGHUP ignored): nobody can answer any more */
 		ui_end();
-		fprintf(stderr, "%s: no terminal to read keys from\n", ui_name);
+		fputs("cig installer: no terminal to read keys from\n", stderr);
 		exit(1);
 	}
 	if (k == '\r')
@@ -107,7 +105,7 @@ static int frame(const char *title)
 {
 	erase();
 	attron(COLOR_PAIR(2) | A_BOLD);
-	mvprintw(0, 1, "%s", ui_name);
+	mvprintw(0, 1, "cig installer");
 	attroff(A_BOLD);
 	mvhline(1, 0, ACS_HLINE, COLS);
 	attroff(COLOR_PAIR(2));
