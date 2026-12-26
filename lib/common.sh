@@ -1149,6 +1149,8 @@ pkg_latest() {
     local e url repo cand best
     load_recipe "$1"
     [ -z "$split_from" ] || { echo "$name $version $version current"; return; }   # $split_from is looked up itself
+    # Alpine's: compared with Alpine's index instead, all at once (alpine_refresh); hundreds with a desktop program
+    [ -z "$alpine_sum" ] || { echo "$name $version $version current"; return; }
     e=$(echo $source | cut -d' ' -f1); url=$(src_url "$e")
     case "${upstream:-}" in
         *.git|https://git.sr.ht/*) repo=$upstream ;;

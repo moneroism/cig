@@ -94,10 +94,18 @@ alpine_index() {
     gz_split "$d/APKINDEX.tar.gz" 2 "$d/idx" || die "Alpine $repo index: not two gzip streams"
     alpine_sig "$d/idx.0" "$d/idx.1" "Alpine $ALPINE_BRANCH $repo index"
     gzip -dc "$d/idx.1" | tar -xOf - APKINDEX > "$d/APKINDEX.new" || die "Alpine $repo index: cannot unpack"
+    # an old index is validly signed too: served again it would keep old packages. Its age is that
+    # of the last package built in it
+    if [ -s "$d/APKINDEX" ] && [ "$(alpine_newest "$d/APKINDEX.new")" -lt "$(alpine_newest "$d/APKINDEX")" ]; then
+        rm -f "$d/APKINDEX.new" "$d"/idx.* "$d/APKINDEX.tar.gz"
+        die "Alpine $ALPINE_BRANCH $repo: the server has an older index than the one checked before: refused (try again later)"
+    fi
     chmod 644 "$d/APKINDEX.new" && mv "$d/APKINDEX.new" "$d/APKINDEX"
     rm -f "$d"/idx.* "$d/APKINDEX.tar.gz"
     ALPINE_FRESH[$repo]=1
 }
+
+alpine_newest() { awk '/^t:/ { t = substr($0, 3) + 0; if (t > m) m = t } END { printf "%d\n", m }' "$1"; }
 
 # alpine_map: next to a verified index, one line per name and per thing provided:
 # "P:<name> <first line> <last line>" and "p:<what> ...". Reading the whole index (28,000
@@ -343,8 +351,8 @@ EOF
 # apart_loader_recipe: alpine-app-loader, the folder's loader (cig's musl under another name) and
 # its library list
 apart_loader_recipe() {
-    mkdir -p "$CIG_VAR/local/packages/alpine-app-loader"
-    cat > "$CIG_VAR/local/packages/alpine-app-loader/recipe" <<EOF
+    mkdir -p "${ALPINE_OUT:-$CIG_VAR/local/packages}/alpine-app-loader"
+    cat > "${ALPINE_OUT:-$CIG_VAR/local/packages}/alpine-app-loader/recipe" <<EOF
 # alpine-app-loader - what Alpine's desktop programs start with (lib/alpine.sh, docs/alpine.md)
 name=alpine-app-loader
 version=1
@@ -455,10 +463,10 @@ alpine_uncircle() {   # "name dep dep ..." a line, on stdin; the same, without c
 alpine_settle() {
     local n deps r file2
     while read -r n deps; do
-        r="$CIG_VAR/local/packages/$n/recipe"
+        r="${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe"
         sed -i "s|^depends=.*|depends=\"$deps\"|" "$r"
         # packed earlier, when this system had other libraries: the package must name today's
-        file2="$CIG_VAR/pkgs/$n-$(sed -n 's/^version=//p' "$r")-1.tar.gz"
+        file2="$CIG_VAR/pkgs/$n-$(sed -n 's/^version=//p' "$r")-$ALPINE_REL.tar.gz"
         if [ -f "$file2" ] && [ "$(tar -xzOf "$file2" ./.PKGINFO | sed -n 's/^depends="\(.*\)"$/\1/p')" != "$deps" ]; then
             rm -f "$file2" "$file2.sha256"
         fi
@@ -466,6 +474,16 @@ alpine_settle() {
 }
 
 ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=
+ALPINE_OUT=   # where recipes are written; empty: $CIG_VAR/local/packages
+# the rel of what is imported: higher when cig places Alpine's files in another way, so that
+# smoke update puts the same version in again. 2: the folder of their own (0.6.2)
+ALPINE_REL=2
+# alpine_checked <name> <C: value> <apk>: this very file passed all checks when an earlier import
+# wrote its recipe (hundreds for a desktop program; the build checks each again)
+alpine_checked() {
+    local r="$CIG_VAR/local/packages/$1/recipe"
+    [ -f "$r" ] && grep -qxF "alpine_sum=\"$2\"" "$r" && grep -qxF "sha256=\"$(sha256sum "$3" | cut -d' ' -f1)\"" "$r"
+}
 # alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
 alpine_import() {
     local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra
@@ -491,7 +509,8 @@ alpine_import() {
         fetch "$url" "$CIG_VAR/sources/$file" || die "download failed: $url"
     fi
     t=$(mktemp -d)
-    if ! (alpine_unpack "$CIG_VAR/sources/$file" "$C" "$t/files"); then
+    if [ "$P" != "$ALPINE_TOP" ] && alpine_checked "$(alpine_name "$P")" "$C" "$CIG_VAR/sources/$file"; then :
+    elif ! (alpine_unpack "$CIG_VAR/sources/$file" "$C" "$t/files"); then
         rm -rf "$t" "$CIG_VAR/sources/$file"
         die "$file failed its checks: deleted"
     fi
@@ -570,8 +589,8 @@ alpine_import() {
     deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
 
     ALPINE_DEPS[$n]=$deps
-    mkdir -p "$CIG_VAR/local/packages/$n"
-    cat > "$CIG_VAR/local/packages/$n/recipe" <<EOF
+    mkdir -p "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n"
+    cat > "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe" <<EOF
 # $n - $T
 # Imported from Alpine Linux by cigbuild alpine ($(date -u +%Y-%m-%d)): $P $V, Alpine $ALPINE_BRANCH
 # $repo, x86_64. Alpine's build, not compiled here. Checked: the index's signature, the
@@ -579,6 +598,7 @@ alpine_import() {
 # for a newer version.
 name=$n
 version=${V//-/_}
+rel=$ALPINE_REL
 license="$L"
 source="$file::$url"
 sha256="$sum"
@@ -600,8 +620,59 @@ EOF
         [ "$P" != "$ALPINE_TOP" ] || echo "    apart_programs"
         echo "}"
         [ "$P" != "$ALPINE_TOP" ] || apart_caches
-    fi >> "$CIG_VAR/local/packages/$n/recipe"
+    fi >> "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe"
     info "$n: recipe $CIG_VAR/local/packages/$n/recipe (depends: ${deps:-nothing})"
+}
+
+# alpine_outdated: "<package> <installed> <Alpine's>" for each installed one that Alpine's index has
+# in another version or that an older cig placed; "-" as Alpine's: it is no longer there. The
+# index is signed and never older than the last one, so another version is the one to have
+alpine_outdated() {
+    local r idx=()
+    for r in $ALPINE_REPOS; do idx+=("$CIG_VAR/alpine/$ALPINE_BRANCH/$r/APKINDEX"); done
+    awk -v rel="$ALPINE_REL" '
+        /^P:/ { p = tolower(substr($0, 3)) }
+        /^V:/ { if (!(p in v)) { v[p] = substr($0, 3); gsub(/-/, "_", v[p]) } }
+        FILENAME ~ /INVENTORY$/ && /^alpine-/ && $1 != "alpine-app-loader" {
+            n = substr($1, 8)
+            if (!(n in v) && n ~ /^app-/) n = substr(n, 5)
+            else if (n ~ /^app-/ && substr(n, 5) in v) n = substr(n, 5)
+            if (!(n in v)) print $1, $2, "-"
+            else if ($2 != v[n] "-" rel) print $1, $2, v[n] "-" rel
+        }' "${idx[@]}" "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"
+}
+
+# alpine_refresh [--check]: for smoke update. The recipes of the installed programs from Alpine as
+# Alpine has them today; smoke then updates what differs. A program that cannot be read any more
+# (gone from Alpine) keeps the recipes it has
+alpine_refresh() {
+    local r p top list out keep=
+    for r in $ALPINE_REPOS; do alpine_index "$r"; done
+    list=$(alpine_outdated)
+    if [ -z "$list" ]; then info "programs from Alpine: up to date"; return 0; fi
+    while read -r p r top; do
+        [ "$top" != - ] || warn "$p: no longer in Alpine $ALPINE_BRANCH: it stays as it is and gets no updates"
+    done <<< "$list"
+    if [ "${1:-}" = --check ]; then
+        awk '$3 != "-" { if ($1 ~ /^alpine-app-/) n++; else print "  " $1, $2, "->", $3 }
+             END { if (n) print "  and", n, "of their libraries" }' <<< "$list"
+        return 0
+    fi
+    for top in $(awk '/^alpine-/ && !/^alpine-app-/ && $3 == "explicit" { print substr($1, 8) }' "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"); do
+        p=$(for r in $ALPINE_REPOS; do sed -n 's/^P://p' "$CIG_VAR/alpine/$ALPINE_BRANCH/$r/APKINDEX"; done |
+            awk -v n="$top" 'tolower($0) == n { print; exit }')
+        [ -n "$p" ] || continue
+        # beside the recipes in use: all of a program's are taken over, or none
+        mkdir -p "$CIG_VAR/local"; out=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
+        if ( ALPINE_OUT=$out ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$p ALPINE_DEPS=()
+             alpine_import "$p" && alpine_settle "alpine-$top" ); then
+            mkdir -p "$CIG_VAR/local/packages"; cp -R "$out"/. "$CIG_VAR/local/packages/"
+        else
+            keep="$keep alpine-$top"
+        fi
+        rm -rf "$out"
+    done
+    [ -z "$keep" ] || warn "not read (above), they stay as they are:$keep"
 }
 
 alpine_main() {
@@ -614,6 +685,7 @@ alpine_main() {
         done
         return 0
     fi
+    if [ "$1" = --refresh ]; then shift; alpine_refresh "$@"; return; fi
     for p in "$@"; do
         ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$p ALPINE_DEPS=()
         alpine_import "$p"

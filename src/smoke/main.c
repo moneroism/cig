@@ -506,6 +506,8 @@ static bool fetch_all(struct strv *order, bool yes)
 		struct strv deps = { 0 }, more = { 0 };
 		if (!f)
 			die("no recipe for %s, nothing changed", n);
+		if (!is_file(f) && starts_with(n, "alpine-"))   /* packed here, from Alpine's package */
+			free(pkgfile_of(n, true));
 		if (!is_file(f)) {
 			prebuilt_get(n, f);
 			if (is_file(f))
@@ -935,11 +937,43 @@ static void sync_repo(bool check)
 	info("planning with the recipes of %s", dir);
 }
 
+/* programs from Alpine: their local recipes as Alpine's signed index has them today (cigbuild alpine
+ * --refresh), so that this update finds the new versions like any package's. Without a network
+ * they stay as they are */
+static void refresh_alpine(const struct strv *names, bool check)
+{
+	bool any = false;
+	for (size_t i = 0; i < names->n && !any; i++)
+		any = starts_with(names->v[i], "alpine-");
+	if (!any)
+		return;
+	char *argv[] = { (char *)CIGBUILD, "alpine", "--refresh", check ? "--check" : NULL, NULL };
+	if (run(argv, -1) != 0)
+		warn("programs from Alpine could not be checked (above): they stay as they are");
+}
+
+static bool run_hook(const char *name);
+/* a program's setup reads what all of them share (GTK's settings, which program opens what):
+ * again when one of its libraries was updated and the program itself was not */
+static void alpine_setup(const struct strv *went)
+{
+	bool lib = false;
+	for (size_t i = 0; i < went->n && !lib; i++)
+		lib = starts_with(went->v[i], "alpine-app-");
+	for (size_t i = 0; lib && i < inv_count(); i++) {
+		const char *n = inv_at(i)->name;
+		if (starts_with(n, "alpine-") && !starts_with(n, "alpine-app-") && !sv_has(went, n) && !run_hook(n))
+			warn("%s: setup failed (run: smoke hooks %s)", n, n);
+	}
+}
+
 /* what changed in a package's recipe folder (recipe, files/) since the installed build: the
  * folder that build kept (.meta/RECIPE), or, for a build from before smoke kept them, the
  * installed cig-tools' one */
 static void recipe_diff(const char *name)
 {
+	if (starts_with(name, "alpine-"))   /* written by cigbuild: only Alpine's version and checksums differ */
+		return;
 	const struct inv_ent *e = inv_get(name);
 	char *newr = recipe_path(name), *newd = dir_name(newr);
 	char *old = xasprintf("%s/%s/%s/.meta/RECIPE", PKGROOT, name, e->folder);
@@ -983,13 +1017,17 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	if (!local && !repo_from_env && !*ROOT)
 		sync_repo(check);
 	for (int i = 0; i < argc; i++) {
-		if (!inv_get(argv[i]))
+		char *n = installed_name(argv[i]);
+		if (!inv_get(n))
 			die("%s is not installed", argv[i]);
-		sv_push(&names, argv[i]);
+		sv_push(&names, n);
+		free(n);
 	}
 	if (!argc)
 		for (size_t i = 0; i < inv_count(); i++)
 			sv_push(&names, inv_at(i)->name);
+	if (!local && !*ROOT)
+		refresh_alpine(&names, check);
 	/* the recipes of these and of everything they need, at once */
 	plan_load(&names, compile != NO);
 	if (argc) {   /* what they need is updated with them: a newer build expects the newer library */
@@ -1073,11 +1111,24 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		return 0;
 	}
 	puts("Recipes newer than what is installed:");
+	size_t libs = 0, ours = 0;   /* Alpine's libraries for its programs are many: counted */
 	for (size_t i = 0; i < todo.n; i++)
-		printf("  %-22s %s -> %s\n", todo.v[i], from.v[i], to.v[i]);
-	for (size_t i = 0; i < going.n; i++)
-		if (!sv_has(&todo, going.v[i]))
+		if (starts_with(todo.v[i], "alpine-app-"))
+			libs++;
+		else
+			printf("  %-22s %s -> %s\n", todo.v[i], from.v[i], to.v[i]);
+	for (size_t i = 0; i < going.n; i++) {
+		if (!starts_with(going.v[i], "alpine-"))
+			ours++;
+		if (sv_has(&todo, going.v[i]))
+			continue;
+		if (starts_with(going.v[i], "alpine-app-"))
+			libs++;
+		else
 			printf("  %-22s new, needed by them: %s\n", going.v[i], plan_version(going.v[i]));
+	}
+	if (libs)
+		printf("  and %zu of the libraries that programs from Alpine bring along\n", libs);
 	puts("-- what changed in them");
 	for (size_t i = 0; i < todo.n; i++)
 		recipe_diff(todo.v[i]);
@@ -1087,6 +1138,8 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	}
 
 	/* 3. how, and whether */
+	if (!ours)
+		compile = NO;   /* only Alpine's, which are never compiled here */
 	if (compile == ASK)
 		compile = yes || ask_yn("Compile the updates on this device?", true) ? YES : NO;
 	if (compile == YES && !*ROOT && !in_path("cc"))
@@ -1123,6 +1176,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	}
 	claims_coming(NULL, 0, false);
 	pending_end();
+	alpine_setup(&going);
 	rollback_finished();
 	info("%zu package(s) updated", todo.n);
 	if (rollback_on())

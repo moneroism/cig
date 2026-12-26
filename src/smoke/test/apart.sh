@@ -123,6 +123,22 @@ printf 'Terminal=true\n' >> "$F/usr/share/applications/p.desktop"
 alpine_desktop "$F"; is "a terminal program is none" $? 1
 sum=$(cd "$R" && find . -type f -exec sha256sum {} + | sort | sha256sum); "$SMOKE" _apart "$R" /lib/alpine/lib/ld.so
 is "a second time changes nothing" "$? $(cd "$R" && find . -type f -exec sha256sum {} + | sort | sha256sum)" "0 $sum"
+# smoke update: what Alpine has in another version, or an older cig placed (rel)
+upd() (
+    CIG_VAR=$T/up SMOKE_ROOT=$T/upr ALPINE_REPOS="main community" ALPINE_BRANCH=v0
+    rm -rf "$CIG_VAR" "$SMOKE_ROOT"; mkdir -p "$CIG_VAR/alpine/v0/main" "$CIG_VAR/alpine/v0/community" "$SMOKE_ROOT/usr/pkg"
+    printf 'P:qt\nV:6-r1\nt:50\n\nP:app-x\nV:1-r0\nt:90\n\n' > "$CIG_VAR/alpine/v0/main/APKINDEX"
+    printf 'P:Prog\nV:2.0-r3\nt:70\n\nP:qt\nV:9-r9\nt:1\n\n' > "$CIG_VAR/alpine/v0/community/APKINDEX"
+    printf '%s\n' "$@" > "$SMOKE_ROOT/usr/pkg/INVENTORY"
+    alpine_outdated | tr '\n' ';'
+)
+R2=$ALPINE_REL
+is "update: nothing to do" "$(upd "alpine-prog 2.0_r3-$R2 explicit" "alpine-app-qt 6_r1-$R2 dependency" "alpine-app-loader 1-1 dependency" "musl 1-1 explicit")" ""
+is "update: another version, the first repository's" "$(upd "alpine-prog 1.9_r0-$R2 explicit" "alpine-app-qt 5_r0-$R2 dependency")" "alpine-prog 1.9_r0-$R2 2.0_r3-$R2;alpine-app-qt 5_r0-$R2 6_r1-$R2;"
+is "update: the same version placed by an older cig" "$(upd "alpine-prog 2.0_r3-1 explicit")" "alpine-prog 2.0_r3-1 2.0_r3-$R2;"
+is "update: gone from Alpine" "$(upd "alpine-old 1_r0-$R2 explicit")" "alpine-old 1_r0-$R2 -;"
+is "update: a package whose own name starts with app-" "$(upd "alpine-app-x 1_r0-$R2 explicit")" ""
+upd "x 1 1" > /dev/null; is "the age of an index" "$(alpine_newest "$T/up/alpine/v0/main/APKINDEX")" 90
 ("$SMOKE" _apart "$R" /lib/other/ld.so) 2> /dev/null; is "another loader on top is refused" $? 1
 "$SMOKE" _apart "$R" /a/path/that/is/too/long/for/it 2> /dev/null; is "a loader's path too long" $? 1
 echo "$ok of $n passed"; [ $ok = $n ]
