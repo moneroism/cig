@@ -375,6 +375,12 @@ EOF
         mv "$R/share/applications" "$DEST/usr/share/"
         # started by its command, and not through D-Bus (GNOME's: no service of theirs is installed)
         sed -i -e "s,^\(Try\)\{0\,1\}Exec=/usr/bin/,\1Exec=," -e /^DBusActivatable=/d "$DEST"/usr/share/applications/*.desktop
+        # Firefox's name the program in its folder (/usr/lib/firefox/firefox): its command, too, which
+        # knows where the libraries are and keeps it in its box
+        for f in "$DEST"/usr/bin/*; do
+            [ -f "$f" ] || continue
+            sed -i "s,^\(\(Try\)\{0\,1\}Exec=\)/usr/lib/[^ ]*/${f##*/}\( \|\$\),\1${f##*/}\3," "$DEST"/usr/share/applications/*.desktop
+        done
         for f in "$R"/share/kglobalaccel/*.desktop; do   # KDE's shortcuts (Dolphin: Meta+E): the same files
             [ ! -L "$f" ] || ln -sfn "/usr/share/applications/${f##*/}" "$f"
         done

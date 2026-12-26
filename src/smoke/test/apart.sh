@@ -26,6 +26,8 @@ printf '#!/bin/sh\nexec /usr/lib/app/prog /usr/share/y /usr/local/z "$@"\n' > "$
 mkdir -p "$F/usr/share/own" "$F/usr/share/thumbnailers"; printf 'TryExec=/usr/bin/th\nExec=/usr/bin/th %%u\n' > "$F/usr/share/thumbnailers/t.thumbnailer"
 echo 'Exec=/usr/libexec/loader' > "$F/usr/share/glycin-loaders/2/conf.d/a.conf"
 printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\nDBusActivatable=true\n' > "$F/usr/share/applications/p.desktop"
+# Firefox's: the program in its folder, not its command
+printf '[Desktop Action new]\nExec=/usr/lib/app/prog --new\n[Desktop Action helper]\nExec=/usr/lib/app/helper\n' >> "$F/usr/share/applications/p.desktop"
 ln "$F/usr/bin/prog" "$F/usr/bin/prog2"   # one file, two names (unzip, zipinfo)
 mkdir -p "$F/usr/share/app"; printf '#!/usr/bin/gjs -m\nf({prefix: %s, libdir: "/usr/lib", x: %s})\n' "'/usr'" "'/usr/local'" > "$F/usr/share/app/js"; chmod 755 "$F/usr/share/app/js"
 ln -s ../share/app/js "$F/usr/bin/js"; printf '#!/usr/bin/env python3\n' > "$F/usr/bin/py"; chmod 755 "$F/usr/bin/py"
@@ -108,7 +110,8 @@ circle() { printf 'top b lib\nb c lib\nc d\nd b lib\nlib\n' | alpine_uncircle to
 is "a circle" "$(circle | tr '\n' ';')" "top b lib c d;b lib;c;d lib;lib;"
 is "a circle, asked from another side" "$(printf 'a d\nd b lib\nc d\nb c lib\nlib\n' | alpine_uncircle a | sort | tr '\n' ';')" "a d c b;b lib;c;d lib;lib;"
 is "no circle" "$(printf 'a b c\nb c\nc\n' | alpine_uncircle a | tr '\n' ';')" "a b c;b c;c;"
-is "menu entry" "$(grep -c '^\(Try\)\{0,1\}Exec=prog' "$DEST/usr/share/applications/p.desktop")" 2
+is "menu entry" "$(grep -c '^\(Try\)\{0,1\}Exec=prog\( %u\)\{0,1\}$' "$DEST/usr/share/applications/p.desktop")" 2
+is "menu entry that names the program in its folder" "$(grep '^Exec=.*\(new\|helper\)' "$DEST/usr/share/applications/p.desktop" | tr '\n' ';')" "Exec=prog --new;Exec=/usr/lib/app/helper;"
 is "not through D-Bus" "$(grep -c DBusActivatable "$DEST/usr/share/applications/p.desktop")" 0
 # which program opens a file: the list GNOME's programs read
 eval "$(apart_caches)"; mkdir -p "$T/m"; printf '[Desktop Entry]\nMimeType=image/png;image/jpeg;image/png\n[Desktop Action new]\nMimeType=text/x-no;\n' > "$T/m/a.desktop"
