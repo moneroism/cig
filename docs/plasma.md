@@ -23,17 +23,17 @@ The rest of cig does without these. They come with Plasma because it does not wo
 | D-Bus system bus | Plasma's parts talk over it | cig |
 | elogind | gives KWin the screen, keyboard and mouse; ends the session | cig, from source |
 | PAM | SDDM and the lock screen check the password with it | Alpine |
-| polkit | asks for the password when a program wants something only an administrator may do | Alpine |
+| polkit | decides what a program may ask of a system service: whoever sits at the screen may shut down or suspend | Alpine |
 | UPower | battery in the panel | Alpine |
-| PipeWire, WirePlumber | sound and screen sharing; started with the session | Alpine |
+| PipeWire, WirePlumber | sound, the volume control and screen sharing; started with the session | Alpine |
 
-**Two more setuid programs**, both cig's own and a few lines long (`packages/plasma/files/suid.c`). Each clears its
-environment, closes the caller's files and starts one fixed helper of Alpine's:
+**Nothing setuid.** The lock screen asks `/usr/sbin/unix_chkpwd` whether the password is right, and that needs to read
+`/etc/shadow`. It does so with the group `shadow`, which has no members and may read this one file (`root:shadow`, 0640;
+Debian does the same). It never is root. cig's part is a few lines (`packages/plasma/files/chkpwd.c`): it clears the environment,
+closes the caller's files and starts Alpine's helper. Alpine's own files are never setuid or setgid on cig.
 
-- `/usr/sbin/unix_chkpwd`: the lock screen asks it whether the user's own password is right.
-- `/usr/lib/polkit-1/polkit-agent-helper-1`: polkit's window asks it whether an administrator's (group `wheel`) is.
-
-Alpine's own files are never setuid on cig.
+polkit has no password window: what needs an administrator is refused. On cig that is nothing you need every day (the
+services that ask do not run here); use `doas` in a terminal.
 
 **Processes stay hidden.** On cig a user sees only their own processes (`hidepid`). polkit must know who asks it, so
 its service, and nobody else, is exempt: the group `polkitd`, which has no members. cig's elogind library has a small
@@ -42,22 +42,24 @@ patch (`hidden-pid1.patch`), because the original finds no session where users d
 ## Settings
 
 - `/etc/sddm.conf.d/`: SDDM. Put your own settings into a file whose name sorts after `cig.conf`.
-- `/etc/pam.d/`: `kde` (lock screen), `polkit-1`. Fingerprint and smartcard readers are not supported; the lock
+- `/etc/pam.d/`: `kde` (lock screen). Fingerprint and smartcard readers are not supported; the lock
   screen does not offer them.
 - To start with the text login instead: `doas rm /etc/service/sddm`. With the link back
   (`doas ln -s /etc/sv/sddm /etc/service/`) SDDM starts again.
 - Logs: `/var/log/sddm`, `/var/log/polkitd`, `/var/log/elogind`, and `~/.local/share/sddm/wayland-session.log`.
+
+Konsole and Dolphin come along, the same packages as from `smoke add` (`alpine-konsole`, `alpine-dolphin`). KDE's shop for
+programs, Discover, does not: `smoke` does that here.
 
 Desktop programs run in their boxes here too ([box.md](box.md)); Plasma's own parts do not.
 
 ## What does not work
 
 - WiFi in Plasma's settings: it needs NetworkManager, which cig does not run. Use `cig-wifi`.
+- Settings for the whole system, which would need an administrator's password: Plasma has no window for it here.
 - Settings that Plasma changes through a root helper of its own over D-Bus, such as battery charge limits: cig has
   no program that starts such helpers.
-- Disks are not mounted by a click (no UDisks).
-- No volume control in the panel.
-- A mouse or keyboard plugged in after logging in is only noticed at the next login.
+- Disks are not mounted by a click, in Dolphin either (no UDisks).
 
 Memory: about 390 MB used at the login screen and 750 MB in Plasma, in a virtual machine without a graphics card
 (dwl: under 100 MB).

@@ -1,22 +1,21 @@
-# plasma - KDE Plasma (Wayland), Alpine's build, with its graphical login (SDDM). This package holds what
-# cig adds: services, the session, and the only two programs that need rights. The rest is
-# alpine-set-plasma (alpine-sets, docs/plasma.md)
+# plasma - KDE Plasma, a complete desktop with a graphical login (SDDM)
+# Alpine's build (alpine-set-plasma: alpine-sets, docs/plasma.md). This package holds what cig adds: services,
+# the session, and the only program with rights of its own (group shadow)
 name=plasma
 version=1
 license="GPL-3.0-or-later"
 source=""
 depends="dbus elogind libudev-zero alpine-set-plasma"
+group="desktop"
 style=custom
 do_build() {
-    ${CC:-cc} $CFLAGS -static -DTARGET='"/usr/lib/alpine/bin/unix_chkpwd"' -o unix_chkpwd "$PKGDIR/files/suid.c"
-    ${CC:-cc} $CFLAGS -static -DTARGET='"/usr/lib/alpine/lib/polkit-1/polkit-agent-helper-1"' -o polkit-agent-helper-1 "$PKGDIR/files/suid.c"
+    ${CC:-cc} $CFLAGS -static -o unix_chkpwd "$PKGDIR/files/chkpwd.c"
 }
 do_install() {
     local a=/usr/lib/alpine f
     cp -R "$PKGDIR/files/etc" "$PKGDIR/files/usr" "$DEST/"
     chmod 755 "$DEST"/etc/sv/*/run "$DEST"/etc/sv/*/log/run "$DEST"/etc/sv/sddm/finish "$DEST"/usr/lib/cig/plasma/{greeter,login,prepare,session}
     install -D -m 755 unix_chkpwd "$DEST/usr/sbin/unix_chkpwd"
-    install -D -m 755 polkit-agent-helper-1 "$DEST/usr/lib/polkit-1/polkit-agent-helper-1"
     # fixed paths in Alpine's programs: Xwayland's, SDDM's
     mkdir -p "$DEST/usr/bin" "$DEST/usr/share/dbus-1/system.d"
     ln -s $a/bin/xkbcomp "$DEST/usr/bin/xkbcomp"
@@ -27,10 +26,11 @@ do_install() {
     done
 }
 post_install() {
-    # cig's files are setuid only where it is meant (docs/plasma.md): the lock screen asks unix_chkpwd whether
-    # the user's own password is right, polkit's window the helper whether an administrator's is
-    chown root:root /usr/sbin/unix_chkpwd /usr/lib/polkit-1/polkit-agent-helper-1
-    chmod 4755 /usr/sbin/unix_chkpwd /usr/lib/polkit-1/polkit-agent-helper-1
+    # the lock screen asks unix_chkpwd whether the user's password is right. Nothing setuid: a group without
+    # members may read /etc/shadow, and only this program has it (docs/plasma.md)
+    grep -q '^shadow:' /etc/group || addgroup -S shadow
+    chgrp shadow /etc/shadow && chmod 640 /etc/shadow || return 1
+    chown root:shadow /usr/sbin/unix_chkpwd && chmod 2755 /usr/sbin/unix_chkpwd || return 1
     grep -q '^polkitd:' /etc/group || addgroup -S polkitd
     grep -q '^polkitd:' /etc/passwd || adduser -S -D -H -h /var/empty -s /usr/sbin/nologin -G polkitd -g polkitd polkitd
     grep -q '^sddm:' /etc/group || addgroup -S sddm

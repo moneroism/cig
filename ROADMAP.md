@@ -529,7 +529,7 @@ never ticked by default, in a Privacy category of the installer's component scre
 **0.7.0: KDE Plasma as an option** (developer, 2026-12-25/26; `packages/plasma`, `packages/elogind`,
 `alpine-sets`, [`docs/plasma.md`](docs/plasma.md))
 - Alpine's build, apart from cig's files; elogind built by cig; PAM, polkit and SDDM only with Plasma.
-- Tested in a VM: login, logout, lock screen and polkit's window (wrong and right password), shutdown, cold boot,
+- Tested in a VM: login, logout, lock screen (wrong and right password), shutdown, cold boot,
   the restored session. Not yet: an installation with it from the ISO, a real graphics card, a laptop
   (brightness keys, battery, suspend), sway and labwc started from SDDM.
 

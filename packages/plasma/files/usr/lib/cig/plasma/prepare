@@ -9,6 +9,9 @@ A=/usr/lib/alpine V=/var/lib/alpine-apps N=$V/plasma.new
 [ -d $A/share/plasma ] || exit 0   # not all there yet
 rm -rf $N; mkdir -p $N/share/dbus-1/services $N/share/applications $N/xdg/autostart $N/lib
 for d in plasma kpackage wallpapers knsrcfiles; do [ ! -d $A/share/$d ] || cp -rL $A/share/$d $N/share/; done
+# a new user's panel: without the button of Discover, KDE's shop for programs, which cig has not got (smoke)
+sed -i 's|^panel.addWidget("org.kde.plasma.icontasks")$|var tasks = panel.addWidget("org.kde.plasma.icontasks"); tasks.currentConfigGroup = ["General"]; tasks.writeConfig("launchers", ["applications:systemsettings.desktop", "preferred://filemanager", "preferred://browser"])|' \
+    $N/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
 F="s,^\(\(Try\)\{0\,1\}Exec=\)/usr/\(bin\|lib\|libexec\)/,\1$A/\3/,"
 for f in $A/share/dbus-1/services/*.service; do sed "$F" "$f" > "$N/share/dbus-1/services/${f##*/}"; done
 for f in $A/share/applications/*.desktop; do sed "$F" "$f" > "$N/share/applications/${f##*/}"; done
