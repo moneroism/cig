@@ -128,6 +128,7 @@ static void geometry(struct layout *l, uint64_t sect, uint64_t total)
 	l->align = 1048576 / sect;
 	l->first = l->align;
 	l->last = total - 2 - 16384 / sect;   /* backup GPT: header + 16 KiB of entries */
+	l->total = total;
 }
 
 void layout_clear(struct layout *l, const char *disk, uint64_t sect, uint64_t total)
@@ -145,7 +146,7 @@ void layout_clear(struct layout *l, const char *disk, uint64_t sect, uint64_t to
 
 void layout_copy(struct layout *dst, const struct layout *src)
 {
-	layout_clear(dst, src->disk, src->sect, src->last + 2 + 16384 / src->sect);
+	layout_clear(dst, src->disk, src->sect, src->total);
 	*dst = *src;
 	dst->header = src->header ? xstrdup(src->header) : NULL;
 	for (int i = 0; i < src->n; i++)
@@ -183,6 +184,40 @@ void layout_del(struct layout *l, int i)
 	l->n--;
 }
 
+bool mount_ok(const char *path)
+{
+	static const char *const under[] = { "/mnt/", "/media/", "/srv/", "/home/" };
+	size_t n = strlen(path);
+	if (n >= sizeof(((struct part *)0)->mount) || strspn(path, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-") != n ||
+	    strstr(path, "//") || strstr(path, "/.") || (n && path[n - 1] == '/'))
+		return false;
+	if (!strcmp(path, "/srv") || !strcmp(path, "/data"))
+		return true;
+	for (size_t i = 0; i < sizeof(under) / sizeof(*under); i++)
+		if (!strncmp(path, under[i], strlen(under[i])))
+			return true;
+	return false;
+}
+
+const char *type_name(const char *type)
+{
+	static const struct { const char *type, *name; } t[] = {
+		{ "E3C9E316-0B5C-4DB8-817D-F92DF00215AE", "Microsoft reserved" },
+		{ "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", "Windows data" },
+		{ "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC", "Windows recovery" },
+		{ "E6D6D379-F507-44C2-A23C-238F2A3DF928", "Linux LVM" },
+		{ "CA7D7CCB-63ED-4C53-861C-1742536059CC", "Linux encrypted" },
+		{ "A19D880F-05FC-4D3B-A006-743F0F84911E", "Linux RAID" },
+		{ "21686148-6449-6E6F-744E-656564454649", "BIOS boot" },
+		{ "7C3457EF-0000-11AA-AA11-00306543ECAC", "Apple APFS" },
+		{ "48465300-0000-11AA-AA11-00306543ECAC", "Apple HFS+" },
+	};
+	for (size_t i = 0; i < sizeof(t) / sizeof(*t); i++)
+		if (!strcmp(t[i].type, type))
+			return t[i].name;
+	return "";
+}
+
 /* no longer what it was mounted as: an existing partition keeps its data again (/ had been set
  * to be formatted) */
 static void unmount_part(struct part *p)
@@ -197,7 +232,7 @@ static void unmount_part(struct part *p)
 bool layout_set_mount(struct layout *l, int i, const char *mount)
 {
 	enum kind k = l->p[i].kind;
-	if (k == K_OTHER || (*mount && !((k == K_LINUX && (!strcmp(mount, "/") || !strcmp(mount, "/home"))) ||
+	if (k == K_OTHER || (*mount && !((k == K_LINUX && (!strcmp(mount, "/") || !strcmp(mount, "/home") || mount_ok(mount))) ||
 	                                 (k == K_ESP && !strcmp(mount, "/boot")) ||
 	                                 (k == K_SWAP && !strcmp(mount, "swap")))))
 		return false;
@@ -245,14 +280,16 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 {
 	char *copyd, *save = NULL;
 	layout_clear(l, disk, sect, total);
-	if (!dump || !strstr(dump, "label: gpt"))
-		return;   /* no GPT: start from an empty disk */
-	l->wipe = false;
+	/* no GPT: start from an empty disk. An MBR table's partitions are known, as what would be lost */
+	l->mbr = dump && strstr(dump, "label: dos");
+	if (!dump || (!l->mbr && !strstr(dump, "label: gpt")))
+		return;
+	l->wipe = l->mbr;
 	copyd = xstrdup(dump);
 	for (char *ln = strtok_r(copyd, "\n", &save); ln; ln = strtok_r(NULL, "\n", &save)) {
 		static const char *keep[] = { "label:", "label-id:", "unit:", "first-lba:", "last-lba:", "sector-size:" };
 		for (size_t k = 0; k < sizeof(keep) / sizeof(*keep); k++)
-			if (!strncmp(ln, keep[k], strlen(keep[k]))) {
+			if (!l->mbr && !strncmp(ln, keep[k], strlen(keep[k]))) {
 				cat(&l->header, "%s\n", ln);
 				if (k == 3)
 					l->first = strtoull(ln + 10, NULL, 10);
@@ -261,7 +298,7 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 			}
 		if (strncmp(ln, "/dev/", 5))
 			continue;
-		if (l->n == MAX_PARTS) {   /* the new table would lack it: its data would be lost unsaid */
+		if (l->norig == MAX_PARTS) {   /* the new table would lack it: its data would be lost unsaid */
 			l->toomany = true;
 			continue;
 		}
@@ -273,7 +310,9 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 			d--;
 		if (!dev[d])
 			continue;
-		struct part *p = &l->p[l->n];
+		struct part *p = &l->p[l->n], old;
+		if (l->mbr)
+			p = &old;
 		memset(p, 0, sizeof(*p));
 		p->num = atoi(dev + d);
 		if (field(ln, "start", v, sizeof(v)))
@@ -283,6 +322,7 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 		if (field(ln, "type", v, sizeof(v))) {
 			for (char *c = v; *c; c++)
 				*c = (char)toupper((unsigned char)*c);
+			snprintf(p->type, sizeof(p->type), "%.36s", v);
 			p->kind = !strcmp(v, TYPE_ESP) ? K_ESP : !strcmp(v, TYPE_LINUX) ? K_LINUX :
 			          !strcmp(v, TYPE_SWAP) ? K_SWAP : K_OTHER;
 		} else {
@@ -291,37 +331,103 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 		field(ln, "name", p->name, sizeof(p->name));
 		copy(p->fs, sizeof(p->fs), fs_of ? fs_of(dev) : "");
 		copy(p->mkfs, sizeof(p->mkfs), p->kind == K_OTHER ? p->fs : default_mkfs(p->kind));
-		p->line = xstrdup(ln);
 		l->orig[l->norig] = *p;
 		l->orig[l->norig].line = xstrdup(ln);
 		l->norig++;
+		if (l->mbr) {
+			/* an extended partition is only a frame around others */
+			if (!strcmp(p->type, "5") || !strcmp(p->type, "F") || !strcmp(p->type, "85") || !p->size) {
+				free(l->orig[--l->norig].line);
+				l->orig[l->norig].line = NULL;
+			}
+			continue;
+		}
+		p->line = xstrdup(ln);
 		l->n++;
 	}
 	free(copyd);
 }
 
+/* cig's partitions: an ESP, / (with a separate /home of a given size), swap, /home */
+static void add_own(struct layout *l, bool sep_home, unsigned root_g, unsigned swap_g)
+{
+	uint64_t sect = l->sect;
+	layout_new(l, K_ESP, (512ULL << 20) / sect, "/boot");
+	layout_new(l, K_LINUX, sep_home ? ((uint64_t)root_g << 30) / sect : 0, "/");
+	if (swap_g)
+		layout_new(l, K_SWAP, ((uint64_t)swap_g << 30) / sect, "swap");
+	if (sep_home)
+		layout_new(l, K_LINUX, 0, "/home");
+}
+
 void layout_auto(struct layout *l, bool sep_home, unsigned root_g, unsigned swap_g)
 {
-	char disk[64];
-	uint64_t total = l->last + 2 + 16384 / l->sect, sect = l->sect;
-	copy(disk, sizeof(disk), l->disk);
-	layout_clear(l, disk, sect, total);
-	layout_new(l, K_ESP, (512ULL << 20) / sect, "/boot");
-	if (sep_home) {
-		layout_new(l, K_LINUX, ((uint64_t)root_g << 30) / sect, "/");
-		if (swap_g)
-			layout_new(l, K_SWAP, ((uint64_t)swap_g << 30) / sect, "swap");
-		layout_new(l, K_LINUX, 0, "/home");
-	} else {
-		layout_new(l, K_LINUX, 0, "/");
-		if (swap_g)
-			layout_new(l, K_SWAP, ((uint64_t)swap_g << 30) / sect, "swap");
-	}
+	while (l->n)
+		layout_del(l, l->n - 1);
+	free(l->header);
+	l->header = NULL;
+	l->wipe = true;
+	l->toomany = false;
+	geometry(l, l->sect, l->total);
+	add_own(l, sep_home, root_g, swap_g);
+}
+
+void layout_alongside(struct layout *l, bool sep_home, unsigned root_g, unsigned swap_g)
+{
+	for (int i = l->n - 1; i >= 0; i--)
+		if (l->p[i].isnew)
+			layout_del(l, i);
+		else
+			unmount_part(&l->p[i]);
+	add_own(l, sep_home, root_g, swap_g);
 }
 
 static uint64_t align_up(const struct layout *l, uint64_t s)
 {
 	return (s + l->align - 1) / l->align * l->align;
+}
+
+/* the free space between the partitions that stay: gs[i] to ge[i]; returns how many */
+static int gaps(const struct layout *l, uint64_t gs[MAX_PARTS + 1], uint64_t ge[MAX_PARTS + 1])
+{
+	int ng = 0, order[MAX_PARTS], nk = 0;
+	/* kept partitions, sorted by start */
+	for (int i = 0; i < l->n; i++)
+		if (!l->p[i].isnew)
+			order[nk++] = i;
+	for (int a = 1; a < nk; a++)
+		for (int b = a; b > 0 && l->p[order[b]].start < l->p[order[b - 1]].start; b--) {
+			int t = order[b];
+			order[b] = order[b - 1];
+			order[b - 1] = t;
+		}
+	uint64_t s = l->first;   /* free gaps between the kept partitions */
+	for (int j = 0; j < nk; j++) {
+		const struct part *k = &l->p[order[j]];
+		if (k->start > s) {
+			gs[ng] = s;
+			ge[ng++] = k->start - 1;
+		}
+		if (k->start + k->size > s)
+			s = k->start + k->size;
+	}
+	if (s <= l->last) {
+		gs[ng] = s;
+		ge[ng++] = l->last;
+	}
+	return ng;
+}
+
+uint64_t layout_gap(const struct layout *l)
+{
+	uint64_t gs[MAX_PARTS + 1], ge[MAX_PARTS + 1], best = 0;
+	int ng = gaps(l, gs, ge);
+	for (int j = 0; j < ng; j++) {
+		uint64_t s = align_up(l, gs[j]), n = s <= ge[j] ? (ge[j] - s + 1) / l->align * l->align : 0;
+		if (n > best)
+			best = n;
+	}
+	return best;
 }
 
 static char place_err[160];
@@ -357,35 +463,11 @@ static const char *no_room(const struct layout *l, int i, const uint64_t *gs, co
 const char *layout_place(struct layout *l)
 {
 	uint64_t gs[MAX_PARTS + 1], ge[MAX_PARTS + 1], s;
-	int ng = 0, order[MAX_PARTS], nk = 0, rests = 0;
+	int ng, rests = 0;
 	bool used[MAX_PARTS * 2 + 2] = { false };
 
 	l->free = 0;
-	/* kept partitions, sorted by start */
-	for (int i = 0; i < l->n; i++)
-		if (!l->p[i].isnew)
-			order[nk++] = i;
-	for (int a = 1; a < nk; a++)
-		for (int b = a; b > 0 && l->p[order[b]].start < l->p[order[b - 1]].start; b--) {
-			int t = order[b];
-			order[b] = order[b - 1];
-			order[b - 1] = t;
-		}
-	s = l->first;   /* free gaps between the kept partitions */
-	for (int j = 0; j < nk; j++) {
-		const struct part *k = &l->p[order[j]];
-		if (k->start > s) {
-			gs[ng] = s;
-			ge[ng++] = k->start - 1;
-		}
-		if (k->start + k->size > s)
-			s = k->start + k->size;
-	}
-	if (s <= l->last) {
-		gs[ng] = s;
-		ge[ng++] = l->last;
-	}
-
+	ng = gaps(l, gs, ge);
 	for (int i = 0; i < l->n; i++) {   /* kept ones stay, fixed sizes first fit */
 		struct part *p = &l->p[i];
 		if (!p->isnew) {
@@ -476,6 +558,8 @@ const char *part_name(const struct layout *l, int i)
 		return "cig-swap";
 	if (!strcmp(p->mount, "/boot"))
 		return p->isnew ? "ESP" : "";
+	if (*p->mount && p->isnew)
+		return "data";
 	/* old cig names elsewhere are renamed: a generic kernel finds root by name */
 	if (!strcmp(p->name, "cig-root") || !strcmp(p->name, "cig-home") || !strcmp(p->name, "cig-swap")) {
 		snprintf(old, sizeof(old), "%s-old", p->name);
@@ -505,7 +589,7 @@ char *layout_check(struct layout *l)
 		const struct part *p = &l->p[i];
 		const char *m = p->mount, *fs = eff_fs(p);
 		static const char *kinds[] = { "esp", "linux", "swap", "other" };
-		bool ok = !*m || (!strcmp(m, "/") && p->kind == K_LINUX) || (!strcmp(m, "/home") && p->kind == K_LINUX) ||
+		bool ok = !*m || (!strcmp(m, "/") && p->kind == K_LINUX) || ((!strcmp(m, "/home") || mount_ok(m)) && p->kind == K_LINUX) ||
 		          (!strcmp(m, "/boot") && p->kind == K_ESP) || (!strcmp(m, "swap") && p->kind == K_SWAP);
 		if (!ok)
 			cat(&err, "partition %d: a %s partition can't be %s\n", i + 1, kinds[p->kind], m);
@@ -526,6 +610,9 @@ char *layout_check(struct layout *l)
 				cat(&err, "/home needs at least 1G\n");
 		} else if (!strcmp(m, "/boot")) {
 			nboot++;
+			if (p->lone_loader && !p->format)
+				cat(&err, "the ESP on partition %d starts another system, only through the file cig's kernel needs"
+				          " (EFI/BOOT/BOOTX64.EFI): add an ESP of its own for cig instead\n", p->num);
 			if (strcmp(fs, "vfat"))
 				cat(&err, "/boot (ESP): no FAT filesystem to keep; format it\n");
 			int min = l->sect > 512 && p->format ? ESP_MIB_4K : ESP_MIB;
@@ -535,6 +622,8 @@ char *layout_check(struct layout *l)
 			nswap++;
 			if (strcmp(fs, "swap"))
 				cat(&err, "swap: not a swap partition yet; format it\n");
+		} else if (ok && *m && !fs_linux(fs)) {
+			cat(&err, "%s: no ext4 filesystem to keep; format it\n", m);
 		}
 	}
 	if (nroot != 1)
@@ -582,5 +671,137 @@ char *table_script(const struct layout *l)
 			}
 		}
 	}
+	return out;
+}
+
+/* ---------------- the disk for people ---------------- */
+
+/* what a partition is, in a word or a few: for the bar short, else for the list */
+static void describe(const struct part *p, bool brief, char *out, size_t n)
+{
+	const char *t = type_name(p->type);
+	if (*p->mount && brief)
+		snprintf(out, n, "%s%s", p->isnew ? "+" : p->format ? "!" : "", !strcmp(p->mount, "/boot") ? "ESP" : p->mount);
+	else if (*p->os && brief && p->kind != K_ESP)
+		copy(out, n, p->os);
+	else if (brief)
+		copy(out, n, p->kind == K_ESP ? "ESP" : p->isnew ? "+new" : p->kind == K_SWAP ? "swap" : *p->fs ? p->fs :
+		     !strcmp(t, "Microsoft reserved") ? "MSR" : *t ? t : "?");
+	else if (*p->os)
+		copy(out, n, p->os);
+	else if (*t)
+		copy(out, n, t);
+	else if (*p->name)
+		snprintf(out, n, "\"%.60s\"", p->name);
+	else
+		copy(out, n, "");
+}
+
+struct seg {
+	uint64_t start, size;
+	const struct part *p;   /* NULL: free */
+	int w;
+};
+
+static int by_start(const void *a, const void *b)
+{
+	const struct seg *x = a, *y = b;
+	return x->start < y->start ? -1 : x->start > y->start;
+}
+
+char *layout_bar(const struct layout *l, bool after, int width)
+{
+	static struct seg g[2 * MAX_PARTS + 1];
+	int n = 0, m = after ? l->n : l->norig;
+	uint64_t at = l->align, end = l->total - l->align, sum = 0;
+	for (int i = 0; i < m; i++) {
+		const struct part *p = after ? &l->p[i] : &l->orig[i];
+		g[n++] = (struct seg){ after ? p->pstart : p->start, after ? p->psize : p->size, p, 0 };
+	}
+	qsort(g, (size_t)n, sizeof(*g), by_start);
+	for (int i = 0, k = n; i <= k; i++) {   /* the free space, from 16 MiB on */
+		uint64_t to = i < k ? g[i].start : end;
+		if (to > at && to - at >= 16 * l->align)
+			g[n++] = (struct seg){ at, to - at, NULL, 0 };
+		if (i < k && g[i].start + g[i].size > at)
+			at = g[i].start + g[i].size;
+	}
+	qsort(g, (size_t)n, sizeof(*g), by_start);
+	int room = width - 1 - 5 * n;   /* every part: at least 4 characters and a line */
+	char *out = xstrdup("");
+	if (room < 0) {
+		cat(&out, "(%d partitions)", m);
+		return out;
+	}
+	for (int i = 0; i < n; i++)
+		sum += g[i].size;
+	for (int i = 0, given = 0; i < n; i++) {
+		g[i].w = 4 + (int)((double)room * (double)g[i].size / (double)(sum ? sum : 1));
+		given += g[i].w - 4;
+		if (i == n - 1) {   /* what rounding left goes to the largest */
+			int big = 0;
+			for (int j = 1; j < n; j++)
+				if (g[j].w > g[big].w)
+					big = j;
+			g[big].w += room - given;
+		}
+	}
+	for (int i = 0; i < n; i++) {
+		char what[80], size[32], text[128];
+		if (g[i].p)
+			describe(g[i].p, true, what, sizeof(what));
+		else
+			copy(what, sizeof(what), "free");
+		size_name(size, sizeof(size), g[i].size * l->sect);
+		snprintf(text, sizeof(text), "%s %s", what, size);
+		if ((int)strlen(text) > g[i].w)
+			copy(text, sizeof(text), what);
+		cat(&out, "%c%-*.*s", i ? '|' : '[', g[i].w, g[i].w, text);
+	}
+	cat(&out, "]");
+	return out;
+}
+
+char *layout_plan(const struct layout *l)
+{
+	static struct seg g[2 * MAX_PARTS + 1];
+	int n = 0;
+	char *out = xstrdup("");
+	for (int i = 0; i < l->n; i++)
+		g[n++] = (struct seg){ l->p[i].pstart, l->p[i].psize, &l->p[i], 0 };
+	for (int o = 0; o < l->norig; o++) {
+		bool kept = false;
+		for (int i = 0; i < l->n; i++)
+			kept |= !l->p[i].isnew && l->p[i].num == l->orig[o].num;
+		if (!kept)
+			g[n++] = (struct seg){ l->orig[o].start, l->orig[o].size, &l->orig[o], 1 };
+	}
+	for (int gone = 1; gone >= 0; gone--)   /* what is lost first, then the disk in its order */
+		for (int k = 0; k < n; k++) {
+			int first = -1;
+			for (int i = 0; i < n; i++)
+				if (g[i].w == gone && (first < 0 || g[i].start < g[first].start))
+					first = i;
+			if (first < 0)
+				break;
+			const struct part *p = g[first].p;
+			char dev[96], size[32], what[80], act[96];
+			g[first].w = -1;
+			part_dev(l->disk, p->num, dev, sizeof(dev));
+			size_name(size, sizeof(size), g[first].size * l->sect);
+			describe(p, false, what, sizeof(what));
+			if (gone)
+				copy(act, sizeof(act), "DELETED, its data is lost");
+			else if (p->isnew)
+				snprintf(act, sizeof(act), "created: %s%s", *p->mount ? p->mount : "not used", !strcmp(p->mount, "/boot") ? " (ESP)" : "");
+			else if (p->format)
+				snprintf(act, sizeof(act), "FORMATTED, its data is lost: %s", p->mount);
+			else if (*p->mount)
+				snprintf(act, sizeof(act), "stays, used as %s", p->mount);
+			else
+				copy(act, sizeof(act), "stays as it is");
+			cat(&out, "%-10s %7s  %-7.7s %s%s%s\n", dev + 5, size, p->isnew ? p->mkfs : *p->fs ? p->fs : "-", act,
+			    *what ? "  - " : "", what);
+		}
 	return out;
 }

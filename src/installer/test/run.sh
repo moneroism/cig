@@ -11,7 +11,8 @@ trap 'rm -rf "$t"' EXIT
 cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
    -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/disk_test" disk_test.c ../disk.c
 "$t/disk_test" > "$t/c.txt" || { cat "$t/c.txt"; exit 1; }
-diff -u expected.txt "$t/c.txt" && echo "as expected: $(grep -c '^==' expected.txt) scenarios"
+diff -u expected.txt "$t/c.txt" || exit 1
+echo "as expected: $(grep -c '^==' expected.txt) scenarios"
 cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -Wno-unused-parameter -O2 \
    -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/wifi_test" wifi_test.c ../wifi.c
 "$t/wifi_test"
@@ -21,6 +22,9 @@ cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic
 cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
    -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/skipped_test" skipped_test.c ../skipped.c
 "$t/skipped_test"
+cc -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
+   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/osprobe_test" osprobe_test.c ../osprobe.c ../disk.c
+mkdir "$t/esp" && "$t/osprobe_test" "$t/esp"
 # every account a package creates is refused as the user's name: adduser would fail at the end
 names=$(sed -n '/taken\[\] = {/,/};/p' ../main.c)
 for a in $(sed -n -E 's/^ *(addgroup|adduser) .*-S .* ?([a-z_][a-z0-9_-]*)$/\2/p; s/^ *addgroup -S ([a-z_0-9-]+).*/\1/p' ../../../packages/*/recipe | sort -u); do

@@ -8,8 +8,11 @@
 
 #define TOTAL 209715200ULL   /* 100 GiB in 512-byte sectors */
 
+static bool win;   /* the disk of windows.dump */
 static const char *fs_of(const char *dev)
 {
+	if (win)
+		return strchr("34", dev[strlen(dev) - 1]) ? "ntfs" : dev[strlen(dev) - 1] == '1' ? "vfat" : "";
 	switch (dev[strlen(dev) - 1]) {
 	case '1': return "vfat";
 	case '2': return "ntfs";
@@ -26,6 +29,12 @@ static char *slurp(const char *p)
 		fclose(f);
 	buf[n] = '\0';
 	return buf;
+}
+
+static char *xdup(const char *s)
+{
+	char *d = strdup(s);
+	return d ? d : (exit(1), d);
 }
 
 static enum kind kind_of(const char *k)
@@ -118,7 +127,7 @@ int main(void)
 	static struct layout l;
 	if (numbers())
 		return 1;
-	char line[512], *dump = slurp("fixture.dump");
+	char line[512], *dump = xdup(slurp("fixture.dump")), *windows = xdup(slurp("windows.dump")), *mbr = xdup(slurp("mbr.dump"));
 	FILE *sc = fopen("scenarios.txt", "r");
 	while (sc && fgets(line, sizeof(line), sc)) {
 		if (line[0] == '#' || line[0] == '\n')
@@ -130,12 +139,32 @@ int main(void)
 		printf("== %s\n", name);
 		layout_clear(&l, "sda", 512, TOTAL);
 		for (char *c = strtok_r(bar + 1, ";", &save); c; c = strtok_r(NULL, ";", &save)) {
-			char a[16] = "", b[16] = "", d[16] = "", e[16] = "";
-			sscanf(c, "%15s %15s %15s %15s", a, b, d, e);
+			char a[16] = "", b[16] = "", d[32] = "", e[32] = "";
+			sscanf(c, "%15s %15s %31s %31s", a, b, d, e);
 			if (!strcmp(a, "auto"))
 				layout_auto(&l, !strcmp(b, "yes"), (unsigned)atoi(d), (unsigned)atoi(e));
-			else if (!strcmp(a, "load"))
-				layout_load(&l, "sda", 512, TOTAL, dump, fs_of);
+			else if (!strcmp(a, "load")) {
+				win = !strcmp(b, "windows");
+				layout_load(&l, "sda", 512, TOTAL, !strcmp(b, "windows") ? windows : !strcmp(b, "mbr") ? mbr : dump, fs_of);
+			} else if (!strcmp(a, "alongside"))
+				layout_alongside(&l, !strcmp(b, "yes"), (unsigned)atoi(d), (unsigned)atoi(e));
+			else if (!strcmp(a, "lone"))   /* as osprobe.c would find it */
+				l.p[atoi(b) - 1].lone_loader = true;
+			else if (!strcmp(a, "gap"))
+				printf("largest free space: %llu MiB\n", (unsigned long long)(layout_gap(&l) >> 11));
+			else if (!strcmp(a, "show")) {   /* the bars and the list the screens show */
+				layout_place(&l);
+				for (int after = 0; after < 2; after++) {
+					char *bar2 = layout_bar(&l, after, 76);
+					printf("%s\n", bar2);
+					if (strlen(bar2) != 76)
+						printf("FAIL: the bar has %zu characters\n", strlen(bar2));
+					free(bar2);
+				}
+				char *pl = layout_plan(&l);
+				printf("%s", pl);
+				free(pl);
+			}
 			else if (!strcmp(a, "wipe"))
 				layout_clear(&l, "sda", 512, TOTAL);
 			else if (!strcmp(a, "mount"))

@@ -1,4 +1,4 @@
-# one scenario per line: name | commands (auto H R S | load | mount I M | format I yes/no | new K SIZE M | del I)
+# one scenario per line: name | commands (auto H R S | load [windows|mbr] | alongside H R S | gap | show | lone I | mount I M | format I yes/no | new K SIZE M | del I)
 auto-home-swap   | auto yes 40 4
 auto-noh-noswap  | auto no 40 0
 auto-tiny-root   | auto yes 10 0
@@ -23,3 +23,17 @@ moved-root       | load ; mount 1 /boot ; mount 3 / ; mount 4 / ; flags
 root-to-home     | load ; mount 1 /boot ; mount 3 / ; mount 3 /home ; mount 4 / ; flags
 root-then-unused | load ; mount 1 /boot ; mount 4 / ; mount 4 - ; mount 3 / ; flags
 format-kept      | load ; mount 1 /boot ; mount 4 /home ; format 4 yes ; mount 4 /home ; mount 3 / ; flags
+# next to Windows, whose own partitions keep every byte of their line (its recovery partition is behind the free space)
+win-alongside    | load windows ; gap ; alongside no 0 0 ; show
+win-home-swap    | load windows ; alongside yes 25 4 ; show
+win-no-room      | load ; gap ; alongside no 0 0 ; show
+win-twice        | load windows ; mount 1 /boot ; alongside no 0 0 ; alongside yes 20 0 ; show
+win-share-esp    | load windows ; mount 1 /boot ; new linux 30G / ; new linux rest /mnt/data ; show
+# an ESP whose only loader is the file cig's kernel replaces
+lone-loader      | load windows ; lone 1 ; mount 1 /boot ; new linux 30G / ; new linux rest /home
+# an old MBR table: only the whole disk can be used, and what is lost is listed
+mbr              | load mbr ; show ; auto no 0 0 ; show
+# data folders, and places that are not
+data-mounts      | load ; mount 1 /boot ; mount 3 / ; mount 4 /mnt/data ; show ; flags
+data-wrong       | load ; mount 1 /boot ; mount 3 / ; mount 4 /usr ; mount 4 /etc/x ; mount 4 /mnt/../etc ; mount 4 /home/ ; flags
+erase-lists      | load ; auto yes 40 4 ; show

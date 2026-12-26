@@ -33,9 +33,13 @@ struct part {
 	enum kind kind;
 	char fs[16];           /* existing filesystem ("" = none) */
 	char mkfs[16];         /* filesystem when formatted */
-	char mount[8];         /* "/", "/home", "/boot", "swap" or "" */
+	char mount[32];        /* "/", "/home", "/boot", "swap", a data folder (mount_ok) or "" */
 	bool format;
 	char name[80];         /* existing GPT name */
+	char type[40];         /* existing: its type (a GUID, or MBR's number) */
+	char os[64];           /* existing: what was found on it, for people (osprobe.c) */
+	bool lone_loader;      /* existing ESP: another system's only boot loader is EFI/BOOT/BOOTX64.EFI */
+	bool other_loader;     /* existing ESP: another system's boot loader is on it */
 	char *line;            /* existing: the partition's line of `sfdisk -d` */
 	uint64_t pstart, psize;   /* placed position (layout_place) */
 };
@@ -43,6 +47,8 @@ struct part {
 struct layout {
 	char disk[64];         /* e.g. "sda", "nvme0n1" */
 	bool wipe;             /* new partition table (the whole disk is erased) */
+	bool mbr;              /* the disk has an old MBR table: its partitions are only in orig */
+	uint64_t total;        /* the disk's size in sectors */
 	uint64_t sect, align, first, last;   /* sector size, 1 MiB in sectors, usable range */
 	char *header;          /* kept table: label/label-id/unit/first-lba/last-lba/sector-size */
 	struct part p[MAX_PARTS];
@@ -62,6 +68,11 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 /* a deep copy into an empty (all zero) or used dst */
 void layout_copy(struct layout *dst, const struct layout *src);
 void layout_auto(struct layout *l, bool sep_home, unsigned root_g, unsigned swap_g);
+/* every existing partition stays; the same new ones as layout_auto's, with an ESP of their own, go
+ * into the free space */
+void layout_alongside(struct layout *l, bool sep_home, unsigned root_g, unsigned swap_g);
+/* the largest free space between the existing partitions of the layout, in sectors */
+uint64_t layout_gap(const struct layout *l);
 int layout_new(struct layout *l, enum kind k, uint64_t sectors, const char *mount);
 void layout_del(struct layout *l, int i);
 /* false if this kind of partition can't have that mount point (nothing changes) */
@@ -73,6 +84,14 @@ const char *layout_place(struct layout *l);
 char *layout_check(struct layout *l);
 /* the complete new table as sfdisk input (after a successful layout_place; caller frees) */
 char *table_script(const struct layout *l);
+/* the disk as a bar of so many characters, now or as it will be ("[ESP|Windows 40G|free 20G]") */
+char *layout_bar(const struct layout *l, bool after, int width);
+/* every partition and what happens to it, one per line (after layout_place; caller frees) */
+char *layout_plan(const struct layout *l);
+/* a folder a partition with data may be mounted at, besides / and /home */
+bool mount_ok(const char *path);
+/* what a partition's type says ("Windows data", "Microsoft reserved"), "" for the common ones */
+const char *type_name(const char *type);
 /* GPT name for partition i ("" = leave unchanged) */
 const char *part_name(const struct layout *l, int i);
 const char *eff_fs(const struct part *p);

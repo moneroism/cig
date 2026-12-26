@@ -1,0 +1,12 @@
+label: gpt
+label-id: 22222222-2222-3333-4444-555555555555
+device: /dev/sda
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=BBBB0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=       32768, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, uuid=BBBB0002-0000-0000-0000-000000000002, name="Microsoft reserved partition", attrs="GUID:63"
+/dev/sda3 : start=      239616, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=BBBB0003-0000-0000-0000-000000000003, name="Basic data partition"
+/dev/sda4 : start=   208433152, size=     1280000, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, uuid=BBBB0004-0000-0000-0000-000000000004, attrs="RequiredPartition GUID:63"

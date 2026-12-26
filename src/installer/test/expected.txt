@@ -168,3 +168,195 @@ sector-size: 512
 /dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
 /dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
 /dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home"
+== win-alongside
+largest free space: 50457 MiB
+[ESP |MSR |ntfs 50G                      |free 49.3G                  |ntfs]
+[ESP |MSR |ntfs 50G                    |+ESP|+/ 48.8G                 |ntfs]
+sda1          100M  vfat    stays as it is  - "EFI system partition"
+sda2           16M  -       stays as it is  - Microsoft reserved
+sda3           50G  ntfs    stays as it is  - Windows data
+sda5          512M  vfat    created: /boot (ESP)
+sda6         48.8G  ext4    created: /
+sda4          625M  ntfs    stays as it is  - Windows recovery
+problems:
+table:
+label: gpt
+label-id: 22222222-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=BBBB0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=       32768, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, uuid=BBBB0002-0000-0000-0000-000000000002, name="Microsoft reserved partition", attrs="GUID:63"
+/dev/sda3 : start=      239616, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=BBBB0003-0000-0000-0000-000000000003, name="Basic data partition"
+/dev/sda4 : start=   208433152, size=     1280000, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, uuid=BBBB0004-0000-0000-0000-000000000004, attrs="RequiredPartition GUID:63"
+/dev/sda5 : start=105097216, size=1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="ESP"
+/dev/sda6 : start=106145792, size=102287360, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-root"
+== win-home-swap
+[ESP |MSR |ntfs 50G                      |free 49.3G                  |ntfs]
+[ESP |MSR |ntfs 50G                |+ESP|+/ 25G      |+swap|+/home    |ntfs]
+sda1          100M  vfat    stays as it is  - "EFI system partition"
+sda2           16M  -       stays as it is  - Microsoft reserved
+sda3           50G  ntfs    stays as it is  - Windows data
+sda5          512M  vfat    created: /boot (ESP)
+sda6           25G  ext4    created: /
+sda7            4G  swap    created: swap
+sda8         19.8G  ext4    created: /home
+sda4          625M  ntfs    stays as it is  - Windows recovery
+problems:
+table:
+label: gpt
+label-id: 22222222-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=BBBB0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=       32768, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, uuid=BBBB0002-0000-0000-0000-000000000002, name="Microsoft reserved partition", attrs="GUID:63"
+/dev/sda3 : start=      239616, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=BBBB0003-0000-0000-0000-000000000003, name="Basic data partition"
+/dev/sda4 : start=   208433152, size=     1280000, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, uuid=BBBB0004-0000-0000-0000-000000000004, attrs="RequiredPartition GUID:63"
+/dev/sda5 : start=105097216, size=1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="ESP"
+/dev/sda6 : start=106145792, size=52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-root"
+/dev/sda7 : start=158574592, size=8388608, type=0657FD6D-A4AB-43C4-84E5-0933C84B4F4F, name="cig-swap"
+/dev/sda8 : start=166963200, size=41469952, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-home"
+== win-no-room
+largest free space: 5018 MiB
+[ESP |ntfs 50G                      |ext4 20G      |ext4 25G        |free  ]
+[ESP |ntfs 50G                    |ext4 20G     |ext4 25G       |+ESP|+/   ]
+sda1          100M  vfat    stays as it is  - "EFI system partition"
+sda2           50G  ntfs    stays as it is  - Windows data
+sda3           20G  ext4    stays as it is  - "cig-root"
+sda4           25G  ext4    stays as it is  - "cig-home"
+sda5          512M  vfat    created: /boot (ESP)
+sda6          4.4G  ext4    created: /
+problems:
+P the system partition (/) needs at least 20G, it has 4.4G
+== win-twice
+[ESP |MSR |ntfs 50G                      |free 49.3G                  |ntfs]
+[ESP |MSR |ntfs 50G                 |+ESP|+/ 20G      |+/home 28.8G   |ntfs]
+sda1          100M  vfat    stays as it is  - "EFI system partition"
+sda2           16M  -       stays as it is  - Microsoft reserved
+sda3           50G  ntfs    stays as it is  - Windows data
+sda5          512M  vfat    created: /boot (ESP)
+sda6           20G  ext4    created: /
+sda7         28.8G  ext4    created: /home
+sda4          625M  ntfs    stays as it is  - Windows recovery
+problems:
+table:
+label: gpt
+label-id: 22222222-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=BBBB0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=       32768, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, uuid=BBBB0002-0000-0000-0000-000000000002, name="Microsoft reserved partition", attrs="GUID:63"
+/dev/sda3 : start=      239616, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=BBBB0003-0000-0000-0000-000000000003, name="Basic data partition"
+/dev/sda4 : start=   208433152, size=     1280000, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, uuid=BBBB0004-0000-0000-0000-000000000004, attrs="RequiredPartition GUID:63"
+/dev/sda5 : start=105097216, size=1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="ESP"
+/dev/sda6 : start=106145792, size=41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-root"
+/dev/sda7 : start=148088832, size=60344320, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-home"
+== win-share-esp
+[ESP |MSR |ntfs 50G                      |free 49.3G                  |ntfs]
+[ESP |MSR |ntfs 50G                    |+/ 30G           |+/mnt/data  |ntfs]
+sda1          100M  vfat    stays, used as /boot  - "EFI system partition"
+sda2           16M  -       stays as it is  - Microsoft reserved
+sda3           50G  ntfs    stays as it is  - Windows data
+sda5           30G  ext4    created: /
+sda6         19.3G  ext4    created: /mnt/data
+sda4          625M  ntfs    stays as it is  - Windows recovery
+problems:
+table:
+label: gpt
+label-id: 22222222-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=BBBB0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=       32768, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, uuid=BBBB0002-0000-0000-0000-000000000002, name="Microsoft reserved partition", attrs="GUID:63"
+/dev/sda3 : start=      239616, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=BBBB0003-0000-0000-0000-000000000003, name="Basic data partition"
+/dev/sda4 : start=   208433152, size=     1280000, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, uuid=BBBB0004-0000-0000-0000-000000000004, attrs="RequiredPartition GUID:63"
+/dev/sda5 : start=105097216, size=62914560, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-root"
+/dev/sda6 : start=168011776, size=40421376, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="data"
+== lone-loader
+problems:
+P the ESP on partition 1 starts another system, only through the file cig's kernel needs (EFI/BOOT/BOOTX64.EFI): add an ESP of its own for cig instead
+== mbr
+[vfat|ntfs 50G                         |ext4 19.1G    |free 30.4G          ]
+[free 100.0G                                                               ]
+sda1          500M  vfat    DELETED, its data is lost
+sda2           50G  ntfs    DELETED, its data is lost
+sda5         19.1G  ext4    DELETED, its data is lost
+[vfat|ntfs 50G                         |ext4 19.1G    |free 30.4G          ]
+[+ESP|+/ 99.5G                                                             ]
+sda1          500M  vfat    DELETED, its data is lost
+sda2           50G  ntfs    DELETED, its data is lost
+sda5         19.1G  ext4    DELETED, its data is lost
+sda1          512M  vfat    created: /boot (ESP)
+sda2         99.5G  ext4    created: /
+problems:
+table:
+label: gpt
+unit: sectors
+/dev/sda1 : start=2048, size=1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="ESP"
+/dev/sda2 : start=1050624, size=208662528, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-root"
+== data-mounts
+[ESP |ntfs 50G                      |ext4 20G      |ext4 25G        |free  ]
+[ESP |ntfs 50G                      |!/ 20G        |/mnt/data 25G   |free  ]
+sda1          100M  vfat    stays, used as /boot  - "EFI system partition"
+sda2           50G  ntfs    stays as it is  - Windows data
+sda3           20G  ext4    FORMATTED, its data is lost: /  - "cig-root"
+sda4           25G  ext4    stays, used as /mnt/data  - "cig-home"
+partition 1: /boot, keep
+partition 2: not used, keep
+partition 3: /, FORMAT
+partition 4: /mnt/data, keep
+problems:
+table:
+label: gpt
+label-id: 11111111-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
+/dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home-old"
+== data-wrong
+partition 1: /boot, keep
+partition 2: not used, keep
+partition 3: /, FORMAT
+partition 4: not used, keep
+problems:
+table:
+label: gpt
+label-id: 11111111-2222-3333-4444-555555555555
+unit: sectors
+first-lba: 34
+last-lba: 209715166
+sector-size: 512
+/dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
+/dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
+/dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home-old"
+== erase-lists
+[ESP |ntfs 50G                      |ext4 20G      |ext4 25G        |free  ]
+[+ESP|+/ 40G                    |+swap |+/home 55.5G                       ]
+sda1          100M  vfat    DELETED, its data is lost  - "EFI system partition"
+sda2           50G  ntfs    DELETED, its data is lost  - Windows data
+sda3           20G  ext4    DELETED, its data is lost  - "cig-root"
+sda4           25G  ext4    DELETED, its data is lost  - "cig-home"
+sda1          512M  vfat    created: /boot (ESP)
+sda2           40G  ext4    created: /
+sda3            4G  swap    created: swap
+sda4         55.5G  ext4    created: /home
+problems:
+table:
+label: gpt
+unit: sectors
+/dev/sda1 : start=2048, size=1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="ESP"
+/dev/sda2 : start=1050624, size=83886080, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-root"
+/dev/sda3 : start=84936704, size=8388608, type=0657FD6D-A4AB-43C4-84E5-0933C84B4F4F, name="cig-swap"
+/dev/sda4 : start=93325312, size=116387840, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="cig-home"
