@@ -361,14 +361,29 @@ EOF
 }
 
 # apart_caches (a program's post_install): GTK aborts without compiled schemas. Alpine's tools
-# make them, as the build user, and root copies the result
+# make them, as the build user, and root copies the result. And the list of what opens which files
 apart_caches() {
     cat <<'EOF'
 post_install() {
     local A=/usr/lib/alpine V=/var/lib/alpine-apps t bad=0
     t=$(mktemp -d) || return 1
     chown _cigbuild "$t" && chmod 755 "$t" || { rm -rf "$t"; return 1; }
-    mkdir -p "$V/schemas" "$V/share/mime"
+    mkdir -p "$V/schemas" "$V/share/mime" "$V/share/applications"
+    # which program opens which kind of file: GNOME's programs look only here (desktop-file-utils'
+    # update-desktop-database writes the same)
+    awk 'BEGIN { print "[MIME Cache]" }
+        FNR == 1 { id = FILENAME; sub(/.*\//, "", id); here = 0 }
+        /^\[/ { here = $0 == "[Desktop Entry]" }
+        here && sub(/^MimeType *= */, "") {
+            n = split($0, m, ";")
+            for (k = 1; k <= n; k++) if (m[k] ~ /^[a-zA-Z0-9.+_\/-]+$/ && !((m[k], id) in had)) {
+                had[m[k], id] = 1
+                if (!(m[k] in by)) order[++c] = m[k]
+                by[m[k]] = by[m[k]] id ";"
+            }
+        }
+        END { for (k = 1; k <= c; k++) print order[k] "=" by[order[k]] }' /usr/share/applications/*.desktop > "$t/cache" \
+        && install -m 644 "$t/cache" "$V/share/applications/mimeinfo.cache" || bad=1
     if [ -x $A/bin/glib-compile-schemas ] && [ -d $A/share/glib-2.0/schemas ]; then
         smoke _as-builder _cigbuild -- $A/bin/glib-compile-schemas --targetdir="$t" $A/share/glib-2.0/schemas \
             && [ ! -L "$t/gschemas.compiled" ] \

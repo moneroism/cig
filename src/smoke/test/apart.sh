@@ -94,6 +94,11 @@ is "a circle, asked from another side" "$(printf 'a d\nd b lib\nc d\nb c lib\nli
 is "no circle" "$(printf 'a b c\nb c\nc\n' | alpine_uncircle a | tr '\n' ';')" "a b c;b c;c;"
 is "menu entry" "$(grep -c '^\(Try\)\{0,1\}Exec=prog' "$DEST/usr/share/applications/p.desktop")" 2
 is "not through D-Bus" "$(grep -c DBusActivatable "$DEST/usr/share/applications/p.desktop")" 0
+# which program opens a file: the list GNOME's programs read
+eval "$(apart_caches)"; mkdir -p "$T/m"; printf '[Desktop Entry]\nMimeType=image/png;image/jpeg;image/png\n[Desktop Action new]\nMimeType=text/x-no;\n' > "$T/m/a.desktop"
+printf '[Desktop Entry]\nMimeType=image/png;$(id);\n' > "$T/m/b.desktop"; printf '[Desktop Entry]\nExec=c\n' > "$T/m/c.desktop"
+eval "$(declare -f post_install | sed "s,/var/lib/alpine-apps,$T/v,; s,/usr/share/applications/,$T/m/,; s,A=/usr/lib/alpine,A=$T/none,; s,chown _cigbuild,true,")"; post_install
+is "what opens a file" "$(tr '\n' ' ' < "$T/v/share/applications/mimeinfo.cache")" "[MIME Cache] image/png=a.desktop;b.desktop; image/jpeg=a.desktop; "
 # a box by default (docs/box.md): desktop programs; file managers, terminals and a desktop's own parts not
 k=0; box() { rm -rf "$T/b"; mkdir -p "$T/b/share/applications"; for x in "$@"; do printf "[Desktop Entry]\n$x\n" > "$T/b/share/applications/$((k += 1)).desktop"; done; apart_box "$T/b"; }
 is "box: a program" "$(box 'Categories=Graphics;Viewer;')" B
