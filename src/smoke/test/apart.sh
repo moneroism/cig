@@ -133,8 +133,8 @@ upd() (
     alpine_outdated | tr '\n' ';'
 )
 R2=$ALPINE_REL
-is "update: nothing to do" "$(upd "alpine-prog 2.0_r3-$R2 explicit" "alpine-app-qt 6_r1-$R2 dependency" "alpine-app-loader 1-1 dependency" "musl 1-1 explicit")" ""
-is "update: another version, the first repository's" "$(upd "alpine-prog 1.9_r0-$R2 explicit" "alpine-app-qt 5_r0-$R2 dependency")" "alpine-prog 1.9_r0-$R2 2.0_r3-$R2;alpine-app-qt 5_r0-$R2 6_r1-$R2;"
+is "update: nothing to do" "$(upd "alpine-prog 2.0_r3-$R2 explicit" "alpine-app-qt 6_r1-$R2 dependency -" "alpine-app-loader 1-1 dependency" "musl 1-1 explicit")" ""
+is "update: another version, the first repository's" "$(upd "alpine-prog 1.9_r0-$R2 explicit alpine-app-qt" "alpine-app-qt 5_r0-$R2 dependency")" "alpine-prog 1.9_r0-$R2 2.0_r3-$R2;alpine-app-qt 5_r0-$R2 6_r1-$R2;"
 is "update: the same version placed by an older cig" "$(upd "alpine-prog 2.0_r3-1 explicit")" "alpine-prog 2.0_r3-1 2.0_r3-$R2;"
 is "update: gone from Alpine" "$(upd "alpine-old 1_r0-$R2 explicit")" "alpine-old 1_r0-$R2 -;"
 is "update: a package whose own name starts with app-" "$(upd "alpine-app-x 1_r0-$R2 explicit")" ""
@@ -142,7 +142,7 @@ is "update: a package whose own name starts with app-" "$(upd "alpine-app-x 1_r0
 # under their real name; one that fails keeps its recipe, the others get theirs
 refresh() (
     set -euo pipefail; CIG_VAR=$T/up SMOKE_ROOT=$T/upr ALPINE_REPOS="main community" ALPINE_BRANCH=v0
-    upd "alpine-prog 1.9_r0-$R2 explicit" "alpine-bad 1_r0-$R2 explicit" "alpine-app-qt 6_r1-$R2 dependency" > /dev/null
+    upd "alpine-prog 1.9_r0-$R2 explicit" "alpine-bad 1_r0-$R2 explicit" "alpine-app-qt 6_r1-$R2 dependency -" > /dev/null
     { printf 'P:bad\nV:2-r0\n\n'; seq 1 30000 | sed 's/.*/P:filler-&\nV:1-r0\n/'; } >> "$CIG_VAR/alpine/v0/community/APKINDEX"
     mkdir -p "$CIG_VAR/local/packages/alpine-bad"; echo old > "$CIG_VAR/local/packages/alpine-bad/recipe"
     alpine_index() { :; }; alpine_settle() { :; }; warn() { :; }
@@ -151,6 +151,21 @@ refresh() (
 )
 refresh; is "update: programs are read again, one that fails stays" \
     "$? $(cat "$T/up/local/packages/alpine-prog/recipe" "$T/up/local/packages/alpine-bad/recipe" | tr '\n' ' ')$(ls "$T/up/local")" "0 new Prog old packages"
+is "update: what nothing needs any more is left out" "$(upd "alpine-prog 2.0_r3-$R2 explicit musl" "alpine-app-qt 5_r0-$R2 dependency -")" ""
+is "update: a library of a library is not" "$(upd "a 1-1 explicit b,musl" "b 1-1 dependency alpine-app-qt" "alpine-app-qt 5_r0-$R2 dependency -")" "alpine-app-qt 5_r0-$R2 6_r1-$R2;"
+# a program for the terminal: its library and helper, installed from Alpine, are read again too; cig's are not
+again() (
+    set -euo pipefail; CIG_VAR=$T/up SMOKE_ROOT=$T/upr ALPINE_REPOS="main community" ALPINE_BRANCH=v0
+    upd "alpine-tool 1_r0-$R2 explicit alpine-liba,alpine-helper,own" "alpine-liba 1_r0-$R2 dependency musl" "alpine-helper 1_r0-$R2 dependency musl" "own 1-1 explicit -" > /dev/null
+    c="A:x86_64\nC:Q1abcd=\nL:MIT\nT:x"
+    printf "P:tool\nV:2-r0\n$c\nD:so:liba.so.1 cmd:helper so:libown.so.1\n\nP:liba\nV:2-r0\n$c\np:so:liba.so.1=1\n\nP:helper\nV:2-r0\n$c\np:cmd:helper=1\n\n" >> "$CIG_VAR/alpine/v0/main/APKINDEX"
+    mkdir -p "$SMOKE_ROOT/usr/lib" "$SMOKE_ROOT/usr/bin" "$CIG_VAR/sources"
+    ln -s /usr/pkg/alpine-liba/1/lib/liba.so.1 "$SMOKE_ROOT/usr/lib/liba.so.1"; ln -s /usr/pkg/own/1/lib/libown.so.1 "$SMOKE_ROOT/usr/lib/libown.so.1"
+    ln -s /usr/pkg/alpine-helper/h "$SMOKE_ROOT/usr/bin/helper"
+    alpine_index() { ALPINE_IDX=$CIG_VAR/alpine/v0/$1/APKINDEX; }; fetch() { echo "$1" > "$2"; }; alpine_unpack() { :; }; alpine_desktop() { return 1; }; info() { :; }
+    alpine_refresh && cd "$CIG_VAR/local/packages" && for r in alpine-*; do echo "$r $(sed -n 's/^version=//p' $r/recipe) $(sed -n 's/^depends="\(.*\)"/\1/p' $r/recipe);"; done | tr -d '\n'
+)
+is "update: a library and a helper of a terminal program too" "$(again)" "alpine-helper 2_r0 ;alpine-liba 2_r0 ;alpine-tool 2_r0 alpine-liba alpine-helper own;"
 upd "x 1 1" > /dev/null; is "the age of an index" "$(alpine_newest "$T/up/alpine/v0/main/APKINDEX")" 90
 ("$SMOKE" _apart "$R" /lib/other/ld.so) 2> /dev/null; is "another loader on top is refused" $? 1
 "$SMOKE" _apart "$R" /a/path/that/is/too/long/for/it 2> /dev/null; is "a loader's path too long" $? 1

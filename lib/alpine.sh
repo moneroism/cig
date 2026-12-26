@@ -171,12 +171,18 @@ alpine_unpack() {
     rm -rf "$t"
 }
 
-# the cig package that owns a library in /usr/lib, if any
-lib_owner() {
+# the installed package that owns lib/<library> or bin/<program>, if any
+farm_owner() {
     local t
-    t=$(readlink "${SMOKE_ROOT:-}/usr/lib/$1" 2>/dev/null) || return 1
+    t=$(readlink "${SMOKE_ROOT:-}/usr/$1" 2>/dev/null) || return 1
     case "$t" in /usr/pkg/*) t=${t#/usr/pkg/}; echo "${t%%/*}" ;; *) return 1 ;; esac
 }
+# has_cmd <program>: links name places on the running system, so in another root (the installer's)
+# they lead nowhere: a link is enough
+has_cmd() { [ -e "${SMOKE_ROOT:-}/usr/bin/$1" ] || [ -L "${SMOKE_ROOT:-}/usr/bin/$1" ]; }
+# to_refresh <package>: for smoke update, an installed one from Alpine is read again like the
+# program that needs it. Taken as it is, it would never be updated
+to_refresh() { [ -n "$ALPINE_OUT" ] && [[ "$1" = alpine-* ]]; }
 
 # own_libs <index record>: true if cig's gcc-libs has every library this Alpine package provides
 # (libstdc++, libgcc, libgomp, ...), each at least as new: gcc-libs then goes in instead. The two
@@ -184,7 +190,7 @@ lib_owner() {
 # the file names in gcc-libs' recipe, as in Alpine's index (so:libstdc++.so.6=6.0.36)
 own_libs() {
     local w so v have f n=0 files
-    files=$(load_recipe gcc-libs > /dev/null 2>&1; echo $split_files)
+    files=$(load_recipe gcc-libs > /dev/null 2>&1; echo ${split_files:-})
     for w in $(field p "$1"); do
         case "$w" in so:*=*) ;; so:*) return 1 ;; *) continue ;; esac
         so=${w#so:}; v=${so#*=}; so=${so%%=*}; have=
@@ -560,7 +566,7 @@ alpine_import() {
             case "$dn: $D " in so:lib[QK][tF]5*:*\ so:libQt6Core.so.6\ *) continue ;; esac
             case "$dn" in
                 so:libc.musl-*|pc:*|/*|musl|busybox*|alpine-baselayout*) continue ;;
-                cmd:*) [ ! -e "${SMOKE_ROOT:-}/usr/bin/${dn#cmd:}" ] || continue ;;
+                cmd:*) ! has_cmd "${dn#cmd:}" || continue ;;
                 # two packages have this file, English only or everything, and some programs name
                 # the second: in one folder for all it is always that one
                 icu-data|icu-data-en) dn=icu-data-full ;;
@@ -574,7 +580,7 @@ alpine_import() {
         case "$dn" in
             so:libc.musl-*) deps="$deps musl" ;;
             so:*)
-                if owner=$(lib_owner "${dn#so:}"); then deps="$deps $owner"
+                if owner=$(farm_owner "lib/${dn#so:}") && ! to_refresh "$owner"; then deps="$deps $owner"
                 else
                     alpine_find p "$dn" || die "$P needs $dn: nothing in Alpine provides it"
                     if own_libs "$FOUND_REC"; then deps="$deps gcc-libs"; continue; fi
@@ -582,7 +588,7 @@ alpine_import() {
                     alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")"
                 fi ;;
             cmd:*)
-                [ -e "${SMOKE_ROOT:-}/usr/bin/${dn#cmd:}" ] && continue
+                ! has_cmd "${dn#cmd:}" || to_refresh "$(farm_owner "bin/${dn#cmd:}")" || continue
                 alpine_find p "$dn" || die "$P needs $dn: nothing in Alpine provides it"
                 prov=$(field P "$FOUND_REC")
                 alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")" ;;
@@ -654,7 +660,8 @@ EOF
 }
 
 # alpine_outdated: "<package> <installed> <Alpine's>" for each installed one that Alpine's index has
-# in another version or that an older cig placed; "-" as Alpine's: it is no longer there. The
+# in another version or that an older cig placed; "-" as Alpine's: it is no longer there. What
+# nothing needs any more is left out: no program names it, so it would be outdated for ever. The
 # index is signed and never older than the last one, so another version is the one to have
 alpine_outdated() {
     local r idx=()
@@ -662,12 +669,21 @@ alpine_outdated() {
     awk -v rel="$ALPINE_REL" '
         /^P:/ { p = tolower(substr($0, 3)) }
         /^V:/ { if (!(p in v)) { v[p] = substr($0, 3); gsub(/-/, "_", v[p]) } }
-        FILENAME ~ /INVENTORY$/ && /^alpine-/ && $1 != "alpine-app-loader" {
-            n = substr($1, 8)
-            if (!(n in v) && n ~ /^app-/) n = substr(n, 5)
-            else if (n ~ /^app-/ && substr(n, 5) in v) n = substr(n, 5)
-            if (!(n in v)) print $1, $2, "-"
-            else if ($2 != v[n] "-" rel) print $1, $2, v[n] "-" rel
+        FILENAME ~ /INVENTORY$/ && !/^#/ { have[$1] = $2; needs[$1] = $4; order[++c] = $1; if ($3 != "dependency") todo[++t] = $1 }
+        END {
+            for (k = 1; k <= t; k++) if (!(todo[k] in used)) {
+                used[todo[k]]; m = split(needs[todo[k]], d, ",")
+                for (j = 1; j <= m; j++) if (d[j] in have) todo[++t] = d[j]
+            }
+            for (k = 1; k <= c; k++) {
+                p = order[k]
+                if (p !~ /^alpine-/ || p == "alpine-app-loader" || !(p in used)) continue
+                n = substr(p, 8)
+                if (!(n in v) && n ~ /^app-/) n = substr(n, 5)
+                else if (n ~ /^app-/ && substr(n, 5) in v) n = substr(n, 5)
+                if (!(n in v)) print p, have[p], "-"
+                else if (have[p] != v[n] "-" rel) print p, have[p], v[n] "-" rel
+            }
         }' "${idx[@]}" "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"
 }
 
@@ -682,6 +698,7 @@ alpine_refresh() {
     while read -r p r top; do
         [ "$top" != - ] || warn "$p: no longer in Alpine $ALPINE_BRANCH: it stays as it is and gets no updates"
     done <<< "$list"
+    grep -qv ' -$' <<< "$list" || return 0
     if [ "${1:-}" = --check ]; then
         echo "Programs from Alpine that would be updated:"
         awk '$3 != "-" { if ($1 ~ /^alpine-app-/) n++; else print "  " $1, $2, "->", $3 }
