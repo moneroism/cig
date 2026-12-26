@@ -62,6 +62,24 @@ t "RELEASE DID NOT VERIFY" "a release with another release's signature" cb sync 
 rel 4.9.9 "$GOOD"; t "is older than the installed" "an older release, validly signed (replay)" cb sync --check
 rel 5.0.1 "$GOOD" other; t "archive is malformed" "a release whose folder is not its version" cb sync --check
 
+# an update of the same version, in one file, as it is downloaded
+up() {   # up <version> <update> <signing key>
+    rel "$1" "$3"; printf '%s\n' "$2" > "$T/x/cig-$1/UPDATE"; tar -C "$T/x" -czf "$T/rel/cig-release.tar.gz" "cig-$1"
+    sign "$3" "$T/rel/cig-release.tar.gz" "$T/rel/cig-release.tar.gz.sig"
+    tar -C "$T/rel" -cf "$T/rel/cig-update.tar" cig-release.tar.gz cig-release.tar.gz.sig; rm "$T/rel"/cig-release.*; }
+said() { grep -q -- "$1" "$T/out" || { echo "FAIL it does not say: $1"; bad=$((bad + 1)); }; n=$((n + 1)); }
+up 5.0.0 202701021505 "$GOOD"; t accept "an update of the same version" cb sync --check; said "5.0.0 -> 5.0.0 (update of 2027-01-02 15:05 UTC)"
+up 5.0.0 202701021505 "$EVIL"; t "RELEASE DID NOT VERIFY" "an update signed by another key" cb sync --check
+up 5.0.0 "1; id" "$GOOD"; t "archive is malformed" "an update whose number is none" cb sync --check
+echo junk > "$T/rel/cig-update.tar"; cb sync --check > "$T/out" 2>&1; [ $? = 2 ] && said "cannot be reached"
+echo 202701021505 > "$CIG_REPO/UPDATE"
+up 5.0.0 202701021505 "$GOOD"; t accept "the update that is installed" cb sync --check; said "nothing newer"
+up 5.0.0 202701021504 "$GOOD"; t "is older than the installed" "an older update, validly signed (replay)" cb sync --check
+rm "$T/rel"/*; rel 5.0.0 "$GOOD"; t "is older than the installed" "the version as it was released, after an update" cb sync --check
+up 4.9.9 202801010000 "$GOOD"; t "is older than the installed" "a later update of an older version" cb sync --check
+rm "$T/rel"/*; rel 5.0.1 "$GOOD"; t accept "the next version, after an update" cb sync --check
+rm "$CIG_REPO/UPDATE"
+
 # ---- upstream sources
 export CIG_SOURCE_MIRROR=$T/src
 U=https://github.com/x/y/hello.tar.gz

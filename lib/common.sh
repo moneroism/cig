@@ -47,7 +47,7 @@ load_recipe() {
     # reset everything a recipe may set
     name= version= rel=1 license= source= signature= sha256= depends= makedepends= style=
     configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= alpine_sum= split= split_from= split_files= track= upstream= stable= keys= keep_man=
-    unset -f pre_build do_build do_install post_install upstream_version 2>/dev/null || true
+    unset -f pre_build do_build do_install post_install upstream_version can_repack 2>/dev/null || true
     PKGDIR=$(dirname "$f")
     # shellcheck disable=SC1090
     . "$f"
@@ -429,7 +429,7 @@ pkg_build() {   # pkg_build <pkg> [<split package>]: the second one: build for i
     # a prebuilt package (CIG_PKG_MIRROR, set only when the user chose prebuilt packages): the
     # local ones or cig's package pool (lib/pool.sh), fetched only when it is actually installed;
     # without one it is compiled
-    [ -n "$for" ] || prebuilt_get "$PKGFILE" || true
+    [ -n "$for" ] || [ -n "${CIG_REPACK:-}" ] || prebuilt_get "$PKGFILE" || true
     if [ -z "$for" ] && [ -f "$PKGFILE" ]; then info "$name $version-$rel: package exists"; CIG_BUILDING="${CIG_BUILDING% "$p" } "; return; fi
     if [ -n "$split_from" ]; then   # made by another recipe's build
         d=$PKGFILE
@@ -443,7 +443,7 @@ pkg_build() {   # pkg_build <pkg> [<split package>]: the second one: build for i
     # installed here - even when installing into another root (SMOKE_ROOT, the
     # installer). The target only receives runtime dependencies (smoke does that).
     # An Alpine package (alpine_sum=) is only packed again: nothing has to be there for that.
-    if [ -z "$alpine_sum" ]; then
+    if [ -z "$alpine_sum" ] && [ -z "${CIG_REPACK:-}" ]; then
         for d in $depends; do
             case " $split " in *" $d "*) continue ;; esac   # comes out of this very build
             case "$d" in alpine-*) continue ;; esac   # programs, only to run: nothing is compiled against them
@@ -490,6 +490,19 @@ pkg_build() {   # pkg_build <pkg> [<split package>]: the second one: build for i
     rm -rf "$WORK"
     info "$name $version-$rel: packaged"
     CIG_BUILDING="${CIG_BUILDING% "$p" } "
+}
+
+# pkg_repack <pkg>: the package from programs that are there already, without compiling. Only for
+# a recipe with can_repack() (cig-tools: an update of cig that changes recipes changes no program);
+# it says whether there are any, and names their folder in CIG_REPACK. 1 = no
+pkg_repack() {
+    load_recipe "$1"
+    declare -F can_repack > /dev/null || return 1
+    CIG_REPACK=
+    can_repack || return 1
+    export CIG_REPACK
+    pkg_build "$1"
+    unset CIG_REPACK
 }
 
 # build_stage: unpack, compile, install into $DEST, tidy it, write the metadata. Run by the build

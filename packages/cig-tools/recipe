@@ -5,7 +5,10 @@
 # (src/pledge: OpenBSD-style pledge and unveil, docs/pledge.md).
 name=cig-tools
 version=$(cat "$CIG_REPO/VERSION")
-rel=38
+rel=39
+# an update of cig without a new version (lib/sync.sh): the same programs, newer recipes. The pool
+# has the package without the update's number, 0.7.0-39; the device makes 0.7.0-39.202612281405
+if [ -f "$CIG_REPO/UPDATE" ]; then rel=$rel.$(cat "$CIG_REPO/UPDATE"); fi
 # smoke signs for Layer 3 (IMA) with OpenSSL's libcrypto (developer, 2026-12-02); pledge -i is
 # an ncurses TUI (pledge-ui, developer 2026-12-04)
 depends="openssl ncurses"
@@ -18,7 +21,36 @@ group="base"
 config_files="etc/smoke/smoke.conf etc/box/default"
 nostrip=1
 keep_man=1   # cig's own manual pages (man/): always shipped
+# the programs of the installed package, or else of the pool's, if they were made from this source
+can_repack() {
+    local base=$version-${rel%%.*} d f b
+    d=$(readlink -f "${SMOKE_ROOT:-}/usr/share/cig/VERSION" 2>/dev/null) || d=
+    d=${d%/share/cig/VERSION}
+    case "${d##*/}" in "$base"-*|"$base".*) if _same_source "$d"; then CIG_REPACK=$d; return 0; fi ;; esac
+    [ "$rel" != "${rel%%.*}" ] || return 1
+    f="$CIG_VAR/pkgs/$name-$base.tar.gz" b="$CIG_VAR/build/$name.base"
+    prebuilt_get "$f" || return 1
+    rm -rf "$b"; mkdir -p "$b"
+    tar -C "$b" -xzf "$f" ./usr && chmod -R a+rX "$b" && _same_source "$b/usr" || return 1
+    CIG_REPACK=$b/usr
+}
+_same_source() {
+    local s
+    for s in smoke libre efi pledge; do
+        diff -r "$1/share/cig/src/$s" "$CIG_REPO/src/$s" > /dev/null 2>&1 || return 1
+    done
+    [ -x "$1/share/cig/smoke" ] && [ -x "$1/bin/pledge" ]
+}
 do_build() {
+    if [ -n "${CIG_REPACK:-}" ]; then
+        echo "nothing compiled: the programs are those of $CIG_REPACK, made from the same source"
+        rm -rf "$WORK/src"
+        mkdir -p "$WORK/src/smoke" "$WORK/src/pledge"
+        cp "$CIG_REPACK/share/cig/smoke" "$WORK/src/smoke/"
+        cp "$CIG_REPACK/bin/pledge" "$CIG_REPACK/lib/cig/pledge.so" "$CIG_REPACK/lib/cig/pledge-ui" \
+            "$CIG_REPACK/lib/cig/glycin/bwrap" "$WORK/src/pledge/"
+        return 0
+    fi
     rm -rf "$WORK/src"
     mkdir -p "$WORK/src"   # with src/libre and src/efi, shared with the installer
     cp -R "$CIG_REPO/src/smoke" "$CIG_REPO/src/libre" "$CIG_REPO/src/efi" "$CIG_REPO/src/pledge" "$WORK/src/"
@@ -31,12 +63,13 @@ do_install() {
     local s="$DEST/usr/share/cig"
     mkdir -p "$s" "$DEST/usr/bin"
     cp "$CIG_REPO/VERSION" "$s/"
+    [ ! -f "$CIG_REPO/UPDATE" ] || cp "$CIG_REPO/UPDATE" "$s/"
     cp "$CIG_REPO/cigbuild" "$s/"
     install -m 755 "$WORK/src/smoke/smoke" "$s/smoke"
     cp "$CIG_REPO/names" "$CIG_REPO/alpine-featured" "$CIG_REPO/alpine-sets" "$CIG_REPO/release-key" "$s/"   # release-key: which keys sign cig releases (smoke update)
     cp -R "$CIG_REPO/lib" "$CIG_REPO/packages" "$CIG_REPO/keys" "$CIG_REPO/src" "$CIG_REPO/assets" "$CIG_REPO/libre" "$CIG_REPO/man" "$s/"   # keys: gpgv checks sources against them; src, assets, man: used by recipes (cig-tools built from an installed copy too); libre: the libre-meter's data
     local d   # sources only: a build left in the checkout (on the host: glibc) must not ship
-    for d in "$s"/src/*/; do [ ! -f "$d/Makefile" ] || make -C "$d" clean >/dev/null; done
+    [ -n "${CIG_REPACK:-}" ] || for d in "$s"/src/*/; do [ ! -f "$d/Makefile" ] || make -C "$d" clean >/dev/null; done
     chmod -R u+rwX,go+rX,go-w "$s"          # readable for all, keep execute bits
     chmod 755 "$s/cigbuild" "$s/smoke"
     install -D -m 644 "$PKGDIR/files/etc/smoke/smoke.conf" "$DEST/etc/smoke/smoke.conf"

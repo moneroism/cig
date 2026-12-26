@@ -115,9 +115,9 @@ or
 .Ss cig's releases and prebuilt packages
 .Bl -tag -width Ds
 .It Cm sync Op Fl -check
-Fetch cig's newest release
-.Pq Pa cig-release.tar.gz
-and its signature, and check it with the keys in
+Fetch cig's newest update
+.Pq Pa cig-update.tar :
+the recipes and tools with their signature, and check it with the keys in
 .Pa release-key .
 .Ql smoke update
 runs this.
@@ -217,7 +217,8 @@ cig's package pool; empty turns it off.
 .It Ev CIG_SYNC_URL
 Where
 .Cm sync
-looks for cig's newest release.
+looks for cig's newest update,
+.Pa cig-update.tar .
 .It Ev CIG_GPUS
 GPU vendors to build for
 .Pq Sy amd intel nvidia vmware virtio ;

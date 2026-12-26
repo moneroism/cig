@@ -8,7 +8,7 @@
 # the same key, whatever git or gpg would pick by default):
 #   1. a signed git tag vVERSION on the current commit (or checks the one that is there)
 #   2. cig-release.tar.gz next to the ISO (git archive of the tag) and its detached signature
-#      cig-release.tar.gz.sig: what smoke update fetches (lib/sync.sh), checked there with
+#      cig-release.tar.gz.sig: what smoke update of cig 0.6 and older fetches, checked there with
 #      gpgv against the keys in release-key, so the key must be listed in release-key and its
 #      public half in keys/<fingerprint>.gpg, both committed before the tag
 #   3. cig-VERSION.iso.xz next to the ISO: the download (GitHub takes files up to 2 GiB; the
@@ -91,5 +91,6 @@ cat <<EOF
 Signed. To publish (nothing was pushed or uploaded):
   git -C $REPO push origin $TAG
   upload to the release $TAG: ${ISO:+$NAME.xz, }cig-release.tar.gz, cig-release.tar.gz.sig,
-      SHA256SUMS, SHA256SUMS.asc (smoke update finds the newest release's files)
+      SHA256SUMS, SHA256SUMS.asc (cig 0.6 and older updates from the newest release)
+  scripts/publish-update.sh: the same commit for cig 0.7.0 and later
 EOF

@@ -39,7 +39,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 > lockdown, and a Wayland desktop with the components chosen (sway, labwc, PipeWire, Bluetooth,
 > Chromium, ...): prebuilt packages from cig's signed package pool, or compiled on the machine.
 > Tested in QEMU (UEFI) and installed on a laptop (ASUS E210MA, eMMC: WiFi, Chromium, about 100 MB
-> of RAM with dwl). Installed systems update themselves from signed releases (`smoke update`).
+> of RAM with dwl). Installed systems update themselves from signed updates, without waiting for a release (`smoke update`).
 > Not for daily use yet. See [`ROADMAP.md`](ROADMAP.md).
 
 ## Screenshots
@@ -451,9 +451,10 @@ git verify-tag v<version>                                           # the source
 ```
 
 Each release also carries `cig-release.tar.gz` (the tag's tree) and its signature
-`cig-release.tar.gz.sig`: installed systems update themselves from it (`smoke update`, see
-docs/smoke.md), accepting it only with a valid signature by a key listed in `release-key`
-and never older than what is installed.
+`cig-release.tar.gz.sig`. cig 0.6 and older updates itself from it. From 0.7.0 on `smoke update` does not
+wait for the next version: it takes cig's newest signed update, published whenever something was
+fixed (`scripts/publish-update.sh`; docs/smoke.md, "Updates"). Either is accepted only with a valid
+signature by a key listed in `release-key`, and never when it is older than what is installed.
 
 Coming from 0.6.1 or older to 0.7.0, run `smoke update` twice: the first run updates only smoke, the second
 the rest (it says so; why: docs/smoke.md, "Updates").
@@ -462,8 +463,8 @@ The developer signs with `CIG_SIGNING_KEY=<fingerprint> scripts/sign-release.sh
 cig-<version>.iso` (the key must be listed in `release-key` with its public half in
 `keys/<fingerprint>.gpg`, both committed; makes or checks the tag on the current commit,
 writes `cig-<version>.iso.xz`, writes and signs `cig-release.tar.gz` and `SHA256SUMS`,
-verifies them, pushes and uploads nothing). The release must be GitHub's "latest" release: `smoke update` fetches
-`releases/latest/download/`. `v0.2.0` and `v0.3.0` are unsigned; 0.4.0 was not published (0.4.1,
+verifies them, pushes and uploads nothing). The release must be GitHub's "latest" release: `smoke update`
+of cig 0.6 and older fetches `releases/latest/download/`. Publish it as an update too, for the others. `v0.2.0` and `v0.3.0` are unsigned; 0.4.0 was not published (0.4.1,
 the netinstall medium, replaced it).
 
 ### Testing in QEMU

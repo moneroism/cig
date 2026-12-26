@@ -28,7 +28,7 @@ smoke add -p <name|url>...    use a prebuilt package without asking    (done)
 smoke add -y ...              no questions (scripts, the installer)    (done)
 smoke remove <pkg>...         remove, and its orphaned dependencies    (done)
                               (musl, busybox, linux, ...: only with --essential)
-smoke update [<pkg>...]       fetch cig's newest release (signed),      (done; applying
+smoke update [<pkg>...]       fetch cig's newest update (signed),       (done; applying
                               rebuild what its recipes changed, report   upstream releases on
                               new upstream releases (--check: report;    the device: planned)
                               -l: installed recipes only, no download)
@@ -193,25 +193,33 @@ cig's own system packages are recipes in the cig repository.
   (new version, pinned SHA256, the signature checked with `gpgv` against the key seen
   before; a different key is a loud warning, default *no*), then built like any update.
   Until then, new releases arrive as updated recipes from cig.
-- **cig itself:** `smoke update` first fetches cig's newest release (`cigbuild sync`,
-  lib/sync.sh): `cig-release.tar.gz` and `cig-release.tar.gz.sig` from GitHub's latest
-  release, made by scripts/sign-release.sh from the signed tag (decided 2026-11-25: a signed
-  release archive, so no git on the device). It is used only when gpgv finds a valid
-  signature by a key in the installed `release-key` (public halves in `keys/`), and never
-  when it is older than the installed release (an old signed release served again). It shows
-  the version and which recipes it adds, changes or removes, then plans with the new recipes:
-  cig-tools (smoke, cigbuild, the recipes) is rebuilt from it like any package whose recipe
-  changed, after the same "Update n package(s)?" question (`-y` skips it, `--check` only
-  reports and keeps nothing). A release that does not verify stops the update; no release key
-  yet, no gpgv or no network leave the installed recipes (a warning). A checkout given as
-  `CIG_REPO` (development) and `smoke update --local` skip the download. A new release key
-  arrives in a release signed by a key that is already trusted. (done 2026-11-25; needs the
-  first release signed with the project key)
+- **cig itself, without a new version (since 0.7.0):** any change can reach users as soon as it is
+  tested: a fixed recipe, a newer package, a fix in smoke. `smoke update` first fetches cig's newest
+  update (`cigbuild sync`, lib/sync.sh), one file, `cig-update.tar`, from the release `updates` of
+  moneroism/cig. In it are `cig-release.tar.gz`, cig's repository as it was at that commit with the file
+  `UPDATE` (when it was made: 202612281405), and its signature. It is used only when gpgv finds a
+  valid signature by a key in the installed `release-key` (public halves in `keys/`), and never when
+  it is older, by version and then by `UPDATE`, than what is installed (an old one served again).
+  It shows which recipes it adds, changes or removes, then plans with them; only packages whose
+  version or `rel` changed are updated, after the same question as always (`-y` skips it, `--check`
+  only reports and keeps nothing). One that does not verify stops the update; no release key, no
+  gpgv or no network leave the installed recipes (a warning). A checkout given as `CIG_REPO`
+  (development) and `smoke update --local` skip the download. A new release key arrives in an
+  update signed by a key that is already trusted.
+  - cig-tools (smoke, cigbuild, the recipes) is new with each of them: `0.7.0-39.202612281405`. When only
+    recipes changed nothing is compiled: the programs are taken from the installed package, or, if
+    their source changed, from the package pool's build of it (`can_repack` in its recipe; prebuilt
+    packages only, `-c` compiles).
+  - What this does not tell: that a newer update exists and is being held back. The date of the
+    installed one is in `/usr/share/cig/UPDATE`.
+  - Publishing (the developer): commit, `git push`, `scripts/publish-packages.sh`, then
+    `scripts/publish-update.sh`. It refuses while a package of that commit is missing in the pool.
+  - The version releases still carry `cig-release.tar.gz` and its signature: cig 0.6 and older
+    updates from GitHub's latest release.
 
 ## Over the network (decided 2026-10-05, planned)
 
-- **Recipes** come with cig's release archive (one repository for now; a separate
-  `cig-recipes` stays possible): `smoke update` fetches it with curl and verifies its
+- **Recipes** come with cig's signed updates: `smoke update` fetches the newest one with curl and verifies its
   detached signature by the cig project key before anything is used (no git needed on the
   device; done 2026-11-25, see Updates).
 - **Signature checks on the device: `gpgv`** (GnuPG's verify-only tool), because upstreams

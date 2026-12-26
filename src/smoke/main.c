@@ -968,9 +968,9 @@ static void sync_repo(bool check)
 	char *av[] = { (char *)CIGBUILD, "sync", check ? "--check" : NULL, NULL };
 	int st = run(av, -1);
 	if (st == 1)
-		die("the cig release was refused (above): nothing changed. smoke update --local uses the installed recipes");
+		die("cig's update was refused (above): nothing changed. smoke update --local uses the installed recipes");
 	if (st != 0) {
-		warn("cig's release could not be checked: the installed recipes are used");
+		warn("cig's updates could not be checked: the installed recipes are used");
 		return;
 	}
 	if (check)

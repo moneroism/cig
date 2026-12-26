@@ -17,7 +17,7 @@
 #   cigbuild latest  <pkg>...   newest upstream release (track= limits it to a series)
 #   cigbuild info    <pkg>      show what a recipe contains
 #   cigbuild pkgfile <pkg>      path of the package file for the current recipe
-#   cigbuild sync [--check]     fetch the newest cig release, verify it with the release key
+#   cigbuild sync [--check]     fetch cig's newest update, verify it with the release key
 #   cigbuild prebuilt <pkg>     the prebuilt package of the current recipe (while CIG_PKG_MIRROR is
 #                               set): local prebuilt packages, or cig's package pool (lib/pool.sh)
 #   cigbuild pool               fetch and verify the package pool's index (exit 1: none verified)
@@ -64,7 +64,7 @@ case "$cmd" in
     depends) [ $# -gt 0 ] || usage; pkg_depends "$@" ;;   # internal: smoke's plan
     list)    pkg_list ;;
     sync)    [ $# -le 1 ] && [ "${1:---check}" = --check ] || usage; cig_sync "${1:-}" ;;
-    prebuilt) [ $# -eq 1 ] || usage; load_recipe "$1"; prebuilt_get "$PKGFILE" ;;
+    prebuilt) [ $# -eq 1 ] || usage; load_recipe "$1"; prebuilt_get "$PKGFILE" || pkg_repack "$1" ;;
     alpine)  [ $# -gt 0 ] || usage; alpine_main "$@" ;;
     draft)   [ $# -ge 1 ] && [ $# -le 2 ] || usage; draft_main "$@" ;;
     _stage)  [ $# -eq 1 ] || usage; pkg_stage "$1" ;;   # internal: the build user's part of a build

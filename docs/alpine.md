@@ -164,7 +164,9 @@ A newer Alpine version of a package: run `smoke add <name>` (or `cigbuild alpine
 
 - x86_64 and `noarch` packages only.
 - Alpine's libraries can clash with cig's: two packages may not ship the same file. If cig has
-  the library, cig's is used, so this happens only with a package that bundles one. Desktop
+  the library, cig's is used; if it comes later than Alpine's (Python needs cig's `xz`, ffmpeg
+  had brought `alpine-xz-libs`), it takes its place, and what needed Alpine's needs cig's from then
+  on. Only if cig's has all of its files and is not older. Desktop
   programs cannot clash: they are kept apart.
 - Alpine builds with its own options: none of cig's (no LLVM in Mesa, curl HTTP(S) only, …).
 - Layer 3 (when it signs files) will treat these like any other package files.
