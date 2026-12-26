@@ -8,6 +8,7 @@ sha256=""
 depends="ncurses opendoas"
 makedepends="make ncurses"
 group="network"
+default=on
 style=custom
 keep_man=1   # cig-wifi(8)
 do_build() {
