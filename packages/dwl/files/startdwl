@@ -26,7 +26,11 @@ fi
 # a session bus when dbus is installed (notifications and some desktop programs need one), unless
 # the login (cig-session.sh) already started it
 bus=
-[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || ! command -v dbus-run-session >/dev/null || bus="dbus-run-session --"
+a=/usr/lib/alpine/bin/dbus   # Alpine's, which a program from there may have brought
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then :
+elif command -v dbus-run-session >/dev/null; then bus="dbus-run-session --"
+elif [ -x $a-run-session ] && [ -x $a-daemon ]; then bus="$a-run-session --dbus-daemon=$a-daemon --"
+fi
 $bus dwl "$@" 2> "$XDG_RUNTIME_DIR/dwl.log"
 status=$?
 [ -z "$pw" ] || kill "$pw" 2>/dev/null

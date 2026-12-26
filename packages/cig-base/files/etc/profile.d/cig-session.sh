@@ -5,7 +5,7 @@
 # problems: they are shown first (cig-audit.sh), and the desktop is started by typing its command.
 # Remove /etc/cig/session to turn it off.
 # With dbus installed the session has a D-Bus session bus, which ends with it: some desktop programs
-# do not start without one.
+# do not start without one. A program from Alpine may have brought Alpine's D-Bus: then that one.
 if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -r /etc/cig/session ] && [ ! -f /run/cig/audit-problems ] &&
    [ "$(tty 2>/dev/null)" = /dev/tty1 ]; then
     _s=$(grep -v '^#' /etc/cig/session | head -n 1)
@@ -13,7 +13,12 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -r /etc/cig/session ] && [ ! -f /run/cig/a
         # its keys, in a terminal, the first time only (cig-keys shows them again)
         cig-keys --once "$_s" >/dev/null 2>&1 &
         set -- "$_s"
-        [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || ! command -v dbus-run-session >/dev/null || set -- dbus-run-session -- "$_s"
+        _a=/usr/lib/alpine/bin/dbus
+        if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then :
+        elif command -v dbus-run-session >/dev/null; then set -- dbus-run-session -- "$_s"
+        elif [ -x $_a-run-session ] && [ -x $_a-daemon ]; then set -- $_a-run-session --dbus-daemon=$_a-daemon -- "$_s"
+        fi
+        unset _a
         if [ -n "${XDG_RUNTIME_DIR:-}" ]; then exec "$@" 2> "$XDG_RUNTIME_DIR/session.log"; else exec "$@"; fi
     fi
     unset _s
