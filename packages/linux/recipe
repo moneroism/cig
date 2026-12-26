@@ -65,8 +65,23 @@ _ima_key() {
     fi
 }
 
+# There is no initramfs: the driver of the disk the system is on has to be built in, a module would
+# lie on the disk it is needed for. AHCI, NVMe, USB, eMMC and virtio always are (cig.config); these
+# others in the generic kernel, and in a local one when this machine uses them. VMD: Intel's RST/VMD
+# mode hides NVMe disks behind it, the setting many laptops are sold with
+_root_drivers() {
+    local d
+    for d in vmd:VMD ata_piix:ATA_PIIX ufshcd_pci:SCSI_UFSHCD,SCSI_UFSHCD_PCI \
+             virtio_scsi:SCSI_VIRTIO vmw_pvscsi:VMWARE_PVSCSI; do
+        [ ! -f "$WORK/lsmod" ] || grep -q "^${d%%:*} " "$WORK/lsmod" || continue
+        echo "${d#*:}" | tr , '\n'
+    done
+}
+
 _cig_settings() {
+    local o
     scripts/kconfig/merge_config.sh -m .config "$PKGDIR/files/cig.config"
+    for o in $(_root_drivers); do scripts/config --enable "$o"; done
     scripts/config --set-str CMDLINE "$(_cmdline | sed 's/ *$//')"
     # the build number (rel) is part of the kernel's name (developer, 2026-12-24): a kernel built again at
     # the same version has a modules folder of its own, and the one before it, kept for rollback, its own
@@ -87,6 +102,7 @@ pre_build() {
 
 do_build() {
     cp "$PKGDIR/files/base.config" .config
+    rm -f "$WORK/lsmod"
     _cig_settings
 
     if [ "${CIG_KERNEL_PROFILE:-local}" = local ]; then
@@ -95,9 +111,9 @@ do_build() {
         # kept whatever lsmod showed: devices plugged in after the install (USB sticks with their
         # disk and exFAT drivers, USB keyboards and mice, USB sound, a phone's USB tethering: the
         # way online when a network card does not work, GitHub issue #3) and loop devices (mounting
-        # an image file; the install medium's own build). binfmt_misc: Windows
+        # an image file; the install medium's own build). ntfs3: Windows' disks. binfmt_misc: Windows
         # programs started directly (Wine). Modules, loaded only when used
-        local keep="loop usb_storage uas sd_mod exfat usbhid hid_generic snd_usb_audio cdc_ether cdc_ncm rndis_host binfmt_misc"
+        local keep="loop usb_storage uas sd_mod exfat ntfs3 usbhid hid_generic snd_usb_audio cdc_ether cdc_ncm rndis_host binfmt_misc"
         # iwd does its cryptography through the kernel (AF_ALG). Only for iwd: once these are there,
         # any user's socket() call loads them. iwd exits at its start without DES, MD5 or SHA1, on any
         # network (check_crypto() in its main.c); pkcs8_key_parser: client keys of WPA-Enterprise

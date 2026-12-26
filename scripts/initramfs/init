@@ -2,27 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 moneroism
 #
-# init - the install medium's initramfs (built into the medium's kernel only). Finds the ISO
-# by its volume label (CD/DVD drive or a USB stick the ISO was written to), mounts it
-# read-only and starts the live system from it. Installed systems have no initramfs.
-# More than one device with the label: it stops and names them (it cannot tell which is the
-# medium, and any disk, an internal one too, could carry a copy).
+# init - the install medium's initramfs (built into the medium's kernel only). Finds the ISO,
+# mounts it read-only and starts the live system from it. Installed systems have no initramfs.
+#
+# The ISO is found in one of two ways:
+#   - by its volume label, on a CD/DVD drive or a USB stick the ISO was written to. More than
+#     one device with the label: it stops and names them (it cannot tell which is the medium,
+#     and any disk, an internal one too, could carry a copy).
+#   - started by Ventoy, the ISO is a file on Ventoy's stick and no device carries the label:
+#     Ventoy's virtual drive exists only in the firmware. Ventoy leaves the disk, the partition
+#     and the file's path in an EFI variable that is gone after a reboot. That file and no
+#     other is used, whatever its name and folder; nothing is searched for.
 export PATH=/usr/bin
-/usr/bin/busybox --install -s /usr/bin
-mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev
-mount -t proc -o nosuid,nodev,noexec proc /proc
-mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
+[ -e /usr/bin/sh ] || /usr/bin/busybox --install -s /usr/bin
+mountpoint -q /dev || mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev
+mountpoint -q /proc || mount -t proc -o nosuid,nodev,noexec proc /proc
+mountpoint -q /sys || mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
 exec < /dev/console > /dev/console 2>&1   # the screen, whatever the kernel gave us
 
 label=$(cat /etc/medium-label)
-rescue() {
-    echo "cig: $*"
-    echo "cig: the live system cannot start. A shell follows; 'exit' retries."
-    sh
-    exec /init
-}
-# a retry starts over: a medium mounted by the try before (with whatever it moved there) goes
-umount -l /mnt/medium 2>/dev/null
+VARS=/sys/firmware/efi/efivars
+VT=77772020-2e77-6576-6e74-6f792e6e6574   # the ending of Ventoy's variables
 
 # the ISO's primary volume descriptor is sector 16 (2048 bytes each, byte 32768): "CD001"
 # at byte 1, the volume label at byte 40 (32 characters, padded with spaces)
@@ -31,6 +31,15 @@ label_of() {
     dd if="$1" bs=1 skip=32808 count=32 2>/dev/null | tr -d ' '
 }
 
+# text from a disk or the firmware goes to the screen without control characters
+clean() { tr -d '\000-\037\177'; }
+
+size_of() {   # /sys/block/<disk> in readable units
+    awk '{ b = $1 * 512; if (b >= 1e9) printf "%.1f GB", b / 1e9; else printf "%.0f MB", b / 1e6 }' "$1/size"
+}
+
+fs_type() { blkid "$1" 2>/dev/null | sed -n 's/.* TYPE="\([^"]*\)".*/\1/p'; }
+
 # every device that carries the label, separated by spaces
 scan() {
     for d in /dev/sr* /dev/sd* /dev/vd* /dev/nvme*n* /dev/mmcblk*; do
@@ -38,27 +47,166 @@ scan() {
     done
 }
 
+# the disks and partitions the kernel sees, with what is on them
+disks() {
+    any=
+    for b in /sys/block/*; do
+        n=${b##*/}
+        case $n in loop*|ram*|zram*|dm-*|md*) continue ;; esac
+        [ "$(cat "$b/size")" -gt 0 ] || continue
+        # an empty CD/DVD drive has a size of its own
+        case $n in sr*) dd if="/dev/$n" of=/dev/null bs=2048 count=1 2>/dev/null || { echo "  $n: a CD/DVD drive, empty"; any=1; continue; } ;; esac
+        any=1
+        case $(readlink -f "$b") in */usb*) bus=", USB" ;; *) bus= ;; esac
+        l=$(label_of "/dev/$n" | clean)
+        echo "  $n: $(size_of "$b"), $(cat "$b/device/model" "$b/device/name" 2>/dev/null | head -n 1 | sed 's/ *$//' | clean)$bus${l:+, an ISO with the label $l}"
+        for p in "$b/$n"*; do
+            [ -f "$p/partition" ] || continue
+            t=$(fs_type "/dev/${p##*/}")
+            echo "    ${p##*/}: $(size_of "$p"), ${t:-no known filesystem}"
+        done
+    done
+    [ -n "$any" ] || echo "  none (nothing is plugged in, or the kernel has no driver for the controller)"
+}
+
+rescue() {
+    echo
+    echo "cig: the live system cannot start: $*"
+    echo
+    echo "The disks this kernel sees:"
+    disks
+    echo
+    echo "A shell follows: 'exit' tries again, 'dmesg | tail -n 30' shows the kernel's"
+    echo "last messages, 'poweroff -f' switches the computer off."
+    sh
+    exec /init
+}
+
+# a retry starts over: what the try before mounted goes (with whatever it moved there)
+umount -l /mnt/medium 2>/dev/null
+losetup -d /dev/loop0 2>/dev/null
+umount -l /mnt/ventoy 2>/dev/null
+
+# ---------------- Ventoy ----------------
+
+# a number (od type $3) at a byte of the variable; its first 4 bytes are EFI's, before Ventoy's
+# structure (ventoy_os_param: https://www.ventoy.net/en/doc_compatible_format.html)
+num() { od -An -v "-t$3" -j $((4 + $1)) -N "$2" /tmp/ventoy | tr -d ' \n'; }
+hex() { dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null | xxd -p | tr -d '\n'; }
+
+vpath=
+mkdir -p /tmp /mnt/ventoy
+[ ! -d "$VARS" ] || mountpoint -q "$VARS" || mount -t efivarfs -o ro,nosuid,nodev,noexec efivarfs "$VARS"
+if cat "$VARS/VentoyOsParam-$VT" > /tmp/ventoy 2>/dev/null &&
+   [ "$(hex /tmp/ventoy 4 16)" = 20207777772e76656e746f792e6e6574 ] &&
+   [ "$(od -An -v -tu1 -j 4 -N 512 /tmp/ventoy | awk '{ for (i = 1; i <= NF; i++) { s += $i; n++ } } END { print n ":" s % 256 }')" = 512:0 ]; then
+    vguid=$(hex /tmp/ventoy 21 16)      # bytes 384-399 of the disk
+    vsize=$(num 33 8 u8)                # the disk's size in bytes
+    vpart=$(num 41 2 u2)                # the partition's number
+    vpath=$(dd if=/tmp/ventoy bs=1 skip=49 count=384 2>/dev/null | tr -d '\000')
+    vfile=$(num 429 8 u8)               # the ISO file's size in bytes
+fi
+
+# the ISO file Ventoy started, as /dev/loop0. 1: its disk is not there (yet); 2: it is, but the
+# file cannot be used ($why)
+ventoy() {
+    vdisk= why="its disk was not found"
+    for b in /sys/block/*; do
+        n=${b##*/}
+        [ -b "/dev/$n" ] && [ "$(($(cat "$b/size") * 512))" = "$vsize" ] &&
+            [ "$(hex "/dev/$n" 384 16)" = "$vguid" ] || continue
+        if [ -n "$vdisk" ]; then
+            why="$vdisk and $n are copies of the same Ventoy disk: remove one of them"
+            return 2
+        fi
+        vdisk=$n
+    done
+    [ -n "$vdisk" ] || return 1
+    dev=
+    for p in "/sys/block/$vdisk/$vdisk"*; do
+        [ "$(cat "$p/partition" 2>/dev/null)" = "$vpart" ] && dev=/dev/${p##*/}
+    done
+    [ -n "$dev" ] || { why="$vdisk has no partition $vpart"; return 2; }
+    t=$(fs_type "$dev")
+    case $t in   # read-only for the disk too: ext4 and XFS would replay their journal
+        exfat|udf)      o=ro ;;
+        ntfs)           t=ntfs3 o=ro ;;
+        vfat)           o=ro,utf8=1 ;;
+        ext2|ext3|ext4) t=ext4 o=ro,noload ;;
+        xfs)            o=ro,norecovery ;;
+        *)  why="its partition ${dev#/dev/} has the filesystem ${t:-?}, which this medium does
+not read (exFAT, NTFS, FAT32, UDF, XFS and ext4 work)"
+            return 2 ;;
+    esac
+    mount -t "$t" -o "$o,nosuid,nodev,noexec" "$dev" /mnt/ventoy ||
+        { why="its partition ${dev#/dev/} ($t) cannot be mounted"; return 2; }
+    f=/mnt/ventoy$vpath
+    if [ ! -f "$f" ]; then
+        why="there is no such file on ${dev#/dev/}"
+    elif [ "$(stat -c %s "$f")" != "$vfile" ]; then
+        why="the file has $(stat -c %s "$f") bytes, Ventoy started one of $vfile"
+    elif [ "$(label_of "$f")" != "$label" ]; then
+        why="the file is not this cig medium ($label): its label is \"$(label_of "$f" | clean)\""
+    elif ! losetup -r /dev/loop0 "$f"; then
+        why="no loop device could be made from the file"
+    else
+        return 0
+    fi
+    umount /mnt/ventoy
+    return 2
+}
+
+# ---------------- finding the medium ----------------
+
 found= i=0
-echo "cig: looking for the install medium ($label)"
-while [ -z "$found" ] && [ $i -lt 30 ]; do   # USB sticks and drives may take a few seconds
+if [ -n "$vpath" ]; then
+    echo "cig: started by Ventoy; looking for $(printf %s "$vpath" | clean)"
+    while :; do   # USB sticks and drives may take a few seconds
+        ventoy; r=$?
+        [ $r = 1 ] && [ $i -lt 30 ] || break
+        sleep 1; i=$((i + 1))
+    done
+    [ $r = 0 ] || rescue "Ventoy started $(printf %s "$vpath" | clean), but
+$why.
+Ventoy's disk has $((vsize / 1000000)) MB, the ISO is on its partition $vpart."
+    found=/dev/loop0
+else
+    echo "cig: looking for the install medium ($label)"
+    [ ! -e "$VARS/VentoyRamDisk-$VT" ] || i=28   # no use waiting, see below
+    while [ -z "$found" ] && [ $i -lt 30 ]; do
+        found=$(scan)
+        [ -n "$found" ] || { sleep 1; i=$((i + 1)); }
+    done
+    if [ -z "$found" ] && [ -e "$VARS/VentoyRamDisk-$VT" ]; then
+        rescue "Ventoy's memdisk mode copied the ISO to
+memory the kernel cannot see.
+Start it in Ventoy's normal mode."
+    fi
+    [ -n "$found" ] || rescue "no device carries the label $label.
+The ISO has to be on a CD/DVD, written to a whole USB stick (dd; not copied onto it as
+a file), or on a Ventoy stick. Is the stick missing in the list below? Then plug it
+into another port and type 'exit'."
+    # once more a little later: a device that comes up after the first one is counted too
+    sleep 2
     found=$(scan)
-    [ -n "$found" ] || { sleep 1; i=$((i + 1)); }
-done
-[ -n "$found" ] || rescue "the install medium was not found: no device carries the label $label"
-# once more a little later: a device that comes up after the first one is counted too
-sleep 2
-found=$(scan)
-found=${found# }
-case "$found" in
-    '') rescue "the install medium is gone: no device carries the label $label" ;;
-    *' '*) rescue "more than one device carries the label $label: $found
-cig: the live system starts only when one does. Remove the others, then 'exit'." ;;
-esac
-mount -t iso9660 -o ro "$found" /mnt/medium || rescue "cannot mount $found"
-echo "cig: install medium on $found"
+    found=${found# }
+    case "$found" in
+        '') rescue "the install medium is gone: no device carries the label $label any more." ;;
+        *' '*) rescue "more than one device carries the label
+$label: $found
+It starts only when one does: remove the others, then 'exit'." ;;
+    esac
+fi
+mount -t iso9660 -o ro "$found" /mnt/medium || rescue "$found cannot be mounted: the ISO may be damaged (compare its SHA256)."
+if [ -n "$vpath" ]; then
+    echo "cig: install medium on $dev: $(printf %s "$vpath" | clean)"
+else
+    echo "cig: install medium on $found"
+fi
+umount "$VARS" 2>/dev/null
 
 # the live system keeps /dev, /proc and /sys as they are; without them it cannot run
 for m in dev proc sys; do
-    mount --move "/$m" "/mnt/medium/$m" || rescue "cannot move /$m onto the medium"
+    mount --move "/$m" "/mnt/medium/$m" || rescue "/$m cannot be moved onto the medium."
 done
 exec switch_root /mnt/medium /usr/bin/sinit

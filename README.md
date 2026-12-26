@@ -419,6 +419,14 @@ device carries the label, it stops and names them: a disk with a copy of the ISO
 started by mistake. Write it to a USB stick with
 `xzcat cig-<version>.iso.xz | dd of=/dev/<the stick> bs=4M conv=fsync` (or Etcher / Rufus).
 
+The ISO also starts from a [Ventoy](https://www.ventoy.net) stick (from 0.7.0 on): copy the unpacked
+`.iso` onto it, in any folder, under any name, next to other ISOs. No device carries the label then,
+because Ventoy's virtual drive exists only in the firmware: the initramfs reads from Ventoy's EFI
+variable which file on which partition was started and uses exactly that one. The stick's
+filesystem can be exFAT, NTFS, FAT32, UDF, XFS or ext4 (not Btrfs); Ventoy's normal mode, UEFI
+only, like cig itself (its memdisk mode cannot work, its GRUB2 mode has nothing to start).
+When the medium is not found, the screen says why, lists the disks the kernel sees and gives a shell.
+
 On a USB stick the image also has a small writable FAT partition, `CIG-DATA`. `cig-check`
 (log in as root on the live system) checks the machine's hardware and stress-tests it:
 devices and drivers, kernel errors, firmware, graphics, storage (read only), WiFi, Bluetooth,
