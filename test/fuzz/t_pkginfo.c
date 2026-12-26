@@ -10,6 +10,13 @@ const char *ROOT = "/nonexistent-cig-fuzz", *PKGROOT = "/nonexistent-cig-fuzz/us
            *INV = "/nonexistent-cig-fuzz/usr/pkg/INVENTORY", *CIG_VAR = "/nonexistent-cig-fuzz/var",
            *CIG_REPO = "/nonexistent-cig-fuzz/repo", *CIGBUILD = "/nonexistent-cig-fuzz/cigbuild";
 
+/* main.c's questions: nobody answers them here */
+bool ask_yn(const char *q, bool def)
+{
+	(void)q;
+	return def;
+}
+
 const char *fuzz_dict[] = { "name=", "version=", "rel=", "depends=", "config_files=", "link_dirs=",
 	"copy_files=", "\"", "\n", "#", "=", "\\", NULL };
 size_t fuzz_max_len = 16384;

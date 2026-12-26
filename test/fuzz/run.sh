@@ -25,9 +25,9 @@ LDFLAGS="-Wl,--wrap=exit"
 build_one() {
     local t=$1 objs=() f
     case $t in
-        answers) objs=("$src"/installer/{ui,diskui,disk,install,sys,libreui,wifi,fwlog,alpineui}.c "$src/libre/libre.c") ;;
-        pkginfo) objs=("$src"/smoke/{util,sha256,inventory,remove,audit,ima}.c "$src/libre/libre.c") ;;
-        elf)     objs=("$src"/smoke/{util,sha256,inventory,install,remove,ima}.c "$src/libre/libre.c") ;;
+        answers) objs=("$src"/installer/{ui,diskui,disk,install,sys,libreui,wifi,fwlog,alpineui,skipped}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
+        pkginfo) objs=("$src"/smoke/{util,sha256,inventory,remove,audit,ima,rollback,claims,pending,plan,services,apart,symbols,bootentry}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
+        elf)     objs=("$src"/smoke/{util,sha256,inventory,install,remove,ima,rollback,claims,pending,plan,services,apart,symbols,bootentry}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
         license) objs=() ;;
         disk)    objs=("$src/installer/disk.c") ;;
         *) echo "run.sh: unknown target $t (one of: $targets)" >&2; exit 2 ;;

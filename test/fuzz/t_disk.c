@@ -60,7 +60,7 @@ void fuzz_one(const uint8_t *data, size_t len)
 			break;
 		case 1: {
 			uint64_t s;
-			if (w && parse_size(w, sect, &s)) {
+			if (w && !parse_size(w, sect, &s)) {
 				int k = layout_new(&l, (enum kind)(o[1] % 4), s, "");
 				if (k >= 0)
 					layout_set_mount(&l, k, mounts[o[2] % 6]);
