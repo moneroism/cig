@@ -24,6 +24,8 @@ ln -s other "$F/usr/bin/other-too"   # what it leads to is in another package
 ln -s /usr/bin/prog "$F/usr/lib/app/prog"; echo '/usr/lib/text' > "$F/usr/share/plain"; chmod 755 "$F/usr/share/plain"
 printf '#!/bin/sh\nexec /usr/lib/app/prog /usr/share/y /usr/local/z "$@"\n' > "$F/usr/bin/script"; chmod 755 "$F/usr/bin/script"
 mkdir -p "$F/usr/share/own" "$F/usr/share/thumbnailers"; printf 'TryExec=/usr/bin/th\nExec=/usr/bin/th %%u\n' > "$F/usr/share/thumbnailers/t.thumbnailer"
+mkdir -p "$F/usr/share/faces/one/contents" "$F/usr/share/icons/i"; : > "$F/usr/share/faces/one/metadata.json"; : > "$F/usr/share/faces/one/contents/f"   # a package of KDE's
+: > "$F/usr/share/icons/i/metadata.json"
 mkdir -p "$F/usr/share/kglobalaccel"; printf 'Exec=/usr/bin/runner\n' > "$F/usr/share/kglobalaccel/k.desktop"   # KRunner's: Alt+Space
 echo 'Exec=/usr/libexec/loader' > "$F/usr/share/glycin-loaders/2/conf.d/a.conf"
 printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\nDBusActivatable=true\n' > "$F/usr/share/applications/p.desktop"
@@ -67,6 +69,7 @@ is "link next to it" "$(readlink "$R/lib/liba.so.0")" liba.so.1
 is "absolute link" "$(readlink "$R/lib/app/prog")" /usr/lib/alpine/bin/prog
 is "script" "$(tail -n 1 "$R/bin/script")" 'exec /usr/lib/alpine/lib/app/prog /usr/lib/alpine/share/y /usr/local/z "$@"'
 is "a text file stays" "$(cat "$R/share/plain")" /usr/lib/text
+is "a package of KDE's is one link" "$(echo $link_dirs)" usr/lib/alpine/share/faces/one
 is "KDE's shortcuts" "$(cat "$R/share/kglobalaccel/k.desktop")" Exec=/usr/lib/alpine/bin/runner
 is "image loaders" "$(cat "$R"/share/glycin-loaders/2/conf.d/a.conf)" Exec=/usr/lib/alpine/libexec/loader
 is "no manual pages" "$([ -e "$R/share/man" ] && echo there)" ""

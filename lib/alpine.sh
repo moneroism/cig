@@ -322,6 +322,9 @@ apart_place() {
     for l in "$R"/share/thumbnailers/*.thumbnailer "$R"/share/kglobalaccel/*.desktop; do
         [ ! -f "$l" ] || [ -L "$l" ] || sed -i "s,^\(\(Try\)\{0\,1\}Exec=\)/usr/bin/,\1$ALPINE_ROOT/bin/," "$l"
     done
+    # KDE's packages (a folder with a metadata.json: effects, applets, System Monitor's graphs): KDE takes
+    # none whose files lead out of the folder, as links to each do, so the whole folder is one link
+    link_dirs="${link_dirs:-} $(cd "$DEST" && find "${ALPINE_ROOT#/}/share" -name metadata.json ! -path '*/share/icons/*' 2>/dev/null | sed 's,/metadata.json$,,' | sort | awk '!p || index($0, p "/") != 1 { print; p = $0 }')"
     "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
 }
 
