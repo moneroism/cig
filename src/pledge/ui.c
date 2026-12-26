@@ -294,6 +294,7 @@ static const struct { const char *name, *what; } about[] = {
     {"bpf", "packet sockets"},
     {"drm", "the graphics card"},
     {"vt", "virtual terminals, taking input devices back"},
+    {"sandbox", "new namespaces and mounts, for bubblewrap"},
 };
 #define NABOUT (int)(sizeof about / sizeof about[0])
 

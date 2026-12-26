@@ -228,6 +228,8 @@ Packet sockets (a DHCP client).
 The graphics card's ioctls.
 .It Sy vt
 Virtual terminal ioctls (a seat manager).
+.It Sy sandbox
+New namespaces and mounts, to build a sandbox (bubblewrap); nothing else they open up.
 .It Sy error
 A refused call fails with
 .Er ENOSYS
@@ -238,7 +240,8 @@ instead of killing.
 and
 .Sy unveil
 are accepted and add nothing.
-New namespaces,
+New namespaces (except with
+.Sy sandbox ) ,
 .Fn ptrace ,
 .Fn bpf ,
 module loading,

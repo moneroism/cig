@@ -69,6 +69,7 @@ arguments.
 | `bpf` | Packet sockets (`AF_PACKET`; OpenBSD: `/dev/bpf`), e.g. a DHCP client |
 | `drm` | The graphics card's ioctls (type `d`) |
 | `vt` | Linux only: the virtual terminal ioctls (`VT_*`, `KD*`) and taking an input device back from a session (`EVIOCREVOKE`), for a seat manager (seatd) |
+| `sandbox` | Linux only: building a sandbox from user namespaces, as bubblewrap does for Flatpak: `clone` and `unshare` with new namespaces, joining a user or pid namespace (`setns`), `mount`, `umount2`, `pivot_root`, `sethostname`, dropping capabilities. What namespaces open up beyond that stays refused, inside the sandbox too: nf_tables and other netlink, `io_uring`, `bpf()`, `ptrace`, perf, keyrings, `userfaultfd`. The kernel must allow users namespaces (`kernel.unprivileged_userns_clone`, off in cig) |
 | `sendfd recvfd ps vminfo mcast unveil` | Accepted; nothing more to allow on Linux |
 
 Always allowed: `exit`, `exit_group`, `rt_sigreturn`, `restart_syscall`, and narrowing further:
@@ -80,7 +81,7 @@ library then falls back to `clone` and `openat`. System V shared memory, semapho
 with ENOSYS too, as if the kernel had none. libseccomp's questions about what the kernel can do are
 answered.
 
-Refused whatever is promised: new namespaces, x32 system calls, `TIOCSTI`, sockets of other
+Refused whatever is promised: new namespaces (except with `sandbox`), x32 system calls, `TIOCSTI`, sockets of other
 families (netlink other than route, Bluetooth, …), `ptrace`, the `bpf()` system call, `io_uring`,
 module loading, and everything else not listed. Unsupported OpenBSD promises (`audio`, `video`,
 `pf`, `vmm`, `disklabel`) are refused by name: pledge does not start the program.
@@ -162,7 +163,7 @@ doas pledge -L -u alice -o /etc/pledge/curl -- curl ...       root learns, curl 
 ```
 
 Learning never runs a program unrestricted. It runs inside a ceiling: `-p`'s promises (default:
-every promise) and `-v`'s paths, both from the first call on (seccomp and Landlock, as
+every promise but `sandbox`) and `-v`'s paths, both from the first call on (seccomp and Landlock, as
 under pledge). A call outside the ceiling fails with `EPERM`, and so does every call no promise
 allows (ptrace, mounts, modules, namespaces, other socket families, `io_uring`, ...). A call
 inside the ceiling stops in the kernel until pledge has seen it (seccomp user notification),

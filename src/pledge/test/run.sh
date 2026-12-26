@@ -67,6 +67,16 @@ expect failed "-L: unveil holds while learning" -- "$P" -L -v "r:$T" -v "r:$D" -
 expect ok     "-a: no profile, no default: runs as it is" -- "$P" -a -- true
 expect ok     "a profile applies under a pledged parent (narrowing is always allowed)" -- "$P" -p "stdio rpath proc exec" -- "$P" -p "stdio rpath" -- true
 expect ok     "-L: a socket learns inet, never dns" -- sh -c "'$P' -L -o - -- '$A' socket-plain 2>/dev/null | grep -qx 'promises stdio inet'"
+# sandbox: what bubblewrap needs, and nothing else that namespaces open up
+expect killed "namespaces need sandbox" -- "$P" -p "stdio rpath proc exec" -- "$A" userns-plain
+if "$A" userns-plain 2>/dev/null; then
+    expect ok     "sandbox: a user namespace" -- "$P" -p "stdio rpath proc exec sandbox" -- "$A" userns-plain
+else
+    echo "skip  sandbox: this kernel gives users no namespaces"
+fi
+expect ok     "sandbox: nf_tables' socket stays refused" -- sh -c "'$P' -p 'stdio rpath route sandbox error' -- '$A' nft-plain"
+expect killed "sandbox: joining a network namespace refused" -- "$P" -p "stdio rpath sandbox" -- "$A" setns-net
+expect ok     "sandbox: joining a user namespace is let through" -- "$P" -p "stdio rpath sandbox" -- "$A" setns-user
 # pledge(), called by the program
 expect ok     "a program closes itself to debuggers" -- "$A" undumpable
 expect killed "and cannot open itself again" -- "$A" dumpable

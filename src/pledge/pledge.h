@@ -17,8 +17,8 @@ enum {
     P_STDIO, P_RPATH, P_WPATH, P_CPATH, P_DPATH, P_TMPPATH, P_INET, P_UNIX, P_DNS, P_GETPW,
     P_PROC, P_EXEC, P_ID, P_TTY, P_FATTR, P_CHOWN, P_FLOCK, P_PROT_EXEC, P_SETTIME, P_UNVEIL,
     P_ERROR,
-    /* OpenBSD's names with their Linux meaning (route, wroute, bpf, drm); vt is Linux's own */
-    P_ROUTE, P_WROUTE, P_BPF, P_DRM, P_VT,
+    /* OpenBSD's names with their Linux meaning (route, wroute, bpf, drm); vt and sandbox are Linux's own */
+    P_ROUTE, P_WROUTE, P_BPF, P_DRM, P_VT, P_SANDBOX,
     /* internal, never named in promises */
     P_LOADER,     /* a dynamic program's loader: read-only opens, mapping libraries */
     P_SECCOMP,    /* unused: seccomp and Landlock calls are always allowed (they narrow) */

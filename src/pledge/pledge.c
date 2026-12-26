@@ -39,6 +39,9 @@
 #ifndef SYS_close_range
 #define SYS_close_range 436
 #endif
+#ifndef SYS_open_tree
+#define SYS_open_tree 428
+#endif
 #ifndef SYS_clone3
 #define SYS_clone3 435
 #endif
@@ -102,6 +105,7 @@ static const struct { const char *name; int bit; } names[] = {
     /* the network configuration, packet sockets, graphics and the virtual terminals: what
      * services like udhcpc, seatd and compositors need (docs/pledge.md) */
     {"route", P_ROUTE}, {"wroute", P_WROUTE}, {"bpf", P_BPF}, {"drm", P_DRM}, {"vt", P_VT},
+    {"sandbox", P_SANDBOX},
     /* accepted, nothing more to allow on Linux: what they cover is already in other promises */
     {"sendfd", -1}, {"recvfd", -1}, {"ps", -1}, {"vminfo", -1}, {"mcast", -1},
     {"unveil", -1},          /* Landlock calls only narrow: always allowed */
@@ -174,6 +178,8 @@ static const struct rule rules[] = {
     A(P_ALWAYS, exit), A(P_ALWAYS, exit_group), A(P_ALWAYS, rt_sigreturn),
     A(P_ALWAYS, restart_syscall),
     E(P_ALWAYS, clone3, ENOSYS), E(P_ALWAYS, openat2, ENOSYS),
+    /* the newer mount calls: as if the kernel had none (libglnx in Flatpak only asks) */
+    E(P_ALWAYS, open_tree, ENOSYS),
     /* io_uring: never; libuv and others try it and fall back to epoll on ENOSYS */
     E(P_ALWAYS, io_uring_setup, ENOSYS),
     /* System V shared memory, semaphores and queues: never, as if the kernel had none (Qt and
@@ -345,6 +351,20 @@ static const struct rule rules[] = {
     /* vt: the virtual terminals and handing devices to a session (seatd): VT_* and KD*
      * ioctls, taking an input device back from a session (EVIOCREVOKE) */
     IOCTYPE(P_VT, 'V'), IOCTYPE(P_VT, 'K'), IOC(P_VT, 0x40044591 /* EVIOCREVOKE */),
+
+    /* sandbox: building one from user namespaces, as bubblewrap does (Flatpak). Nothing else that
+     * namespaces open up: no io_uring, bpf(), ptrace, perf, keyrings, userfaultfd, modules, and of
+     * netlink only route (never nf_tables). The limits hold inside, too */
+    A(P_SANDBOX, clone), A(P_SANDBOX, unshare), A(P_SANDBOX, mount), A(P_SANDBOX, umount2),
+    /* joining the app's own (Flatpak's portal starts an app's helpers in them): user and pid only */
+    EQ(P_SANDBOX, setns, 1, ALL, 0x10000000 /* CLONE_NEWUSER */), EQ(P_SANDBOX, setns, 1, ALL, 0x20000000 /* CLONE_NEWPID */),
+    A(P_SANDBOX, pivot_root), A(P_SANDBOX, sethostname), A(P_SANDBOX, capset),
+    EQ(P_SANDBOX, prctl, 0, ALL, 24 /* PR_CAPBSET_DROP */), EQ(P_SANDBOX, prctl, 0, ALL, 47 /* PR_CAP_AMBIENT */),
+    EQ(P_SANDBOX, prctl, 0, ALL, 8 /* PR_SET_KEEPCAPS */),
+    /* its parent writes its uid_map through /proc, which a closed process does not have */
+    {P_SANDBOX, SYS_prctl, "prctl", 0, 2, {{0, 0, 0, ALL, PR_SET_DUMPABLE}, {1, 0, 0, ALL, 1}}},
+    /* its filter for the app, set the older way */
+    {P_SANDBOX, SYS_prctl, "prctl", 0, 2, {{0, 0, 0, ALL, 22 /* PR_SET_SECCOMP */}, {1, 0, 0, ALL, 2 /* filter */}}},
 
     /* processes */
     A(P_PROC, fork), A(P_PROC, vfork), EQ(P_PROC, clone, 0, X_NEWNS, 0),

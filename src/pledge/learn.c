@@ -233,7 +233,7 @@ static void supervise(int listener, int sock)
  * port 53) is Landlock's, which learning cannot see; inet covers it */
 static const char *const prefer[] = {
     "stdio", "rpath", "wpath", "cpath", "fattr", "flock", "unix", "getpw", "tty", "inet",
-    "chown", "proc", "id", "dpath", "route", "wroute", "drm", "vt", "bpf", "prot_exec", "exec",
+    "chown", "proc", "id", "dpath", "route", "wroute", "drm", "vt", "bpf", "prot_exec", "exec", "sandbox",
     "settime",
 };
 

@@ -223,9 +223,9 @@ profile:
         die(exe, strerror(errno));
     }
     if (learn) {
-        /* the ceiling: -p's promises, or all of them */
+        /* the ceiling: -p's promises, or all of them but sandbox (namespaces only when named) */
         uint64_t within = 0;
-        for (int b = 0; b < 64; b++) if (pledge_name(b)) within |= PBIT(b);
+        for (int b = 0; b < 64; b++) if (pledge_name(b) && b != P_SANDBOX) within |= PBIT(b);
         if (promises && pledge_parse(promises, &within) < 0) die(pledge_errmsg(), NULL);
         within |= PBIT(P_STDIO);
         int dyn = 0;

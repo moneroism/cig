@@ -153,6 +153,12 @@ int main(int argc, char **argv)
     }
     if (!strcmp(c, "unshare-plain"))   /* no pledge() of its own: exit 0 when refused */
         return !(syscall(SYS_unshare, 0x10000000 /* CLONE_NEWUSER */) < 0 && errno == EPERM);
+    /* the promise sandbox, under the pledge command */
+    if (!strcmp(c, "userns-plain")) return syscall(SYS_unshare, 0x10000000 /* CLONE_NEWUSER */) != 0;
+    if (!strcmp(c, "nft-plain"))       /* netlink's netfilter family (nf_tables): exit 0 when refused */
+        return !(socket(16 /* AF_NETLINK */, SOCK_RAW, 12) < 0 && errno == ENOSYS);
+    if (!strcmp(c, "setns-user")) return !(syscall(SYS_setns, -1, 0x10000000) < 0 && errno == EBADF);
+    if (!strcmp(c, "setns-net")) return !(syscall(SYS_setns, -1, 0x40000000) < 0 && errno == EBADF);
     if (!strcmp(c, "libseccomp")) {    /* its questions, in its order (system.c) */
         uint32_t kill = 0x80000000u;
         uint16_t sizes[3];
