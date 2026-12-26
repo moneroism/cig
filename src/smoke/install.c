@@ -228,7 +228,11 @@ static void collect_files(const char *base, const char *rel, struct strv *out)
 static void write_sums(const char *d)
 {
 	struct strv files = { 0 };
-	char hex[65], *out = xstrdup(""), *p = xasprintf("%s/.meta/SUMS", d);
+	char hex[65], *out = NULL, *p = xasprintf("%s/.meta/SUMS", d);
+	size_t len = 0;
+	FILE *o = open_memstream(&out, &len);   /* grows by itself: an icon theme has 60,000 lines */
+	if (!o)
+		die("out of memory");
 	collect_files(d, "", &files);
 	for (size_t i = 0; i < files.n; i++) {
 		char *dot = xasprintf("./%s", files.v[i]);
@@ -239,11 +243,11 @@ static void write_sums(const char *d)
 		char *f = xasprintf("%s/%s", d, files.v[i] + 2);
 		if (!sha256_file(f, hex))
 			die("cannot read %s", f);
-		char *n = xasprintf("%s%s  %s\n", out, hex, files.v[i]);
-		free(out);
-		out = n;
+		fprintf(o, "%s  %s\n", hex, files.v[i]);
 		free(f);
 	}
+	if (fclose(o) != 0)
+		die("out of memory");
 	write_file(p, out);
 	free(out);
 	free(p);

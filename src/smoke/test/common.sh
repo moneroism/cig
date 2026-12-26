@@ -37,6 +37,7 @@ case $cmd in
         d=$(mktemp -d); mkdir -p "$CIG_VAR/pkgs"
         depends="$depends ${pkgdepends:-}"   # the package needs more than the recipe says here
         for x in $files; do mkdir -p "$d/$(dirname "$x")"; echo "$p $version" > "$d/$x"; done
+        [ -z "${many:-}" ] || ( cd "$d" && mkdir -p usr/share/many && cd usr/share/many && seq "$many" | split -l 1 -a 5 - i. )
         printf 'name=%s\nversion=%s\nrel=%s\ndepends="%s"\nconfig_files=""\nlink_dirs="%s"\ncopy_files="%s"\n' "$p" "$version" "$rel" "$depends" "$linkdirs" "$copyfiles" > "$d/.PKGINFO"
         ( cd "$d" && find usr -type f | sort ) > "$d/.FILES"
         tar -C "$d" -czf "$f" .; rm -rf "$d" ;;
