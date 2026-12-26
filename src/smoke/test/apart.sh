@@ -16,10 +16,11 @@ mkdir -p "$F"/usr/{bin,lib/app,share/applications,share/man,libexec} "$F"/lib "$
 cat > "$T/p.c" <<'C'
 #include <stdio.h>
 __attribute__((used)) static const __CHAR16_TYPE__ w[] = u"x\0/usr/lib/qt\0/usr/libexec\0/usr/share/own/w\0/usr/share/other/w\0/usr/local/lib\0/usr/libexec/h%1\0/usr/bin/w\0/usr/bin/prog\0/usr/sbin/prog\0/usr/bin/prog9";
-int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); puts("/usr/share/own/data"); puts("/usr/share/own"); puts("/usr/share/owner/y"); puts("/usr/share/fonts"); puts("'/usr/share/own'"); puts("/usr/libexec/own/help"); puts("/usr/lib"); puts("/usr/libexec"); puts("/usr/lib/polkit-1/polkit-agent-helper-1"); puts("/usr/sbin/unix_chkpwd"); return 0; }
+int main(void) { puts("/usr/lib/gbm /usr/lib /usr/share/x"); puts("/usr/share/own/data"); puts("/usr/share/own"); puts("/usr/share/owner/y"); puts("/usr/share/fonts"); puts("'/usr/share/own'"); puts("/usr/libexec/own/help"); puts("/usr/lib"); puts("/usr/libexec"); puts("/usr/sbin/unix_chkpwd"); return 0; }
 C
 cc -o "$F/usr/bin/prog" "$T/p.c" -Wl,--dynamic-linker=/lib/ld-musl-x86_64.so.1 -Wl,-rpath,/usr/lib/app || exit 1
 echo lib > "$F/lib/liba.so.1"; ln -s ../../lib/liba.so.1 "$F/usr/lib/liba.so"; ln -s liba.so.1 "$F/lib/liba.so.0"
+ln -s other "$F/usr/bin/other-too"   # what it leads to is in another package
 ln -s /usr/bin/prog "$F/usr/lib/app/prog"; echo '/usr/lib/text' > "$F/usr/share/plain"; chmod 755 "$F/usr/share/plain"
 printf '#!/bin/sh\nexec /usr/lib/app/prog /usr/share/y /usr/local/z "$@"\n' > "$F/usr/bin/script"; chmod 755 "$F/usr/bin/script"
 mkdir -p "$F/usr/share/own" "$F/usr/share/thumbnailers"; printf 'TryExec=/usr/bin/th\nExec=/usr/bin/th %%u\n' > "$F/usr/share/thumbnailers/t.thumbnailer"
@@ -28,13 +29,13 @@ printf '[Desktop Entry]\nExec=/usr/bin/prog %%u\nTryExec=/usr/bin/prog\nDBusActi
 ln "$F/usr/bin/prog" "$F/usr/bin/prog2"   # one file, two names (unzip, zipinfo)
 mkdir -p "$F/usr/share/app"; printf '#!/usr/bin/gjs -m\nf({prefix: %s, libdir: "/usr/lib", x: %s})\n' "'/usr'" "'/usr/local'" > "$F/usr/share/app/js"; chmod 755 "$F/usr/share/app/js"
 ln -s ../share/app/js "$F/usr/bin/js"; printf '#!/usr/bin/env python3\n' > "$F/usr/bin/py"; chmod 755 "$F/usr/bin/py"
-mkdir -p "$F/usr/sbin"; printf '#!/bin/sh\n' > "$F/usr/sbin/unix_chkpwd"; chmod 755 "$F/usr/sbin/unix_chkpwd"   # Alpine's, not setuid here
+mkdir -p "$F/usr/sbin"; printf '#!/bin/sh\n' > "$F/usr/sbin/unix_chkpwd"; chmod 755 "$F/usr/sbin/unix_chkpwd"   # Alpine's, without rights here
 mkdir -p "$F/etc/own" "$F/etc/fonts"; echo set > "$F/etc/own/rc"; : > "$F/etc/fonts/x"
 size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
 apart_place "$F" /lib/alpine/lib/ld.so
 is "Qt's strings, two bytes a character" "$(strings -el "$R/bin/prog" | grep ^/ | tr '\n' ' ')" "/lib/lib/qt /lib/libexec /lib/share/own/w /usr/share/other/w /usr/local/lib /lib/libexec/h%1 /usr/bin/w /lib/bin/prog /lib/sbin/prog /usr/bin/prog9 "
-is "the setuid helpers stay where cig's are" "$(strings "$R/bin/prog" | grep -E 'polkit|chkpwd' | tr '\n' ' ')" "/usr/lib/polkit-1/polkit-agent-helper-1 /usr/sbin/unix_chkpwd "
+is "the password helper stays where cig's is" "$(strings "$R/bin/prog" | grep chkpwd | tr '\n' ' ')" "/usr/sbin/unix_chkpwd "
 is "loader" "$(readelf -l "$R/bin/prog" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "a second name of the same file" "$(readelf -l "$R/bin/prog2" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/lib/app
@@ -54,6 +55,7 @@ qt() { rm -rf "$T/q" "$T/qd"; mkdir -p "$T/q/usr/lib"; for x in "$@"; do echo "l
 is "Qt 6 and Qt 5" "$(qt 5 6)" "s6 "
 is "Qt 5 alone" "$(qt 5)" "s5 "
 is "relative link to /lib" "$(readlink "$R/lib/liba.so")" /usr/lib/alpine/lib/liba.so.1
+is "link next to it, into another package" "$(readlink "$R/bin/other-too")" /usr/lib/alpine/bin/other
 is "link next to it" "$(readlink "$R/lib/liba.so.0")" liba.so.1
 is "absolute link" "$(readlink "$R/lib/app/prog")" /usr/lib/alpine/bin/prog
 is "script" "$(tail -n 1 "$R/bin/script")" 'exec /usr/lib/alpine/lib/app/prog /usr/lib/alpine/share/y /usr/local/z "$@"'
@@ -170,6 +172,18 @@ again() (
     alpine_refresh && cd "$CIG_VAR/local/packages" && for r in alpine-*; do echo "$r $(sed -n 's/^version=//p' $r/recipe) $(sed -n 's/^depends="\(.*\)"/\1/p' $r/recipe);"; done | tr -d '\n'
 )
 is "update: a library and a helper of a terminal program too" "$(again)" "alpine-helper 2_r0 ;alpine-liba 2_r0 ;alpine-tool 2_r0 alpine-liba alpine-helper own;"
+# a set: its parts are alpine-app-*, but its programs the very packages that smoke add gives, once each
+set_of() (
+    set -euo pipefail; CIG_VAR=$T/set SMOKE_ROOT=$T/setr ALPINE_REPOS=main ALPINE_BRANCH=v0 CIG_REPO=$T/setrepo
+    mkdir -p "$CIG_REPO/packages" "$CIG_VAR/sources" "$CIG_VAR/alpine/v0/main" "$SMOKE_ROOT/usr/pkg"
+    printf 'desk shell\ndesk Files program\n' > "$CIG_REPO/alpine-sets"
+    c="A:x86_64\nC:Q1abcd=\nL:MIT\nT:x"
+    printf "P:shell\nV:1-r0\n$c\nD:Files\n\nP:Files\nV:1-r0\n$c\nD:so:libf.so.1\n\nP:flib\nV:1-r0\n$c\np:so:libf.so.1=1\n\n" > "$CIG_VAR/alpine/v0/main/APKINDEX"
+    alpine_index() { ALPINE_IDX=$CIG_VAR/alpine/v0/$1/APKINDEX; }; fetch() { echo "$1" > "$2"; }; alpine_unpack() { :; }; info() { :; }
+    apart_loader_recipe() { :; }; alpine_settle() { :; }
+    alpine_read set-desk && cd "$CIG_VAR/local/packages" && for r in alpine-*; do echo "$r $(sed -n 's/^depends="\(.*\)"/\1/p' $r/recipe) $(grep -c apart_programs $r/recipe || true);"; done | tr -d '\n'
+)
+is "a set, and a program of it" "$(set_of)" "alpine-app-flib musl alpine-app-loader 0;alpine-app-shell musl alpine-app-loader alpine-files 0;alpine-files musl alpine-app-loader alpine-app-flib 1;alpine-set-desk alpine-app-shell alpine-files 0;"
 upd "x 1 1" > /dev/null; is "the age of an index" "$(alpine_newest "$T/up/alpine/v0/main/APKINDEX")" 90
 ("$SMOKE" _apart "$R" /lib/other/ld.so) 2> /dev/null; is "another loader on top is refused" $? 1
 "$SMOKE" _apart "$R" /a/path/that/is/too/long/for/it 2> /dev/null; is "a loader's path too long" $? 1

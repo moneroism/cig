@@ -212,10 +212,13 @@ own_libs() {
 ALPINE_NO_HARDENED_MALLOC="librewolf firefox firefox-esr glycin-image-rs glycin-svg glycin-heif glycin-jxl"
 ALPINE_ROOT=/usr/lib/alpine      # known to src/smoke/apart.c too
 
+# alpine_top <Alpine's name>: is it the program asked for, or one of a set's programs?
+alpine_top() { case " $ALPINE_TOP " in *" $1 "*) return 0 ;; esac; return 1; }
+
 # alpine_name <Alpine's name>: the package here (the program asked for is always alpine-<name>)
 alpine_name() {
     local x; x=$(tr 'A-Z' 'a-z' <<< "$1")
-    if [ -n "$ALPINE_APART" ] && [ "$1" != "$ALPINE_TOP" ]; then echo "alpine-app-$x"; else echo "alpine-$x"; fi
+    if [ -n "$ALPINE_APART" ] && ! alpine_top "$1"; then echo "alpine-app-$x"; else echo "alpine-$x"; fi
 }
 
 # alpine_desktop <folder>: does this package hold a desktop program?
@@ -283,7 +286,9 @@ apart_place() {
         case "$t" in
             /*) ;;
             */*) t=$(_normpath "$(dirname "${l#"$from"}")/$t") ;;
-            *) continue ;;   # next to it
+            # next to it; or meant so, but another package has it (pipewire-pulse -> pipewire)
+            *) [ ! -e "${l%/*}/$t" ] && [ ! -L "${l%/*}/$t" ] || continue
+               t=$(dirname "${l#"$from"}")/$t ;;
         esac
         ln -sfn "$(_apart_path "$t")" "$l"
     done < <(find "$from" -type l)
@@ -365,6 +370,9 @@ EOF
         mv "$R/share/applications" "$DEST/usr/share/"
         # started by its command, and not through D-Bus (GNOME's: no service of theirs is installed)
         sed -i -e "s,^\(Try\)\{0\,1\}Exec=/usr/bin/,\1Exec=," -e /^DBusActivatable=/d "$DEST"/usr/share/applications/*.desktop
+        for f in "$R"/share/kglobalaccel/*.desktop; do   # KDE's shortcuts (Dolphin: Meta+E): the same files
+            [ ! -L "$f" ] || ln -sfn "/usr/share/applications/${f##*/}" "$f"
+        done
     fi
 }
 
@@ -517,7 +525,7 @@ alpine_import() {
     local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra walk= keep=
     case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
     ALPINE_DONE="$ALPINE_DONE$want "
-    if [ -n "$ALPINE_KEPT" ] && [ -n "$ALPINE_APART" ] && [ "$want" != "$ALPINE_TOP" ]; then
+    if [ -n "$ALPINE_KEPT" ] && [ -n "$ALPINE_APART" ] && ! alpine_top "$want"; then
         keep=$ALPINE_KEPT/$want n=$(alpine_name "$want")
         if [ -f "$keep/recipe" ]; then
             read -r ALPINE_DEPS[$n] < "$keep/deps"
@@ -546,12 +554,12 @@ alpine_import() {
         fetch "$url" "$CIG_VAR/sources/$file" || die "download failed: $url"
     fi
     t=$(mktemp -d)
-    if [ "$P" != "$ALPINE_TOP" ] && alpine_checked "$(alpine_name "$P")" "$C" "$CIG_VAR/sources/$file"; then :
+    if ! alpine_top "$P" && alpine_checked "$(alpine_name "$P")" "$C" "$CIG_VAR/sources/$file"; then :
     elif ! (alpine_unpack "$CIG_VAR/sources/$file" "$C" "$t/files"); then
         rm -rf "$t" "$CIG_VAR/sources/$file"
         die "$file failed its checks: deleted"
     fi
-    if [ "$P" = "$ALPINE_TOP" ] && alpine_desktop "$t/files"; then
+    if [ -z "$ALPINE_APART" ] && alpine_top "$P" && alpine_desktop "$t/files"; then
         ALPINE_APART=1
         apart_loader_recipe
         info "$P is a desktop program: its libraries come from Alpine too, apart from cig's, in $ALPINE_ROOT"
@@ -575,6 +583,8 @@ alpine_import() {
                 # two packages have this file, English only or everything, and some programs name
                 # the second: in one folder for all it is always that one
                 icu-data|icu-data-en) dn=icu-data-full ;;
+                # PipeWire in its place, as Alpine offers it: two sound servers would want one card
+                pulseaudio) dn=pipewire-pulse ;;
             esac
             if alpine_find P "$dn"; then prov=$dn
             elif alpine_find p "$dn"; then prov=$(field P "$FOUND_REC")
@@ -612,7 +622,7 @@ alpine_import() {
         esac
     done
     loader=/lib/alpine/lib/ld.so
-    if [ -n "$ALPINE_APART" ] && [ "$P" = "$ALPINE_TOP" ]; then
+    if [ -n "$ALPINE_APART" ] && alpine_top "$P"; then
         while extra=$(alpine_extras | head -n1); [ -n "$extra" ]; do   # one may bring the next
             alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
         done
@@ -654,9 +664,9 @@ EOF
         echo "    alpine_unpack \"\$CIG_VAR/sources/$file\" \"\$alpine_sum\" \"\$WORK/apk\""
         echo "    apart_place \"\$WORK/apk\" $loader"
         [ "$P" != musl ] || echo "    ln -s ld-musl-x86_64.so.1 \"\$DEST$ALPINE_ROOT/lib/ldp.so\""
-        [ "$P" != "$ALPINE_TOP" ] || echo "    apart_programs"
+        ! alpine_top "$P" || echo "    apart_programs"
         echo "}"
-        [ "$P" != "$ALPINE_TOP" ] || apart_caches
+        ! alpine_top "$P" || apart_caches
     fi >> "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe"
     if [ -n "$keep" ]; then
         mkdir -p "$keep"; echo "$deps" > "$keep/deps"; echo "$walk" > "$keep/walk"; cp "$ALPINE_OUT/$n/recipe" "$keep/recipe"
@@ -666,12 +676,14 @@ EOF
 
 # alpine_set <name>: several packages that belong together (alpine-sets: Plasma's), as the one package
 # alpine-set-<name>, which only names them. All of them apart, whatever they are: SDDM has no menu
-# entry, and would get cig's libraries. No commands in /usr/bin: cig's own package starts them
+# entry, and would get cig's libraries. No commands in /usr/bin: cig's own package starts them. But a
+# set's programs ("program" in alpine-sets) are the packages that smoke add gives: one copy of each
 alpine_set() {
     local n=alpine-set-$1 list p extra deps= out="${ALPINE_OUT:-$CIG_VAR/local/packages}" version
     list=$(awk -v s="$1" '!/^#/ && $1 == s { print $2 }' "$CIG_REPO/alpine-sets")
     [ -n "$list" ] || die "$1: no such set (alpine-sets)"
-    ALPINE_DONE=" " ALPINE_APART=1 ALPINE_TOP= ALPINE_DEPS=()
+    ALPINE_TOP=$(awk -v s="$1" '!/^#/ && $1 == s && $3 == "program" { printf "%s ", $2 }' "$CIG_REPO/alpine-sets")
+    ALPINE_DONE=" " ALPINE_APART=1 ALPINE_DEPS=()
     apart_loader_recipe
     for p in $list; do alpine_import "$p"; deps="$deps $(alpine_name "$p")"; done
     while extra=$(alpine_extras | head -n1); [ -n "$extra" ]; do

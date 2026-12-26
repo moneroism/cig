@@ -66,17 +66,12 @@ static bool own_data(const char *top, const char *what, const char *p, const cha
 	return own;
 }
 
-/* is p, before end, the whole path of a helper that cig has itself, setuid (packages/plasma)? Alpine's
- * copy never is: with it no password would be right */
-static bool setuid_helper(const char *p, const char *end)
+/* is p, before end, the whole path of the password helper that cig has itself, setgid shadow
+ * (packages/plasma)? Alpine's copy never is: with it no password would be right */
+static bool own_helper(const char *p, const char *end)
 {
-	static const char *const own[] = { "/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/sbin/unix_chkpwd" };
-	for (size_t i = 0; i < sizeof(own) / sizeof(*own); i++) {
-		size_t l = strlen(own[i]) + 1;
-		if ((size_t)(end - p) >= l && !memcmp(p, own[i], l))
-			return true;
-	}
-	return false;
+	static const char own[] = "/usr/sbin/unix_chkpwd";
+	return (size_t)(end - p) >= sizeof(own) && !memcmp(p, own, sizeof(own));
 }
 
 /* "/usr" becomes "/lib" at every what in m that own_data() agrees to (top); wide 2: in the strings
@@ -87,7 +82,7 @@ static void move(char *m, size_t len, const char *what, size_t l, const char *to
 	for (size_t i = 0; i < l; i++)
 		pat[i * wide] = what[i];
 	for (char *p = m, *end = m + len; (p = memmem(p, (size_t)(end - p), pat, l * wide)); p += wide) {
-		if ((size_t)(p - m) % wide || (wide == 1 && setuid_helper(p, end)))
+		if ((size_t)(p - m) % wide || (wide == 1 && own_helper(p, end)))
 			continue;
 		if (what[l - 1] ? !top || own_data(top, what, p, end, wide)
 		                : p >= m + wide && !p[-1] && !p[-(ptrdiff_t)wide])   /* with its end: a whole string */
