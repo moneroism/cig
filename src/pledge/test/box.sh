@@ -19,6 +19,7 @@ is "its home" "$(sh_ 'echo $HOME; pwd')" "$B
 $B"
 is "its environment" "$(sh_ 'echo $CIG_BOX $TMPDIR $XDG_RUNTIME_DIR $WAYLAND_DISPLAY ${SWAYSOCK:-none} ${XDG_CONFIG_HOME:-none}')" \
    "$name /tmp/box-$(id -u)/$name $D/run/box/$name $D/run/wayland-0 none none"
+is "a usual home folder" "$(ls "$B" | tr "\n" " ")" "Documents Music Pictures Shared Videos "
 is "writes at home" "$(try 'echo x > ~/f && cat ~/f && mkdir -p ~/.config/p && rm ~/f')" yes
 is "writes temporary files" "$(try 'echo x > $TMPDIR/f && echo x > $XDG_RUNTIME_DIR/f')" yes
 is "the real home" "$(try "cat $H/secret")" no

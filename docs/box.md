@@ -13,7 +13,7 @@ cig-box share librewolf ~/Documents/tax  this one may read and change that folde
 Changes hold from the program's next start. They are root's (doas), so no boxed program can make them.
 
 **What a boxed program sees**
-- `~/.boxes/<program>` as its home folder. Settings, history and downloads stay there; deleting the folder
+- `~/.boxes/<program>` as its home folder, with the usual folders in it. Settings, history and downloads stay there; deleting the folder
   resets the program.
 - `~/Shared`, the one real folder all boxes see, at the same place in the box. Downloads go there.
 - The files and folders you name when you start it: `loupe photo.jpg`, or a click in a file manager. It may

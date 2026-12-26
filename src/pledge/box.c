@@ -237,6 +237,8 @@ int box_enter(const char *name, int on, char **args, char *errbuf, size_t errsiz
 
     if (snprintf(boxes, sizeof boxes, "%s/%s", home, BOX_FOLDER) >= (int)sizeof boxes ||
         snprintf(own, sizeof own, "%s/%s", boxes, name) >= (int)sizeof own) return fail(name, "path too long");
+    struct stat st;
+    int new_ = lstat(own, &st) < 0;
     int h = open(home, O_RDONLY | O_DIRECTORY | O_CLOEXEC), b = h < 0 ? -1 : folder(h, BOX_FOLDER), box = b < 0 ? -1 : folder(b, name);
     if (box < 0) return fail(own, strerror(errno));
 
@@ -265,8 +267,11 @@ int box_enter(const char *name, int on, char **args, char *errbuf, size_t errsiz
     if (unveil(own, "rwc") < 0 || unveil(tmp, "rwc") < 0) return fail(own, pledge_errmsg());
     if (settings("default", home, box, &on) < 0 || settings(name, home, box, &on) < 0 || named(args, home, boxes) < 0) return -1;
 
+    /* a new box has what a home folder usually has: some programs complain without */
+    static const char *const usual[] = {"Documents", "Music", "Pictures", "Videos"};
+    if (new_) for (size_t i = 0; i < N(usual); i++) close(folder(box, usual[i]));
+
     /* downloads into the folder every box shares: in the box nobody would look for them */
-    struct stat st;
     int c = fstatat(box, "Shared", &st, 0) == 0 ? folder(box, ".config") : -1;
     int u = c < 0 ? -1 : openat(c, "user-dirs.dirs", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (u >= 0) dprintf(u, "XDG_DOWNLOAD_DIR=\"$HOME/Shared\"\n");
