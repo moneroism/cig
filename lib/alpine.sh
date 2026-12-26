@@ -489,6 +489,9 @@ alpine_settle() {
 
 ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=
 ALPINE_OUT=   # where recipes are written; empty: $CIG_VAR/local/packages
+# a folder, while several programs are read in one go: what was found out about a library they
+# share (its recipe, its dependencies, whom to read next), the same for all of them
+ALPINE_KEPT=
 # the rel of what is imported: higher when cig places Alpine's files in another way, so that
 # smoke update puts the same version in again. 2: the folder of their own (0.6.2)
 ALPINE_REL=2
@@ -500,9 +503,18 @@ alpine_checked() {
 }
 # alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
 alpine_import() {
-    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra
+    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra walk= keep=
     case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
     ALPINE_DONE="$ALPINE_DONE$want "
+    if [ -n "$ALPINE_KEPT" ] && [ -n "$ALPINE_APART" ] && [ "$want" != "$ALPINE_TOP" ]; then
+        keep=$ALPINE_KEPT/$want n=$(alpine_name "$want")
+        if [ -f "$keep/recipe" ]; then
+            read -r ALPINE_DEPS[$n] < "$keep/deps"
+            mkdir -p "$ALPINE_OUT/$n"; cp "$keep/recipe" "$ALPINE_OUT/$n/recipe"
+            for d in $(cat "$keep/walk"); do alpine_import "$d"; done
+            return 0
+        fi
+    fi
     alpine_find P "$want" || die "$want: no such package in Alpine $ALPINE_BRANCH ($ALPINE_REPOS)"
     repo=$FOUND_REPO; rec=$FOUND_REC
     P=$(field P "$rec"); V=$(field V "$rec"); C=$(field C "$rec"); D=$(field D "$rec")
@@ -556,7 +568,7 @@ alpine_import() {
             if alpine_find P "$dn"; then prov=$dn
             elif alpine_find p "$dn"; then prov=$(field P "$FOUND_REC")
             else die "$P needs $dn: nothing in Alpine provides it"; fi
-            alpine_import "$prov"; deps="$deps $(alpine_name "$prov")"
+            alpine_import "$prov"; deps="$deps $(alpine_name "$prov")" walk="$walk $prov"
             continue
         fi
         case "$dn" in
@@ -597,7 +609,7 @@ alpine_import() {
     if [ -n "$ALPINE_APART" ]; then
         case " $ALPINE_NO_HARDENED_MALLOC " in *" $P "*)
             loader=/lib/alpine/lib/ldp.so
-            alpine_import musl; deps="$deps alpine-app-musl" ;;
+            alpine_import musl; deps="$deps alpine-app-musl" walk="$walk musl" ;;
         esac
     fi
     deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
@@ -635,6 +647,9 @@ EOF
         echo "}"
         [ "$P" != "$ALPINE_TOP" ] || apart_caches
     fi >> "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe"
+    if [ -n "$keep" ]; then
+        mkdir -p "$keep"; echo "$deps" > "$keep/deps"; echo "$walk" > "$keep/walk"; cp "$ALPINE_OUT/$n/recipe" "$keep/recipe"
+    fi
     info "$n: recipe $CIG_VAR/local/packages/$n/recipe (depends: ${deps:-nothing})"
 }
 
@@ -673,12 +688,13 @@ alpine_refresh() {
              END { if (n) print "  and", n, "of their libraries" }' <<< "$list"
         return 0
     fi
+    mkdir -p "$CIG_VAR/local"; ALPINE_KEPT=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
     for top in $(awk '/^alpine-/ && !/^alpine-app-/ && $3 == "explicit" { print substr($1, 8) }' "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"); do
         p=$(for r in $ALPINE_REPOS; do sed -n 's/^P://p' "$CIG_VAR/alpine/$ALPINE_BRANCH/$r/APKINDEX"; done |
             awk -v n="$top" '!f && tolower($0) == n { print; f = 1 }')   # to the end: sed must not lose its reader
         [ -n "$p" ] || continue
         # beside the recipes in use: all of a program's are taken over, or none
-        mkdir -p "$CIG_VAR/local"; out=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
+        out=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
         if ( ALPINE_OUT=$out ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$p ALPINE_DEPS=()
              alpine_import "$p" && alpine_settle "alpine-$top" ); then
             mkdir -p "$CIG_VAR/local/packages"; cp -R "$out"/. "$CIG_VAR/local/packages/"
@@ -687,6 +703,7 @@ alpine_refresh() {
         fi
         rm -rf "$out"
     done
+    rm -rf "$ALPINE_KEPT"; ALPINE_KEPT=
     [ -z "$keep" ] || warn "not read (above), they stay as they are:$keep"
 }
 
