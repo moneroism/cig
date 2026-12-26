@@ -1,0 +1,11 @@
+# xxhash - a very fast checksum (not a cryptographic one); a library kitty needs.
+# Unsigned upstream (plain tags, no signed release files): flagged in docs/sources.md.
+name=xxhash
+version=0.8.4
+license="BSD-2-Clause"
+source="xxhash-$version.tar.gz::https://github.com/Cyan4973/xxHash/archive/refs/tags/v$version.tar.gz"
+sha256="5738270935e7c3d38a79b3adf7c9692566ce7895a25f67de43ad52ab504acd32"
+signature="-"
+style=custom
+do_build() { make PREFIX=/usr lib; }
+do_install() { make PREFIX=/usr DESTDIR="$DEST" install_libxxhash install_libxxhash.includes install_libxxhash.pc; }

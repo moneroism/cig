@@ -1,0 +1,149 @@
+# kitty - terminal drawn by the GPU (OpenGL 3.3), with tabs, splits and pictures. Optional, off by
+# default. Wayland only: built without the X11 part. Needs a graphics card that cig's Mesa has a
+# driver for (foot does not). Runs on Python; the D-Bus library is linked (it is not optional
+# upstream), a D-Bus daemon is not needed.
+# Upstream's signed source release (it holds the finished manual). The Go modules its go.sum names
+# come from the Go module mirror, each pinned and checked by go against go.sum; the build is offline.
+name=kitty
+version=0.51.1
+license="GPL-3.0-only"
+_nerdfonts=3.5.1   # the symbols font upstream ships with its own builds (MIT)
+_simde=0.8.4       # headers only, for the build (MIT)
+source="https://github.com/kovidgoyal/kitty/releases/download/v$version/kitty-$version.tar.xz
+    nerd-symbols-$_nerdfonts.tar.xz::https://github.com/ryanoasis/nerd-fonts/releases/download/v$_nerdfonts/NerdFontsSymbolsOnly.tar.xz
+    https://github.com/simd-everywhere/simde/releases/download/v$_simde/simde-amalgamated-$_simde.tar.xz
+    gomod-github.com_ALTree_bigfloat@v0.3.0.zip::https://proxy.golang.org/github.com/!a!l!tree/bigfloat/@v/v0.3.0.zip
+    gomod-github.com_ALTree_bigfloat@v0.3.0.mod::https://proxy.golang.org/github.com/!a!l!tree/bigfloat/@v/v0.3.0.mod
+    gomod-github.com_alecthomas_assert_v2@v2.11.0.zip::https://proxy.golang.org/github.com/alecthomas/assert/v2/@v/v2.11.0.zip
+    gomod-github.com_alecthomas_assert_v2@v2.11.0.mod::https://proxy.golang.org/github.com/alecthomas/assert/v2/@v/v2.11.0.mod
+    gomod-github.com_alecthomas_chroma_v2@v2.27.0.zip::https://proxy.golang.org/github.com/alecthomas/chroma/v2/@v/v2.27.0.zip
+    gomod-github.com_alecthomas_chroma_v2@v2.27.0.mod::https://proxy.golang.org/github.com/alecthomas/chroma/v2/@v/v2.27.0.mod
+    gomod-github.com_alecthomas_repr@v0.5.2.zip::https://proxy.golang.org/github.com/alecthomas/repr/@v/v0.5.2.zip
+    gomod-github.com_alecthomas_repr@v0.5.2.mod::https://proxy.golang.org/github.com/alecthomas/repr/@v/v0.5.2.mod
+    gomod-github.com_bmatcuk_doublestar_v4@v4.10.4.zip::https://proxy.golang.org/github.com/bmatcuk/doublestar/v4/@v/v4.10.4.zip
+    gomod-github.com_bmatcuk_doublestar_v4@v4.10.4.mod::https://proxy.golang.org/github.com/bmatcuk/doublestar/v4/@v/v4.10.4.mod
+    gomod-github.com_dlclark_regexp2_v2@v2.13.0.zip::https://proxy.golang.org/github.com/dlclark/regexp2/v2/@v/v2.13.0.zip
+    gomod-github.com_dlclark_regexp2_v2@v2.13.0.mod::https://proxy.golang.org/github.com/dlclark/regexp2/v2/@v/v2.13.0.mod
+    gomod-github.com_ebitengine_purego@v0.11.3.zip::https://proxy.golang.org/github.com/ebitengine/purego/@v/v0.11.3.zip
+    gomod-github.com_ebitengine_purego@v0.11.3.mod::https://proxy.golang.org/github.com/ebitengine/purego/@v/v0.11.3.mod
+    gomod-github.com_emmansun_base64@v0.11.0.zip::https://proxy.golang.org/github.com/emmansun/base64/@v/v0.11.0.zip
+    gomod-github.com_emmansun_base64@v0.11.0.mod::https://proxy.golang.org/github.com/emmansun/base64/@v/v0.11.0.mod
+    gomod-github.com_go-ole_go-ole@v1.2.6.zip::https://proxy.golang.org/github.com/go-ole/go-ole/@v/v1.2.6.zip
+    gomod-github.com_go-ole_go-ole@v1.2.6.mod::https://proxy.golang.org/github.com/go-ole/go-ole/@v/v1.2.6.mod
+    gomod-github.com_google_go-cmp@v0.5.9.mod::https://proxy.golang.org/github.com/google/go-cmp/@v/v0.5.9.mod
+    gomod-github.com_google_go-cmp@v0.7.0.zip::https://proxy.golang.org/github.com/google/go-cmp/@v/v0.7.0.zip
+    gomod-github.com_google_go-cmp@v0.7.0.mod::https://proxy.golang.org/github.com/google/go-cmp/@v/v0.7.0.mod
+    gomod-github.com_google_uuid@v1.6.0.zip::https://proxy.golang.org/github.com/google/uuid/@v/v1.6.0.zip
+    gomod-github.com_google_uuid@v1.6.0.mod::https://proxy.golang.org/github.com/google/uuid/@v/v1.6.0.mod
+    gomod-github.com_hako_durafmt@v0.0.0-20210608085754-5c1018a4e16b.zip::https://proxy.golang.org/github.com/hako/durafmt/@v/v0.0.0-20210608085754-5c1018a4e16b.zip
+    gomod-github.com_hako_durafmt@v0.0.0-20210608085754-5c1018a4e16b.mod::https://proxy.golang.org/github.com/hako/durafmt/@v/v0.0.0-20210608085754-5c1018a4e16b.mod
+    gomod-github.com_hexops_gotextdiff@v1.0.3.zip::https://proxy.golang.org/github.com/hexops/gotextdiff/@v/v1.0.3.zip
+    gomod-github.com_hexops_gotextdiff@v1.0.3.mod::https://proxy.golang.org/github.com/hexops/gotextdiff/@v/v1.0.3.mod
+    gomod-github.com_jessevdk_go-flags@v1.4.0.mod::https://proxy.golang.org/github.com/jessevdk/go-flags/@v/v1.4.0.mod
+    gomod-github.com_klauspost_compress@v1.20.4.zip::https://proxy.golang.org/github.com/klauspost/compress/@v/v1.20.4.zip
+    gomod-github.com_klauspost_compress@v1.20.4.mod::https://proxy.golang.org/github.com/klauspost/compress/@v/v1.20.4.mod
+    gomod-github.com_klauspost_cpuid_v2@v2.2.10.zip::https://proxy.golang.org/github.com/klauspost/cpuid/v2/@v/v2.2.10.zip
+    gomod-github.com_klauspost_cpuid_v2@v2.2.10.mod::https://proxy.golang.org/github.com/klauspost/cpuid/v2/@v/v2.2.10.mod
+    gomod-github.com_kovidgoyal_dbus@v0.0.0-20250519011319-e811c41c0bc1.zip::https://proxy.golang.org/github.com/kovidgoyal/dbus/@v/v0.0.0-20250519011319-e811c41c0bc1.zip
+    gomod-github.com_kovidgoyal_dbus@v0.0.0-20250519011319-e811c41c0bc1.mod::https://proxy.golang.org/github.com/kovidgoyal/dbus/@v/v0.0.0-20250519011319-e811c41c0bc1.mod
+    gomod-github.com_kovidgoyal_go-parallel@v1.1.1.zip::https://proxy.golang.org/github.com/kovidgoyal/go-parallel/@v/v1.1.1.zip
+    gomod-github.com_kovidgoyal_go-parallel@v1.1.1.mod::https://proxy.golang.org/github.com/kovidgoyal/go-parallel/@v/v1.1.1.mod
+    gomod-github.com_kovidgoyal_go-shm@v1.0.0.zip::https://proxy.golang.org/github.com/kovidgoyal/go-shm/@v/v1.0.0.zip
+    gomod-github.com_kovidgoyal_go-shm@v1.0.0.mod::https://proxy.golang.org/github.com/kovidgoyal/go-shm/@v/v1.0.0.mod
+    gomod-github.com_kovidgoyal_go-shm_v2@v2.0.1.zip::https://proxy.golang.org/github.com/kovidgoyal/go-shm/v2/@v/v2.0.1.zip
+    gomod-github.com_kovidgoyal_go-shm_v2@v2.0.1.mod::https://proxy.golang.org/github.com/kovidgoyal/go-shm/v2/@v/v2.0.1.mod
+    gomod-github.com_kovidgoyal_imaging@v1.9.0.zip::https://proxy.golang.org/github.com/kovidgoyal/imaging/@v/v1.9.0.zip
+    gomod-github.com_kovidgoyal_imaging@v1.9.0.mod::https://proxy.golang.org/github.com/kovidgoyal/imaging/@v/v1.9.0.mod
+    gomod-github.com_lufia_plan9stats@v0.0.0-20230326075908-cb1d2100619a.zip::https://proxy.golang.org/github.com/lufia/plan9stats/@v/v0.0.0-20230326075908-cb1d2100619a.zip
+    gomod-github.com_lufia_plan9stats@v0.0.0-20230326075908-cb1d2100619a.mod::https://proxy.golang.org/github.com/lufia/plan9stats/@v/v0.0.0-20230326075908-cb1d2100619a.mod
+    gomod-github.com_nwaples_rardecode_v2@v2.4.6.zip::https://proxy.golang.org/github.com/nwaples/rardecode/v2/@v/v2.4.6.zip
+    gomod-github.com_nwaples_rardecode_v2@v2.4.6.mod::https://proxy.golang.org/github.com/nwaples/rardecode/v2/@v/v2.4.6.mod
+    gomod-github.com_power-devops_perfstat@v0.0.0-20260805114148-88456608a4f6.zip::https://proxy.golang.org/github.com/power-devops/perfstat/@v/v0.0.0-20260805114148-88456608a4f6.zip
+    gomod-github.com_power-devops_perfstat@v0.0.0-20260805114148-88456608a4f6.mod::https://proxy.golang.org/github.com/power-devops/perfstat/@v/v0.0.0-20260805114148-88456608a4f6.mod
+    gomod-github.com_rwcarlsen_goexif@v0.0.0-20190401172101-9e8deecbddbd.zip::https://proxy.golang.org/github.com/rwcarlsen/goexif/@v/v0.0.0-20190401172101-9e8deecbddbd.zip
+    gomod-github.com_rwcarlsen_goexif@v0.0.0-20190401172101-9e8deecbddbd.mod::https://proxy.golang.org/github.com/rwcarlsen/goexif/@v/v0.0.0-20190401172101-9e8deecbddbd.mod
+    gomod-github.com_seancfoley_bintree@v1.4.0.zip::https://proxy.golang.org/github.com/seancfoley/bintree/@v/v1.4.0.zip
+    gomod-github.com_seancfoley_bintree@v1.4.0.mod::https://proxy.golang.org/github.com/seancfoley/bintree/@v/v1.4.0.mod
+    gomod-github.com_seancfoley_ipaddress-go@v1.8.5.zip::https://proxy.golang.org/github.com/seancfoley/ipaddress-go/@v/v1.8.5.zip
+    gomod-github.com_seancfoley_ipaddress-go@v1.8.5.mod::https://proxy.golang.org/github.com/seancfoley/ipaddress-go/@v/v1.8.5.mod
+    gomod-github.com_sgtdi_fswatcher@v1.3.0.zip::https://proxy.golang.org/github.com/sgtdi/fswatcher/@v/v1.3.0.zip
+    gomod-github.com_sgtdi_fswatcher@v1.3.0.mod::https://proxy.golang.org/github.com/sgtdi/fswatcher/@v/v1.3.0.mod
+    gomod-github.com_shirou_gopsutil_v4@v4.26.10.zip::https://proxy.golang.org/github.com/shirou/gopsutil/v4/@v/v4.26.10.zip
+    gomod-github.com_shirou_gopsutil_v4@v4.26.10.mod::https://proxy.golang.org/github.com/shirou/gopsutil/v4/@v/v4.26.10.mod
+    gomod-github.com_stretchr_testify@v1.12.1.zip::https://proxy.golang.org/github.com/stretchr/testify/@v/v1.12.1.zip
+    gomod-github.com_stretchr_testify@v1.12.1.mod::https://proxy.golang.org/github.com/stretchr/testify/@v/v1.12.1.mod
+    gomod-github.com_tklauser_go-sysconf@v0.4.0.zip::https://proxy.golang.org/github.com/tklauser/go-sysconf/@v/v0.4.0.zip
+    gomod-github.com_tklauser_go-sysconf@v0.4.0.mod::https://proxy.golang.org/github.com/tklauser/go-sysconf/@v/v0.4.0.mod
+    gomod-github.com_tklauser_numcpus@v0.12.0.zip::https://proxy.golang.org/github.com/tklauser/numcpus/@v/v0.12.0.zip
+    gomod-github.com_tklauser_numcpus@v0.12.0.mod::https://proxy.golang.org/github.com/tklauser/numcpus/@v/v0.12.0.mod
+    gomod-github.com_ulikunitz_xz@v0.5.17.zip::https://proxy.golang.org/github.com/ulikunitz/xz/@v/v0.5.17.zip
+    gomod-github.com_ulikunitz_xz@v0.5.17.mod::https://proxy.golang.org/github.com/ulikunitz/xz/@v/v0.5.17.mod
+    gomod-github.com_yusufpapurcu_wmi@v1.2.4.zip::https://proxy.golang.org/github.com/yusufpapurcu/wmi/@v/v1.2.4.zip
+    gomod-github.com_yusufpapurcu_wmi@v1.2.4.mod::https://proxy.golang.org/github.com/yusufpapurcu/wmi/@v/v1.2.4.mod
+    gomod-github.com_zeebo_assert@v1.3.0.zip::https://proxy.golang.org/github.com/zeebo/assert/@v/v1.3.0.zip
+    gomod-github.com_zeebo_assert@v1.3.0.mod::https://proxy.golang.org/github.com/zeebo/assert/@v/v1.3.0.mod
+    gomod-github.com_zeebo_xxh3@v1.1.0.zip::https://proxy.golang.org/github.com/zeebo/xxh3/@v/v1.1.0.zip
+    gomod-github.com_zeebo_xxh3@v1.1.0.mod::https://proxy.golang.org/github.com/zeebo/xxh3/@v/v1.1.0.mod
+    gomod-go.yaml.in_yaml_v3@v3.0.5.zip::https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.5.zip
+    gomod-go.yaml.in_yaml_v3@v3.0.5.mod::https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.5.mod
+    gomod-golang.org_x_exp@v0.0.0-20230801115018-d63ba01acd4b.zip::https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20230801115018-d63ba01acd4b.zip
+    gomod-golang.org_x_exp@v0.0.0-20230801115018-d63ba01acd4b.mod::https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20230801115018-d63ba01acd4b.mod
+    gomod-golang.org_x_image@v0.48.0.zip::https://proxy.golang.org/golang.org/x/image/@v/v0.48.0.zip
+    gomod-golang.org_x_image@v0.48.0.mod::https://proxy.golang.org/golang.org/x/image/@v/v0.48.0.mod
+    gomod-golang.org_x_sys@v0.0.0-20190916202348-b4ddaad3f8a3.mod::https://proxy.golang.org/golang.org/x/sys/@v/v0.0.0-20190916202348-b4ddaad3f8a3.mod
+    gomod-golang.org_x_sys@v0.0.0-20201204225414-ed752295db88.mod::https://proxy.golang.org/golang.org/x/sys/@v/v0.0.0-20201204225414-ed752295db88.mod
+    gomod-golang.org_x_sys@v0.50.0.zip::https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.zip
+    gomod-golang.org_x_sys@v0.50.0.mod::https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.mod
+    gomod-golang.org_x_text@v0.44.0.zip::https://proxy.golang.org/golang.org/x/text/@v/v0.44.0.zip
+    gomod-golang.org_x_text@v0.44.0.mod::https://proxy.golang.org/golang.org/x/text/@v/v0.44.0.mod
+    gomod-gopkg.in_check.v1@v0.0.0-20161208181325-20d25e280405.mod::https://proxy.golang.org/gopkg.in/check.v1/@v/v0.0.0-20161208181325-20d25e280405.mod
+    gomod-gopkg.in_yaml.v1@v1.0.0-20140924161607-9f9df34309c0.mod::https://proxy.golang.org/gopkg.in/yaml.v1/@v/v1.0.0-20140924161607-9f9df34309c0.mod
+    gomod-howett.net_plist@v1.0.1.zip::https://proxy.golang.org/howett.net/plist/@v/v1.0.1.zip
+    gomod-howett.net_plist@v1.0.1.mod::https://proxy.golang.org/howett.net/plist/@v/v1.0.1.mod"
+keys="3CE1780F78DD88DF45194FD706BC317B515ACE7C"
+sha256="d10050949feed8bfa584eb28c2a458996aa6e96d9c6b199f8f03980e37c42312 01172f37db8543edb102e5cb5c64101c9f4686630804d49b419aa07b23a69996 f1872cac958309907a5577647e0c13ee83d205be484f6d1324e9e4a8073e2b72 450c86133b895c131df0a6aa8b9392db4014ab157dab697452545d193b714b5a dd676eec9c8e2c01ad312ab4336da5add47a58a3446a69673b361aab2e6de7cc 87ddcb6a9c42228ba1b3b61c581bf2ff358f014078bd274b8ff5b47f7a4759eb affdd4e877804b0c227bfac5db50af91ef501e7b6d4befad53f90978d8635e1c 8eb074aaf4a7b4cf406e81062cf5d6b54c32797be53f5287d88ef570fa73625f eeaef52bd74315d588d6799990ba08cc209a70e748473c3a4333349944871a10 2320e5c47df0fa1fe52583c8574dc0947381ea6bb293d67de572346e47d0cea3 2bf2cbe500e28f4ba81107985bf0f311221c5889aefb926d52306068894432b4 59c0b96a9a10f87143896503513d985ef57524d31c8dfc45dcec921c4c9b5b5a 4eeea45a0d1d95576ac99c9adddecd77878b98445bf679d3f193a51669bd1450 24e34b3f6bca1a99195808c443b41b184139a5187d4b8a6f30e96e00a87526b1 369b6fa60dfc57254cc1baee2becffe594ec1b4ec4f63f46a3c714fb1e2eb107 794b433246c662b29a0b48f2f07b1814bfe15ca61744de88f05d18d7795f77c2 b63c9137b0c2608c4cd43a0234cbaeb777bc0d43a29744f2058c1da82b6d358e fd85ed959ca02e3a197f47bbdbb428413d41e845e1ee9ff6b8144fa3de3ff5fa 8d0a9a119e2e3a8beedf316205ca719f20397123c8aed093ddc3bca161a86c49 95b192df81ca16f0fb7d2d98ff6596d70256d73e49e899c55fabd511fd6768ef de7da59858d6121956da002ded711242cc14ecf597e932a8625246418fd3bbaa e7c7669d4a1dd589ba3e024ba27f43f293db611fe075ce20d7b884370d63febd 64a9ce046f2c320e3783fba0d1f4a15f8a18f0b009b67bf27f7630919db3f539 31c874a1d2a18e62b0550f823ce7a575c8dec7f8fd9d4fa1959bb12d7f7c0f14 d0f02f377217f42702e259684e06441edbf5140dddcc34ba9bea56038b38a6ed 73da47b6338b00a082fd451aa35a3273d3adc09b8e9bba98dab01091e402af6e 5501986c6e3662ea3e588ed52679ad1548a78bcc8cead1aae13c2e5ab5c55c10 a246044cce9f690057a13ce44aa631764d8b61267a85898807058ea9ba4a7237 a10c3942f09bc5132268d22d4bb9d0c1849122d533fe8cdf65ea69da05cebbaf a947dd8b78793dd398ea20adee1f7d33ccf2767dbf8ee6b3cd77b71f19e6fb9b 9fff48f350dbc6bb066594e94496defa195e8b55206d261ca5b2f989f6782a2d 680860caaacbb74f2010f32e4eb81f14cdc597e8a4633c7316946ab7cca5895a 0d4e90d99acbc19eea5706e7390f8c925b26b1f5861385bb4f1321d454a1d48c db89665fa22cef477dc551b72d49707c516b749c17ed154bf67eb8081ee08dff ff61d47f254f2333bf44a8ff4187a2f2e973693807c10025033bb37143577237 91c4821aa808296304f67c81d9610e35d9836829c7e791211e3ecfa8f2e1a501 732ea5d2b371abb386c79ac0291b427f3e45e2789227464b95fa44885aa5ac13 30c83e44b088a2ec81f4a86958edcd3f40fb446ed5bcc6d16b7b825e47b515ab b5a4729791ec1073b2866013364e47e05fd2ebe198aa9e6ec5bf50db3d1715ce 0765100630f55578820c7bc81b9da4b45dfaec4cb292a45077c160598c7ad3d6 0903dcb20a097f8e93ed070325b705c211cd0e6e88a6b87587f7c70ff6fd9e4c 1af908607668b6ea8f9aaef8c0217e8232f44c588f19a1171b534d61ff08102d 6b2930a221549662bbf446a6ee72fca4dce5ac594c54ac2d9d4d81bdd94c44a2 97cb93790bd0cfeafe5c3d19aa4638112379c2590a61abe10053eb0654785a70 2489a2efb5a51e0a4d0c395e974be8a2eee0f0960b54d13eac9e8f9ac81ecb0e 7163852e02f12aff5db9b5250690f3a177cdcdb514f2afc8cfb38a6396a950c1 ba5d13e751b45f38ea2e39cc3b69ff185cb6a32785a236ee0ab4deaffe64b420 898b8d480569923cf052ffaa597a57cff6d7fa5ea638e50195f74808c0414a0d 2025852256195ee47898f50d558724951fc4c951e1760ee8ddf1a229ef9b5a58 ebf0c4738c23a53c04fc836d42dcf3b52d3b2abcfa7d08dffca770fe4c2254ad 05744a9262bcd294613e65624f3f8bae83d79a58aa48b8328c7df91190aa07bf 98e8ce7bf484716bdf272f31ee01354599f4ec4b4ece7c04156c15b264d8f6ec c2c4b69a438e080bf2624671594153b8d1de3c8c916f855ea0ce73cdfce8ede9 e7779390869a4a28e951692da5637817fb4f42610ec49520f142fb080b07c83b ab9154a7295bb1103e3289d6744808d1af8f7598bb560be74dbf4e0f9c804832 8f7a2dc3bfc6896ae14288b37b2ec2ec97ae8422945ef79791e4cf667e61a2f8 95e5e3f14d7eebeebfc041dd3d9d24ba47633426d8ddbf023af84979dc80825c 2079daf1f69c09bcb449aff3a25de713aaecdb2098d6b61a096021464ff2442a fee5f84fe426676bb3f07e3eb216e46ac0a6e0852984831b81685813f6dfcd4d 7e4bf82f0b6dfb18d36c86d2f599536595e8ab7277f567cdc650c7596755dd50 5828747e2533b6b8fe3b600aebb612df0c833539527f85c8557c0e75bead132e 6874ed1c4b0b7e9feb27989b16c179b36590020633436ae260cefc5f5565589f a6aa921ea6dedc1cbb384d3c1b79c58b6e5d6ce26d13b786ec60a99809ae1daa 61e89253bc4d7091170601be12633dc02e94a3bc30470b081a2449944fa18784 29bd839dcc5736ea8ebc4c2f4013db82c57cacd15a010d389579cde04f3336ae 56c22a112976df3a4d8db776b41288658070650ae6382ec86d0a32fc07af0276 03fbc174711500112a8ab1675893ecdbea2e155f3dcd5e357fb4a5619ed6b0d4 14fd36aba2f4bae6ed85e8b8b2269f3fe5743dc3b6e3d73a3ef7469f20d5cc5e 2e46a9bedbed1417b347937057054c463a5e9ab62f4ffbd512d9c8bb76e98db2 c2a0a12203162ef8fd6f65e191aac359823d370e113122cbd8e80711ddc9c1f9 ff2a9c8c99aaed6bc6984eae094a9e8cdc36f6ab2ef2c56779dd98ecc583135b 1f01421d74ff37cb8247988155be9e6877d336029bcd887a1d035fd32d7ab6ae cb8cea69ecbc99692af21d44909083f4d962e95dcb7adcb5fd0676b773587e9c 0cd36657902317f81f3d31b217ebaca6f98dfb665f1af611d1db0904a689bcd1 c0ffb54a842e7143f079c321e74206d65f35cb39e19d2a0996cfef914e28c3f4 f2d70caa35f66283aec58b889af8c5f07c374c5934be27a738c1215263e19205 4bf9de8891d4d71507d92568022f8241fb828d8d0a6c9204c130bf030f3e3b2f 73937c2f21441e041c310affa14c770a76d1d7d1495d16c0ed4b5b7176d7d724 19a1154c2092827c4cd1ac8b2de7f5b143660a3e9584b37cc3c22375800abb0f 49489602fe3caf8a606a62422037b70daabaf579a0606359d838c545e3d8121f fa3f16aa564f8ee3da433920b98c5f4ef860fe23b852e9d62d891029bba50e62 181979e8bd57d2d9e064182da86c9a6111aa69755e888f08431ece4742aec343 181979e8bd57d2d9e064182da86c9a6111aa69755e888f08431ece4742aec343 b115e8a144a7c9d1df3ffb8af20b283e162844b5b624a97ee342955cca69b9e6 9522f4c9806d1c26586ea80fa56292929bd295865e71981927f52996c6b1c831 e51c60a7d121a493048b1638023983ce183bd5d70df1db495423ce1415663202 3ca6d2dce274503d9a474a63448b0afac858be1cac8e6ea5dfdb1d0c38bb64da 5c306e0d633cd66a11b40e2e5fbbc6da42110db7d72ea3c1524ceb45ee40c33f 17b76a6ecf3c4d0aff62a58bfe7e401a5f58fe9bc38f9c4b6fd8da660bca4135 a73da26d715d28d6086411893d10d9efdf7c023f208518180aeaec7da7485a21 c82cd5b5579d83db1ba908f04184b56c04fb4a9052042e832ce68f7adc739335"
+signature="https://github.com/kovidgoyal/kitty/releases/download/v$version/kitty-$version.tar.xz.sig"
+noextract=1
+depends="python harfbuzz zlib libpng lcms2 xxhash openssl cairo freetype fontconfig mesa wayland libxkbcommon dbus font-jetbrains-mono"
+makedepends="shader-slang go pkgconf ncurses wayland-protocols"
+style=custom
+do_build() {
+    local e f p
+    xz -dc "$CIG_VAR/sources/kitty-$version.tar.xz" | tar -C "$WORK" -xf -
+    xz -dc "$CIG_VAR/sources/simde-amalgamated-$_simde.tar.xz" | tar -C "$WORK" -xf -
+    mkdir -p "$WORK/include"
+    ln -s "../simde-amalgamated-$_simde" "$WORK/include/simde"
+    cd "$WORK/kitty-$version"
+    mkdir -p fonts
+    xz -dc "$CIG_VAR/sources/nerd-symbols-$_nerdfonts.tar.xz" | tar -C fonts -xf - SymbolsNerdFontMono-Regular.ttf
+    # the modules as a module proxy directory: <module>/@v/<version>.zip|.mod, as in their URLs
+    for e in $source; do
+        case "$e" in gomod-*) ;; *) continue ;; esac
+        f=${e%%::*}; p=${e#*proxy.golang.org/}
+        mkdir -p "$WORK/goproxy/${p%/*}"
+        cp "$CIG_VAR/sources/$f" "$WORK/goproxy/$p"
+    done
+    # no X11 part; OpenGL comes through EGL while it runs, so there is no libGL to link
+    sed -i -e "s/else 'x11 wayland'$/else 'wayland'/" -e "s/else pkg_config('gl', '--libs')$/else []/" setup.py
+    grep -q "else 'wayland'$" setup.py && grep -q "is_macos else \[\]$" setup.py || die "kitty: setup.py changed, look at the two edits again"
+    # its shaders for Vulkan are never loaded (it draws with OpenGL), and slangc needs more to make them
+    sed -i 's/^    spirv_commands = commands_to_compile_to_spirv(.*/    spirv_commands = ()/' kitty/shaders/slang.py
+    grep -q '^    spirv_commands = ()$' kitty/shaders/slang.py || die "kitty: slang.py changed, look at the edit again"
+    # cig's python has no bz2; the one use, for data in the Go part, is done by BusyBox's bzip2
+    sed -i -e '/^import bz2$/d' \
+        -e "s/bz2\.compress(data)/subprocess.run(['bzip2', '-c'], input=data, stdout=subprocess.PIPE, check=True).stdout/" gen/go_code.py
+    ! grep -q bz2 gen/go_code.py || die "kitty: go_code.py changed, look at the edit again"
+    mkdir -p "$WORK/gotmp"   # go starts programs it has just compiled: not from /tmp, which is noexec
+    # musl gives threads 128 KB of stack, too little for kitty (Alpine and Void raise it as well);
+    # update_check_interval=0: it never asks the network for a newer version
+    CGO_ENABLED=0 GOFLAGS="-mod=mod -trimpath -buildvcs=false" GOTOOLCHAIN=local GOTELEMETRY=off GOSUMDB=off \
+        GOPROXY="file://$WORK/goproxy" GOPATH="$WORK/gopath" GOCACHE="$WORK/gocache" GOTMPDIR="$WORK/gotmp" \
+        CFLAGS="${CFLAGS:-} -I$WORK/include" LDFLAGS="${LDFLAGS:-} -Wl,-z,stack-size=2097152" \
+        python3 setup.py linux-package --prefix="$WORK/out" --ignore-compiler-warnings --update-check-interval=0
+}
+do_install() {
+    mkdir -p "$DEST/usr"
+    cp -R "$WORK/out/." "$DEST/usr/"
+    rm -rf "$DEST/usr/share/doc"   # the web manual; the man pages stay
+}
+group="terminal"
