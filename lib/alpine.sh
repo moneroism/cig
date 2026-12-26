@@ -120,16 +120,30 @@ alpine_map() {
          END   { NR++; out() }' "$1" > "$1.map.new" && mv "$1.map.new" "$1.map"
 }
 
+# the map of each index in memory, read once: a desktop program asks thousands of times
+declare -A ALPINE_AT=() ALPINE_READ=() ALPINE_REC=()
+alpine_load() {   # <repo>
+    local k from to
+    [ "$ALPINE_IDX.map" -nt "$ALPINE_IDX" ] || { alpine_map "$ALPINE_IDX"; ALPINE_READ=(); }
+    [ "${ALPINE_READ[$1]:-}" != "$ALPINE_IDX" ] || return 0
+    # read before, from another file: everything again
+    [ ${#ALPINE_READ[@]} -gt 0 ] && [ -z "${ALPINE_READ[$1]:-}" ] || { ALPINE_AT=() ALPINE_REC=() ALPINE_READ=(); }
+    while read -r k from to; do   # the first one that has the name or provides it
+        [ -n "${ALPINE_AT["$1 $k"]:-}" ] || ALPINE_AT["$1 $k"]="$from,$to"
+    done < "$ALPINE_IDX.map"
+    ALPINE_READ[$1]=$ALPINE_IDX
+}
+
 # alpine_find <field> <value>: FOUND_REPO and FOUND_REC, the record of the package whose P: is
 # <value> (field P) or which provides <value> (field p); the first repository that has it
 alpine_find() {
-    local key="$1:$2" repo at
+    local repo at
     for repo in $ALPINE_REPOS; do
-        alpine_index "$repo"
-        [ "$ALPINE_IDX.map" -nt "$ALPINE_IDX" ] || alpine_map "$ALPINE_IDX"
-        at=$(awk -v k="$key" '$1 == k { print $2 "," $3; exit }' "$ALPINE_IDX.map")
+        alpine_index "$repo"; alpine_load "$repo"
+        at=${ALPINE_AT["$repo $1:$2"]:-}
         if [ -n "$at" ]; then
-            FOUND_REC=$(sed -n "${at}p;${at#*,}q" "$ALPINE_IDX"); FOUND_REPO=$repo; return 0
+            [ -n "${ALPINE_REC["$repo $at"]:-}" ] || ALPINE_REC["$repo $at"]=$(sed -n "${at}p;${at#*,}q" "$ALPINE_IDX")
+            FOUND_REC=${ALPINE_REC["$repo $at"]}; FOUND_REPO=$repo; return 0
         fi
     done
     return 1
