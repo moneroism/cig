@@ -16,7 +16,7 @@
 # smoke installs, audits and removes it. Libraries the system has come from its own
 # packages, the others from Alpine (imported too).
 #
-# A desktop program (its .desktop file has no Terminal=true) is kept apart: everything it needs
+# A desktop program (alpine_desktop) is kept apart: everything it needs
 # comes from Alpine, as alpine-app-<name>, below /usr/lib/alpine. cig's libraries of the same names
 # are built with other options (no X11, no GLX, no LLVM): half of each fitted neither. Its programs use a loader
 # there with its own library list (src/smoke/apart.c), so cig's programs never see these.
@@ -221,12 +221,17 @@ alpine_name() {
     if [ -n "$ALPINE_APART" ] && ! alpine_top "$1"; then echo "alpine-app-$x"; else echo "alpine-$x"; fi
 }
 
-# alpine_desktop <folder>: does this package hold a desktop program?
+# alpine_desktop <folder> [<what it needs>]: does this package hold a desktop program? Its menu entries
+# say so; without any, that it is built on GTK or Qt (bars, notifications, menus: waybar, swaync, wofi)
 alpine_desktop() {
-    local f
+    local f some=
     for f in "$1"/usr/share/applications/*.desktop; do
-        [ -f "$f" ] && ! grep -qi '^Terminal=true' "$f" && return 0
+        [ -f "$f" ] || continue
+        some=1
+        grep -qi '^Terminal=true' "$f" || return 0
     done
+    [ -z "$some" ] || return 1
+    case " ${2:-}" in *" so:libgtk-"[34].so*|*" so:libQt"[56]Gui.so*|*" so:libgtk-layer-shell.so"*|*" so:libgtk4-layer-shell.so"*) return 0 ;; esac
     return 1
 }
 
@@ -559,7 +564,7 @@ alpine_import() {
         rm -rf "$t" "$CIG_VAR/sources/$file"
         die "$file failed its checks: deleted"
     fi
-    if [ -z "$ALPINE_APART" ] && alpine_top "$P" && alpine_desktop "$t/files"; then
+    if [ -z "$ALPINE_APART" ] && alpine_top "$P" && alpine_desktop "$t/files" "$D"; then
         ALPINE_APART=1
         apart_loader_recipe
         info "$P is a desktop program: its libraries come from Alpine too, apart from cig's, in $ALPINE_ROOT"

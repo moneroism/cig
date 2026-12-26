@@ -33,6 +33,9 @@ mkdir -p "$F/usr/sbin"; printf '#!/bin/sh\n' > "$F/usr/sbin/unix_chkpwd"; chmod 
 mkdir -p "$F/etc/own" "$F/etc/fonts"; echo set > "$F/etc/own/rc"; : > "$F/etc/fonts/x"
 size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
+mkdir -p "$T/nomenu/usr/bin"; tk() { alpine_desktop "$T/nomenu" "$1" && echo yes || echo no; }
+is "without a menu entry: built on GTK or Qt" "$(tk 'so:libfmt.so.12 so:libgtk-3.so.0')$(tk 'so:libgtk-4.so.1')$(tk 'so:libQt6Gui.so.6')$(tk 'so:libgtk4-layer-shell.so.0')" yesyesyesyes
+is "without a menu entry: anything else" "$(tk 'so:libc.musl-x86_64.so.1 so:libglib-2.0.so.0')$(tk 'so:libgtk-frdp.so')$(tk '')" nonono
 apart_place "$F" /lib/alpine/lib/ld.so
 is "Qt's strings, two bytes a character" "$(strings -el "$R/bin/prog" | grep ^/ | tr '\n' ' ')" "/lib/lib/qt /lib/libexec /lib/share/own/w /usr/share/other/w /usr/local/lib /lib/libexec/h%1 /usr/bin/w /lib/bin/prog /lib/sbin/prog /usr/bin/prog9 "
 is "the password helper stays where cig's is" "$(strings "$R/bin/prog" | grep chkpwd | tr '\n' ' ')" "/usr/sbin/unix_chkpwd "
@@ -127,6 +130,7 @@ is "box: only a desktop's own part" "$(box 'NoDisplay=true')" b
 is "box: for the terminal, or no entry" "$(box 'Terminal=true')$(box)" bb
 printf 'Terminal=true\n' >> "$F/usr/share/applications/p.desktop"
 alpine_desktop "$F"; is "a terminal program is none" $? 1
+alpine_desktop "$F" "so:libgtk-3.so.0"; is "its menu entry counts more than its libraries" $? 1
 sum=$(cd "$R" && find . -type f -exec sha256sum {} + | sort | sha256sum); "$SMOKE" _apart "$R" /lib/alpine/lib/ld.so
 is "a second time changes nothing" "$? $(cd "$R" && find . -type f -exec sha256sum {} + | sort | sha256sum)" "0 $sum"
 # smoke update: what Alpine has in another version, or an older cig placed (rel)

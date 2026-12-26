@@ -76,7 +76,8 @@ Any mismatch stops with a message, and a package that fails is deleted.
 
 ## Desktop programs are kept apart
 
-A package with a menu entry that is not for a terminal is a desktop program. cig builds the big
+A package with a menu entry that is not for a terminal is a desktop program, and so is one without any menu
+entry that is built on GTK or Qt (bars, notification centres, menus: waybar, swaync, wofi). cig builds the big
 desktop libraries (Mesa, cairo, libdrm, ...) with fewer options than Alpine, so such a program does
 not work with cig's. It gets all its libraries from Alpine, in a folder of its own:
 
