@@ -259,6 +259,10 @@ apart_place() {
         esac
         ln -sfn "$(_apart_path "$t")" "$l"
     done < <(find "$from" -type l)
+    # a package for both Qt 6 and Qt 5: the second half stays out, its libraries are not here
+    if grep -rqF libQt6Core.so.6 "$from"; then
+        while read -r l; do rm -f "$l"; done < <(grep -rlF libQt5Core.so.5 "$from" || true)
+    fi
     mkdir -p "$R"
     for d in usr/lib:lib lib:lib usr/bin:bin bin:bin usr/sbin:bin sbin:bin usr/libexec:libexec usr/share:share etc:etc; do
         [ -d "$from/${d%:*}" ] || continue
@@ -491,6 +495,8 @@ alpine_import() {
         case "$d" in '!'*) continue ;; esac
         dn=${d%%[=<>~]*}
         if [ -n "$ALPINE_APART" ]; then
+            # built for both Qt 6 and Qt 5 (Breeze, for old programs): only the first half is taken
+            case "$dn: $D " in so:lib[QK][tF]5*:*\ so:libQt6Core.so.6\ *) continue ;; esac
             case "$dn" in
                 so:libc.musl-*|pc:*|/*|musl|busybox*|alpine-baselayout*) continue ;;
                 cmd:*) [ ! -e "${SMOKE_ROOT:-}/usr/bin/${dn#cmd:}" ] || continue ;;

@@ -45,6 +45,10 @@ is "its own data in quotes, its helpers" "$(strings "$R/bin/prog" | grep -E "^'|
 is "previews" "$(cat "$R/share/thumbnailers/t.thumbnailer" | tr '\n' ' ')" "TryExec=/usr/lib/alpine/bin/th Exec=/usr/lib/alpine/bin/th %u "
 is "same size" "$(stat -c %s "$R/bin/prog")" "$size"
 is "/lib and /usr/lib are one" "$(cat "$R/lib/liba.so.1")" lib
+# built for Qt 6 and Qt 5 (Breeze): only the first half; a package for Qt 5 alone stays whole
+qt() { rm -rf "$T/q" "$T/qd"; mkdir -p "$T/q/usr/lib"; for x in "$@"; do echo "libQt${x}Core.so.$x" > "$T/q/usr/lib/s$x"; done; (DEST=$T/qd; SMOKE=true; apart_place "$T/q" x); ls "$T/qd/usr/lib/alpine/lib" | tr '\n' ' '; }
+is "Qt 6 and Qt 5" "$(qt 5 6)" "s6 "
+is "Qt 5 alone" "$(qt 5)" "s5 "
 is "relative link to /lib" "$(readlink "$R/lib/liba.so")" /usr/lib/alpine/lib/liba.so.1
 is "link next to it" "$(readlink "$R/lib/liba.so.0")" liba.so.1
 is "absolute link" "$(readlink "$R/lib/app/prog")" /usr/lib/alpine/bin/prog
