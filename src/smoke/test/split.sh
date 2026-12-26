@@ -76,6 +76,11 @@ ok "compiling the libraries needs what the main build needs" 'grep -qx "big-libs
 cb depends big-libs
 ok "a prebuilt one needs only its own" 'grep -qx "big-libs 2-3 big-libs-2-3.tar.gz musl" "$T/out"'
 
+# only programs are stripped; the test for one starts no process for each file (icon themes: 80,000)
+P=$T/st; mkdir -p "$P/usr/bin" "$P/usr/share"; printf '\177ELF\002prog' > "$P/usr/bin/prog"; printf 'ELF text' > "$P/usr/share/text"; : > "$P/usr/share/empty"; printf '\177EL' > "$P/usr/share/three bytes"
+( CIG_REPO=$R CIG_VAR=$T/var DEST=$P; set -euo pipefail; . "$R/lib/common.sh"; keep_static= nostrip= keep_man=; strip() { echo "strip ${2#"$P"}"; }; head() { echo "a process: head"; }; normalize_dest ) > "$T/out" 2>&1; st=$?
+ok "stripped: the program, nothing else, no process for each file" '[ $st = 0 ] && [ "$(cat "$T/out")" = "strip /usr/bin/prog" ]'
+
 # Alpine's index records against the real gcc-libs recipe
 own() { ( CIG_REPO=$R CIG_VAR=$T/var; set -euo pipefail; . "$R/lib/common.sh"; . "$R/lib/alpine.sh"; own_libs "$1" ) > "$T/out" 2>&1; }
 ok "Alpine's libstdc++, older than cig's: gcc-libs instead" 'own "$(printf "P:libstdc++\np:so:libstdc++.so.6=6.0.34")"'

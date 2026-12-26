@@ -343,7 +343,7 @@ man_pages_wanted() {
 }
 
 normalize_dest() {
-    local d t f
+    local d t f m
     # merged /usr: /bin, /sbin, /lib, /lib64 go under /usr
     for d in bin sbin lib lib64; do
         if [ -d "$DEST/$d" ] && [ ! -L "$DEST/$d" ]; then
@@ -362,7 +362,9 @@ normalize_dest() {
     [ -n "$keep_static" ] || find "$DEST" -name '*.a' -delete
     if [ -z "$nostrip" ]; then
         find "$DEST" -type f | while read -r f; do
-            head -c 4 "$f" 2>/dev/null | grep -q 'ELF' || continue
+            # read by the shell itself: two processes for each file took minutes with 80,000 icons
+            m=; IFS= read -r -N 4 m 2>/dev/null < "$f" || true
+            [ "$m" = $'\177ELF' ] || continue
             strip --strip-unneeded "$f" 2>/dev/null || true
         done
     fi
