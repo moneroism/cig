@@ -705,7 +705,7 @@ static bool alpine_sets(const char *name, bool yes)
 			continue;
 		alpine_notice("NOTICE: most of this comes from alpine's pool, it has not been independently verified.");
 		printf("  %s needs Alpine Linux's packages for it%s\n", name,
-		       !strcmp(set, "set-plasma") ? ": several hundred, over 1 GB when installed" : "");
+		       !strcmp(set, "set-plasma") || !strcmp(set, "set-gnome") ? ": several hundred, over 1 GB when installed" : "");
 		printf("  checked: Alpine's signed index and each package's own signature; no upstream source\n");
 		go = yes || ask_yn("Fetch and pack them?", false);
 		if (go)

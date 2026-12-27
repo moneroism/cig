@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# gnome-session - GDM starts its login screen and GNOME with this name. The same settings as a login on the
+# console first (/etc/profile), then where GNOME's parts are (docs/gnome.md)
+greeter=$XDG_DATA_DIRS
+if [ "${XDG_SESSION_CLASS:-}" != greeter ]; then
+    greeter=
+    [ ! -f /etc/profile ] || . /etc/profile
+    [ ! -f "$HOME/.profile" ] || . "$HOME/.profile"
+fi
+. /usr/lib/cig/gnome/env
+if [ -n "$greeter" ]; then
+    export XDG_DATA_DIRS=$A/share/gdm/greeter:$XDG_DATA_DIRS
+    # GDM reads env.d for a user's session only: here the bus has to learn where GNOME's services are
+    exec dbus-run-session -- $A/libexec/gnome-session-binary "$@"
+fi
+exec $A/libexec/gnome-session-binary "$@"

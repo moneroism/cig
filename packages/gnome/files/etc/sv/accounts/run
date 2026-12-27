@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# the users and their pictures, for GDM and GNOME's settings
+exec 2>&1
+[ -S /run/dbus/system_bus_socket ] || { sleep 1; exit 1; }
+. /usr/lib/cig/gnome/env
+exec $A/libexec/accounts-daemon

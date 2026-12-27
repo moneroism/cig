@@ -1,0 +1,7 @@
+// Network connections for the whole system: whoever is in wheel (may use doas) and sits at the screen. GNOME's
+// window for an administrator's password needs a setuid program, which cig has not got (docs/gnome.md)
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.NetworkManager.settings.modify.system" &&
+        subject.local && subject.active && subject.isInGroup("wheel"))
+        return polkit.Result.YES;
+});

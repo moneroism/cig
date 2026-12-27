@@ -678,9 +678,10 @@ def _(t):
         t.fail("the unticked desktop still starts")
 
 
-@case("desktops of Alpine's packages: Hyprland starts after logging in, Plasma has its own login")
+@case("desktops of Alpine's packages: Hyprland starts after logging in, Plasma and GNOME have their own login")
 def _(t):
-    for name, shown in (("hyprland", "at login hyprland"), ("plasma", "at login graphical")):
+    for name, shown in (("hyprland", "at login hyprland"), ("plasma", "at login graphical"),
+                        ("gnome", "at login graphical")):
         t.open("Components")
         t.tick(name)
         t.key("enter")
@@ -689,6 +690,8 @@ def _(t):
                 break
             if "desktop at login" in t.text():
                 t.pick(name)
+            elif "Install gnome?" in t.text():   # its notice: NetworkManager
+                t.pick("Yes")
             else:
                 t.key("enter")
         in_menu_shows(t, "Components", shown)

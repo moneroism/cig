@@ -42,6 +42,8 @@ test: smoke
 	bash test/rollback.sh ./smoke
 	bash test/bootmenu.sh
 	bash test/box.sh ./smoke
+	bash test/apart.sh ./smoke
+	bash test/network.sh
 
 clean:
 	rm -f smoke $(OBJ)

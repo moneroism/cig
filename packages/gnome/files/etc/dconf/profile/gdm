@@ -1,0 +1,2 @@
+user-db:user
+file-db:/usr/lib/alpine/share/gdm/greeter-dconf-defaults

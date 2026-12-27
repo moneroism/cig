@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# env - read by the other scripts here: where GNOME's parts from Alpine find each other. $P is made by prepare
+A=/usr/lib/alpine V=/var/lib/alpine-apps P=/var/lib/alpine-apps/gnome
+# glycin: only its bwrap, before Flatpak's (lib/alpine.sh). Then /usr/bin: programs added with smoke then start as they do elsewhere, in their box
+export PATH=/usr/lib/cig/glycin:/usr/bin:/usr/sbin:$A/bin
+export XDG_DATA_DIRS=$P/share:$V/share:/usr/share:$A/share XDG_CONFIG_DIRS=$P/xdg:/etc/xdg
+export GSETTINGS_SCHEMA_DIR=$P/schemas GI_TYPELIB_PATH=$A/lib/girepository-1.0
+# GStreamer (video, sound) looks next to its library's real file, where only its own package's parts are
+export GST_PLUGIN_SYSTEM_PATH_1_0=$A/lib/gstreamer-1.0
+# PipeWire's descriptions of sound cards: without them a card has no output
+export ACP_PATHS_DIR=$A/share/alsa-card-profile/mixer/paths ACP_PROFILES_DIR=$A/share/alsa-card-profile/mixer/profile-sets
+export LD_LIBRARY_PATH=/usr/lib/cig/desktop/lib   # packages/desktop-services
+for d in $A/share/icu/*/icudt*.dat; do [ ! -f "$d" ] || export ICU_DATA="${d%/*}"; done

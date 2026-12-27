@@ -1,0 +1,17 @@
+# GNOME's defaults that cig changes. A user's own choice in Settings always wins
+
+# no reports to GNOME, no location, no list of used programs sent anywhere
+[org.gnome.desktop.privacy]
+report-technical-problems=false
+send-software-usage-stats=false
+
+[org.gnome.system.location]
+enabled=false
+
+# GNOME's own pictures, where Alpine's packages lie here
+[org.gnome.desktop.background]
+picture-uri='file:///usr/lib/alpine/share/backgrounds/gnome/adwaita-l.jxl'
+picture-uri-dark='file:///usr/lib/alpine/share/backgrounds/gnome/adwaita-d.jxl'
+
+[org.gnome.desktop.screensaver]
+picture-uri='file:///usr/lib/alpine/share/backgrounds/gnome/adwaita-l.jxl'

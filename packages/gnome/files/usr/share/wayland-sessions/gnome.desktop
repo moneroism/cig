@@ -1,0 +1,8 @@
+# no X-GDM-SessionRegisters: this GNOME Shell cannot tell this GDM that it runs, and the login screen would stay in memory
+[Desktop Entry]
+Name=GNOME
+Comment=GNOME (Wayland)
+Exec=/usr/bin/gnome-session
+TryExec=/usr/bin/gnome-session
+Type=Application
+DesktopNames=GNOME

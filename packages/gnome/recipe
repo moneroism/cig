@@ -1,0 +1,44 @@
+# gnome - GNOME, a complete desktop with a graphical login (GDM)
+# Alpine's build (alpine-set-gnome: alpine-sets, docs/gnome.md). This package holds what cig adds: services, the
+# session, and which of GNOME's parts do not start here
+name=gnome
+version=1
+license="GPL-3.0-or-later"
+source=""
+depends="desktop-services alpine-set-gnome"
+group="desktop"
+notice="GNOME brings NetworkManager, which takes over the network from cig's own small services (the WiFi networks set up here go along), and more background services than any other desktop here (docs/gnome.md)."
+style=custom
+do_build() { :; }
+do_install() {
+    local a=/usr/lib/alpine f
+    cp -R "$PKGDIR/files/etc" "$PKGDIR/files/usr" "$DEST/"
+    chmod 755 "$DEST"/etc/sv/*/run "$DEST"/etc/sv/*/log/run "$DEST"/etc/sv/gdm/finish "$DEST"/usr/bin/gnome-session "$DEST"/usr/lib/cig/gnome/{network,prepare}
+    # a fixed path in Alpine's PAM module for the keyring
+    ln -s $a/bin/gnome-keyring-daemon "$DEST/usr/bin/gnome-keyring-daemon"
+    # who may talk to these services on the system bus
+    mkdir -p "$DEST/usr/share/dbus-1/system.d"
+    for f in gdm org.freedesktop.Accounts org.freedesktop.ColorManager org.freedesktop.NetworkManager wpa_supplicant; do
+        ln -s $a/share/dbus-1/system.d/$f.conf "$DEST/usr/share/dbus-1/system.d/$f.conf"
+    done
+}
+post_install() {
+    local s
+    for s in gdm colord; do
+        grep -q "^$s:" /etc/group || addgroup -S $s
+        grep -q "^$s:" /etc/passwd || adduser -S -D -H -h /var/lib/$s -s /usr/sbin/nologin -G $s -g $s $s
+        install -d -m 750 -o $s -g $s /var/lib/$s
+    done
+    case ",$(sed -n 's/^video:[^:]*:[^:]*://p' /etc/group)," in *,gdm,*) ;; *) addgroup gdm video ;; esac
+    install -d -m 711 /var/log/gdm
+    install -d -m 700 /etc/NetworkManager/system-connections /var/lib/NetworkManager
+    install -d -m 755 /var/lib/AccountsService && install -d -m 700 /var/lib/AccountsService/users && install -d -m 755 /var/lib/AccountsService/icons
+    install -d -m 750 /var/log/gdm-service /var/log/networkmanager /var/log/nm-wifi /var/log/accounts /var/log/colord
+    /usr/lib/cig/gnome/prepare || return 1
+    mkdir -p /etc/service
+    # one graphical login: GNOME's lock screen works with this one only. It starts Plasma too
+    [ ! -L /etc/service/sddm ] || rm /etc/service/sddm
+    for s in accounts colord nm-wifi networkmanager gdm; do
+        [ -e "/etc/service/$s" ] || ln -s "/etc/sv/$s" "/etc/service/$s"
+    done
+}

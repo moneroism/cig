@@ -11,6 +11,19 @@
 flatpak flatpak system
 flatpak-portals xdg-desktop-portal
 flatpak-portals xdg-desktop-portal-gtk
+gnome gnome-shell
+gnome gnome-shell-session
+gnome gnome-session
+gnome gdm
+gnome gnome-keyring-pam
+gnome gnome-backgrounds
+gnome networkmanager-wifi
+gnome wpa_supplicant
+gnome polkit-elogind
+gnome gvfs
+gnome xdg-desktop-portal-gnome
+gnome nautilus program
+gnome gnome-console program
 hyprland hyprland
 plasma plasma-desktop
 plasma breeze

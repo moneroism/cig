@@ -121,8 +121,10 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - **They run in a box** ([box.md](box.md)): each has a home folder of its own and does not see your files, except
   `~/Shared` and what you open with it. File managers and terminals have none.
 - **WebKit's programs do not work** (tried: GNOME Web, Epiphany): WebKit insists on bubblewrap,
-  thus on user namespaces. Whole desktops (GNOME Shell, Plasma) do not either: they need logind and D-Bus's
-  system bus, which cig does not have. Their programs work in dwl, sway and labwc.
+  thus on user namespaces.
+- **Whole desktops** are more than one program and have packages of their own: `smoke add plasma` ([plasma.md](plasma.md)),
+  `smoke add gnome` ([gnome.md](gnome.md)), `smoke add hyprland` ([hyprland.md](hyprland.md)). Other shells and
+  panels that need logind or D-Bus's system bus do not start.
 - `smoke update` updates the programs and their libraries together with cig's packages, `smoke update
   --check` lists them. A program that Alpine no longer has stays as it is, and smoke says so.
 

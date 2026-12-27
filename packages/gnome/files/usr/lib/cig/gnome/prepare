@@ -1,0 +1,60 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# prepare - root, after every change of alpine-set-gnome: copies of the files that name programs, with the place
+# where Alpine's are, and the settings' defaults
+set -eu; umask 022; export LC_ALL=C
+. /usr/lib/cig/gnome/env
+unset LD_LIBRARY_PATH
+N=$V/gnome.new
+[ -x $A/bin/gnome-shell ] && [ -d $A/share/gnome-session ] || exit 0   # not all there yet
+rm -rf $N; mkdir -p $N/share/dbus-1/services $N/share/applications $N/share/gnome-session $N/xdg/autostart $N/schemas
+F="s,^\(\(Try\)\{0\,1\}Exec=\)/usr/\(bin\|lib\|libexec\)/,\1$A/\3/,"
+# not started here, though GNOME's programs ask for them (docs/gnome.md): the index of all files, online accounts
+off='localsearch|tracker|LocalSearch|Tracker|OnlineAccounts|org.gnome.Identity|geoclue'
+for f in $A/share/dbus-1/services/*.service; do
+    ! echo "${f##*/}" | grep -qE "$off" || continue
+    sed "$F; s, /usr/share/gnome-shell/, $V/gnome/shell/," "$f" > "$N/share/dbus-1/services/${f##*/}"
+done
+# the shell's helpers (lock key, notifications, extensions, screen recording) are scripts with fixed paths
+mkdir $N/shell
+for f in $A/share/gnome-shell/org.gnome.*; do
+    case $f in *.gresource) ;; *) sed "s,'/usr\([/']\),'$A\1," "$f" > "$N/shell/${f##*/}" ;; esac
+done
+for f in $A/share/applications/*.desktop; do sed "$F" "$f" > "$N/share/applications/${f##*/}"; done
+# Alpine's GNOME Shell tells its older gnome-session that it is there, but never answers "the session ends": a
+# logout took 90 s. Its own code with the answer, for that program only (GLib's G_RESOURCE_OVERLAYS); a version
+# that looks different stays as it is
+for f in $A/lib/gnome-shell/libshell-*.so; do
+    j=/org/gnome/shell/ui/main.js
+    tr '\000\014' '\014\n' < "$f" | awk 'BEGIN { RS = "\f" } /\nasync function _notifyGnomeSessionReady\(/ { printf "%s", $0; exit }' > $N/shell/main.js
+    [ "$(grep -c "^            'RegisterClient', params, null,$" $N/shell/main.js)" = 1 ] &&
+        [ "$(grep -c "^        await Gio.DBus.session.call($" $N/shell/main.js)" = 1 ] || continue
+    sed -i -e "s/^        await Gio.DBus.session.call($/        const cigReply = await Gio.DBus.session.call(/" \
+        -e "/^            'RegisterClient', params, null,$/{n;r /usr/lib/cig/gnome/end-session.js
+}" $N/shell/main.js
+    sed -i "s,^Exec=$A/bin/gnome-shell,Exec=env G_RESOURCE_OVERLAYS=$j=$V/gnome/shell/main.js $A/bin/gnome-shell," $N/share/applications/org.gnome.Shell.desktop
+done
+cp -rL $A/share/gnome-session/. $N/share/gnome-session/
+# its own WirePlumber's scripts: with cig's PipeWire installed too, it would find those first, of another version (no sound card)
+ln -s $A/share/wireplumber $N/share/wireplumber
+cp -rL $A/etc/xdg/. $N/xdg/
+rm -f $N/xdg/autostart/*
+for f in $A/etc/xdg/autostart/*.desktop; do
+    ! echo "${f##*/}" | grep -qE "$off" || continue
+    sed "$F" "$f" > "$N/xdg/autostart/${f##*/}"
+done
+# the defaults of GNOME's settings with cig's (cig.gschema.override: few, each with its reason)
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+mkdir "$t/in" "$t/out"; cp -L $A/share/glib-2.0/schemas/*.xml "$t/in/"
+cp -L $A/share/glib-2.0/schemas/*.override "$t/in/" 2>/dev/null || true
+cp /usr/lib/cig/gnome/cig.gschema.override "$t/in/zz-cig.gschema.override"
+chmod 755 "$t" "$t/in"; chown _cigbuild "$t/out"
+smoke _as-builder _cigbuild -- $A/bin/glib-compile-schemas --targetdir="$t/out" "$t/in" 2> "$t/err" || { cat "$t/err" >&2; exit 1; }   # else only old paths of others
+[ -f "$t/out/gschemas.compiled" ] && [ ! -L "$t/out/gschemas.compiled" ]
+install -m 644 "$t/out/gschemas.compiled" $N/schemas/gschemas.compiled
+# what GDM gives the login screen and every session (its env.d; /etc/gdm/env.d is the user's)
+( . /usr/lib/cig/gnome/env; for v in PATH XDG_DATA_DIRS XDG_CONFIG_DIRS GSETTINGS_SCHEMA_DIR GI_TYPELIB_PATH ACP_PATHS_DIR GST_PLUGIN_SYSTEM_PATH_1_0 \
+    ACP_PROFILES_DIR LD_LIBRARY_PATH ICU_DATA; do eval "echo \"$v=\${$v:-}\""; done ) > $N/cig.env
+rm -rf $V/gnome.old; [ ! -d $V/gnome ] || mv $V/gnome $V/gnome.old
+mv $N $V/gnome; rm -rf $V/gnome.old

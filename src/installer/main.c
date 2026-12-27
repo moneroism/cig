@@ -52,7 +52,7 @@ static char *name_problem(const char *s, bool user)
 	 * adduser would fail at the end of the install, or the package's own setup */
 	static const char *const taken[] = {
 		"root", "nobody", "daemon", "bin", "sys", "tty", "wheel", "audio", "video", "input", "users", "nogroup",
-		"_cigbuild", "chrony", "i2pd", "messagebus", "netdev", "polkitd", "sddm", "shadow", "sshd", "tor", "unbound" };
+		"_cigbuild", "chrony", "colord", "gdm", "i2pd", "messagebus", "netdev", "polkitd", "sddm", "shadow", "sshd", "tor", "unbound" };
 	for (size_t i = 0; i < sizeof(taken) / sizeof(*taken); i++)
 		if (!strcmp(s, taken[i]))
 			return xasprintf("%s is a system account. Choose another user name.", s);

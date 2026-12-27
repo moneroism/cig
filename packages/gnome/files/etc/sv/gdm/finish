@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# what GDM started must end with it: GNOME would keep the screen. elogind
+# puts every session in a control group of its own, and on cig only GDM opens any
+s=/sys/fs/cgroup/c[0-9]*
+for c in $s; do [ ! -s "$c/cgroup.procs" ] || kill $(cat "$c/cgroup.procs"); done 2> /dev/null
+sleep 1
+for c in $s; do [ ! -e "$c/cgroup.kill" ] || echo 1 > "$c/cgroup.kill"; done
+sleep 1
+sv up /run/service/getty-tty1 2> /dev/null
+sleep 1

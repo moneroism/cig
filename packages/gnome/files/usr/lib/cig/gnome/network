@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# network - before NetworkManager starts: cig's own network services end (two would undo each other's work),
+# and the WiFi networks they know go along, once
+set -u; umask 077
+for s in /etc/service/udhcpc-* /etc/service/wpa_supplicant; do
+    [ -L "$s" ] || continue
+    n=${s##*/}
+    if [ "$n" = wpa_supplicant ] && [ -f /etc/wpa_supplicant/wpa_supplicant.conf ]; then
+        # network={ ssid="name" or hex; psk="password" or its 64 hex digits; sae_password="..." or hex }
+        LC_ALL=C awk -v dir=/etc/NetworkManager/system-connections '
+            function unhex(h,   i, o) { o = ""; for (i = 1; i < length(h); i += 2) o = o sprintf("%c", hexval(substr(h, i, 1)) * 16 + hexval(substr(h, i + 1, 1))); return o }
+            function hexval(c) { return index("0123456789abcdef", tolower(c)) - 1 }
+            function hexof(s,   i, o) { o = ""; for (i = 1; i <= length(s); i++) o = o sprintf("%02x", ord[substr(s, i, 1)]); return o }
+            function text(v) { return v ~ /^".*"$/ ? substr(v, 2, length(v) - 2) : unhex(v) }
+            function esc(s) { gsub(/\\/, "\\\\", s); if (s ~ /^ /) s = "\\s" substr(s, 2); return s }
+            BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
+            /^[ \t]*network=\{/ { on = 1; ssid = psk = sae = mgmt = hidden = ""; next }
+            on && /^[ \t]*\}/ {
+                on = 0; if (ssid == "") next
+                name = text(ssid); id = hexof(name); file = dir "/" id ".nmconnection"
+                if ((getline line < file) >= 0) { close(file); next }   # there already
+                bytes = ""; for (i = 1; i <= length(name); i++) bytes = bytes ord[substr(name, i, 1)] ";"
+                pass = sae != "" ? text(sae) : psk ~ /^"/ ? text(psk) : psk
+                printf "[connection]\nid=%s\ntype=wifi\n\n[wifi]\nmode=infrastructure\nssid=%s\n%s\n", name ~ /^[A-Za-z0-9._ -]+$/ && name !~ /^ | $/ ? name : "WiFi " id, bytes, hidden > file
+                if (pass != "") printf "[wifi-security]\nkey-mgmt=%s\npsk=%s\n", mgmt ~ /SAE/ && mgmt !~ /WPA-PSK/ ? "sae" : "wpa-psk", esc(pass) > file
+                printf "\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n" > file; close(file)
+                print "network: the WiFi network " (name ~ /^[A-Za-z0-9._ -]+$/ ? name : id) " goes over to NetworkManager"
+                next
+            }
+            on { v = $0; sub(/^[ \t]*[a-z0-9_]+=/, "", v); k = $0; sub(/^[ \t]*/, "", k); sub(/=.*/, "", k) }
+            on && k == "ssid" { ssid = v }
+            on && k == "psk" { psk = v }
+            on && k == "sae_password" { sae = v }
+            on && k == "key_mgmt" { mgmt = v }
+            on && k == "scan_ssid" && v == 1 { hidden = "hidden=true\n" }' /etc/wpa_supplicant/wpa_supplicant.conf || echo "network: could not take over the WiFi networks"
+    fi
+    echo "network: $n ends, NetworkManager does this now"
+    rm -f "$s"
+    [ ! -e "/run/service/$n" ] || { sv down "/run/service/$n"; rm -f "/run/service/$n"; }
+done
+mkdir -p /run/NetworkManager/conf.d
+{
+    echo "[main]"
+    if [ -f /etc/resolv.conf.static ]; then echo "dns=none"; cp /etc/resolv.conf.static /etc/resolv.conf; chmod 644 /etc/resolv.conf   # encrypted DNS, or a server of your own
+    elif [ -x /usr/sbin/resolvconf ]; then echo "rc-manager=resolvconf"
+    else echo "rc-manager=file"; fi
+    [ ! -e /etc/service/iwd ] || printf '[device]\nwifi.backend=iwd\n'
+} > /run/NetworkManager/conf.d/cig.conf
+exit 0

@@ -545,6 +545,13 @@ root. Open: a real call, Plasma's own portals.
   the restored session. Not yet: an installation with it from the ISO, a real graphics card, a laptop
   (brightness keys, battery, suspend), sway and labwc started from SDDM.
 
+**0.7.0: GNOME as an option** (developer, 2026-12-26/27; `packages/gnome`, `packages/desktop-services`,
+[`docs/gnome.md`](docs/gnome.md))
+- Alpine's build with GDM and NetworkManager; no location service, online accounts or file index.
+- Tested in a VM: login, lock screen (wrong and right password), logout, sound, network, screen recording, sharing the
+  screen with a Flatpak app (asked each time), Plasma from GDM. Not yet: an installation with it from the ISO, WiFi, a real
+  graphics card, a laptop (battery, brightness, suspend).
+
 **0.7.0: the installer forgives accidents** (developer's request 2026-12-24; built, `src/installer/skipped.c`,
 tested in VMs: `screens.py`, `live.py`)
 - Leaving an important step unfinished asks once: what was skipped, what follows from it,

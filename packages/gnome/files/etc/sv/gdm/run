@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# the graphical login. GDM is built for the first console: the text login there waits while it runs (finish
+# starts it again), the one on the second stays (Ctrl+Alt+F2)
+exec 2>&1
+[ -S /run/dbus/system_bus_socket ] || { sleep 1; exit 1; }
+. /usr/lib/cig/gnome/env
+$A/bin/busctl --system status org.freedesktop.login1 > /dev/null 2>&1 || { sleep 1; exit 1; }
+for d in /tmp/.X11-unix /tmp/.ICE-unix; do mkdir -p $d && chown root:root $d && chmod 1777 $d; done
+sv down /run/service/getty-tty1 2>/dev/null
+exec $A/bin/gdm

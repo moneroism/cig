@@ -110,7 +110,7 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
 | Admin | doas, for members of `wheel` (the only setuid program; the optional swaylock is one too, to check the password). `/etc/doas.conf` says `persist`: after a password the same terminal is not asked again for five minutes – a choice for usability; remove the word to be asked every time. `poweroff` and `reboot` need no password for `wheel` (two `nopass` rules there). `sudo` (optional component `doas-sudo`) runs doas, translating `-u`, `-n`, `-s`, `-i`, `-k`, `-v` |
 | Packages | `cigbuild` builds, `smoke` installs: every package in its own folder under `/usr/pkg` |
 | TLS | OpenSSL 3.5 LTS |
-| Desktop | Wayland: dwl, foot (sway or SwayFX, its version with blur, shadows and rounded corners, and labwc optional; Hyprland with Alpine's Mesa, `docs/hyprland.md`). GPU drivers from Mesa without LLVM for the detected GPU (AMD: RADV + Zink; Intel: Iris + ANV), otherwise CPU rendering (pixman). No X11. |
+| Desktop | Wayland: dwl, foot (sway or SwayFX, its version with blur, shadows and rounded corners, and labwc optional; Hyprland with Alpine's Mesa, `docs/hyprland.md`; Plasma and GNOME, Alpine's builds). GPU drivers from Mesa without LLVM for the detected GPU (AMD: RADV + Zink; Intel: Iris + ANV), otherwise CPU rendering (pixman). No X11. |
 | D-Bus | only with optional components that cannot work without it, all off by default: Bluetooth (BlueZ), the iwd WiFi daemon and the mako notification daemon (a session bus; the desktop starts one at login when `dbus`, or a program from Alpine that uses it, is installed); the system bus service runs only with BlueZ or iwd. Without BlueZ the Bluetooth drivers stay unloaded too (`cig-modload`; BlueZ installed later loads them when its service starts). PipeWire's Bluetooth audio is its own optional component (`pipewire-bluetooth`) for the same reason |
 | Sound | ALSA; PipeWire optional (off by default): WirePlumber, PulseAudio and ALSA compatibility, started per desktop session by `pipewire-launcher` (no systemd user units, no D-Bus); with it installed, ALSA programs play through PipeWire, so they need a running session |
 | Time | chrony with NTS (authenticated) to Netnod and PTB; Cloudflare only if neither answers within 60 s. Optional: off, no time server sees the machine. The clock runs in UTC; the time zone it is shown in is asked by the installer. Later: `doas ln -sf /usr/share/zoneinfo/Europe/Paris /etc/localtime` (the lists of names: `/usr/share/zoneinfo/zone.tab`); programs already running keep the old one until they start again. The names and rules are on the disk, from IANA's signed data (`tzdata`) |
@@ -140,8 +140,9 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   cannot do like OpenBSD is in `docs/pledge.md`.
 - Desktop programs from Alpine run in a box: each believes a folder of its own is your home and cannot open
   your real files, except `~/Shared` and what you open with it (`smoke box`, `docs/box.md`).
-- KDE Plasma as an option, never installed by default: a complete desktop with a graphical login, Alpine's
-  build. It alone brings elogind, PAM and polkit, and nothing setuid (`docs/plasma.md`).
+- KDE Plasma and GNOME as options, never installed by default: complete desktops with a graphical login, Alpine's
+  builds. They alone bring elogind, PAM and polkit, GNOME also NetworkManager, and nothing setuid (`docs/plasma.md`,
+  `docs/gnome.md`).
 - Flatpak with Flathub is optional too (0.7.0): apps cig does not have, under pledge. It turns on user
   namespaces for the whole system, and says so before it is installed (`docs/flatpak.md`). File dialogs and
   screen sharing for these apps are a package of their own, without setuid root.
