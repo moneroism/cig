@@ -14,3 +14,5 @@ export GSETTINGS_SCHEMA_DIR=$V/schemas GI_TYPELIB_PATH=$A/lib/girepository-1.0
 # (Alpine's finds no session where users do not see PID 1)
 export LD_LIBRARY_PATH=$P/lib
 for d in $A/share/icu/*/icudt*.dat; do [ ! -f "$d" ] || export ICU_DATA="${d%/*}"; done
+# without a time zone on the system Qt's clocks (panel, login, lock screen) are a minute late: UTC, but said
+[ -n "${TZ:-}" ] || [ -e /etc/localtime ] || export TZ=UTC0

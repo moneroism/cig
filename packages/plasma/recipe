@@ -3,7 +3,7 @@
 # the session, and the only program with rights of its own (group shadow)
 name=plasma
 version=1
-rel=2
+rel=3
 license="GPL-3.0-or-later"
 source=""
 depends="dbus elogind libudev-zero alpine-set-plasma"
@@ -17,10 +17,10 @@ do_install() {
     cp -R "$PKGDIR/files/etc" "$PKGDIR/files/usr" "$DEST/"
     chmod 755 "$DEST"/etc/sv/*/run "$DEST"/etc/sv/*/log/run "$DEST"/etc/sv/sddm/finish "$DEST"/usr/lib/cig/plasma/{greeter,login,prepare,session}
     install -D -m 755 unix_chkpwd "$DEST/usr/sbin/unix_chkpwd"
-    # fixed paths in Alpine's programs: Xwayland's, SDDM's
-    mkdir -p "$DEST/usr/bin" "$DEST/usr/share/dbus-1/system.d"
+    # fixed paths in Alpine's programs: Xwayland's (SDDM's: files/usr/bin/sddm-greeter-qt6)
+    mkdir -p "$DEST/usr/share/dbus-1/system.d"
+    chmod 755 "$DEST/usr/bin/sddm-greeter-qt6"
     ln -s $a/bin/xkbcomp "$DEST/usr/bin/xkbcomp"
-    ln -s $a/bin/sddm-greeter-qt6 "$DEST/usr/bin/sddm-greeter-qt6"
     # who may talk to these services on the system bus
     for f in org.freedesktop.PolicyKit1 org.freedesktop.UPower sddm_org.freedesktop.DisplayManager; do
         ln -s $a/share/dbus-1/system.d/$f.conf "$DEST/usr/share/dbus-1/system.d/$f.conf"

@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# SDDM's login screen, where SDDM looks for it. SDDM passes on only some variables, not TZ (lib/cig/plasma/env)
+[ -e /etc/localtime ] || export TZ=UTC0
+exec /usr/lib/alpine/bin/sddm-greeter-qt6 "$@"
