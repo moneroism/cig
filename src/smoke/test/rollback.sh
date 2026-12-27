@@ -64,6 +64,14 @@ s audit; ok "a rollback that was cut off is reported" 'grep -q "smoke rollback g
 s autoremove; ok "autoremove waits for it" 'grep -q "smoke rollback first" "$T/out"'
 s rollback -y; ok "and finished by the same command" '[ ! -e "$R/usr/pkg/PENDING" ] && [ ! -e "$R/usr/pkg/ROLLBACK" ]'
 
+# a file that moves to another package (a service that two desktops share): the old owner's update does not take it
+new; on; pkg a 'files="usr/share/a etc/a.conf etc/sv/x/run"'; s add -p -y a; before=$(snap)
+pkg a version=2 'depends="b"' 'files="usr/share/a etc/a.conf"'; pkg b 'files="usr/share/b etc/sv/x/run"'; s update -p -y; st=$?
+ok "a file in /etc goes over to another package" '[ $st = 0 ] && [ -f "$R/etc/sv/x/run" ] && [ "$(ver a) $(ver b)" = "2-1 1-1" ]'
+ok "and the audit is clean" clean
+s rollback -y; st=$?
+ok "and back again" '[ $st = 0 ] && [ -f "$R/etc/sv/x/run" ] && [ "$(snap)" = "$before" ]'
+
 # refused as a whole, before anything changes
 new; on; pkg a; pkg b; s add -p -y a; s add -p -y b; pkg a version=2; pkg b version=2; s update -p -y
 f=$(ls -d "$R"/usr/pkg/a/1-1-*); echo x >> "$f/share/a"; now=$(snap); s rollback -y; st=$?

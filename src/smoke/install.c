@@ -431,7 +431,7 @@ static void place(const char *name, const char *D, const struct meta *m, const s
 				free(top);
 			} else {
 				char *prist = xasprintf("%s/.meta/root/%s", prevD, p);
-				if (is_file(prist) && same_content(prist, dst))
+				if (is_file(prist) && same_content(prist, dst) && !others_have(p, name))
 					unlink(dst);
 				free(prist);
 			}

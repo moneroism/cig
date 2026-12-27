@@ -165,6 +165,7 @@ bool plan_runtime(const char *top, const char *name);
 void rmdir_up(const char *rel);       /* an emptied folder and its emptied parents */
 void orphans(struct strv *out);       /* dependencies nothing installed needs */
 void remove_pkg(const char *name, bool force);
+bool others_have(const char *p, const char *name);   /* a file outside /usr that went over to another package */
 void autoremove(struct strv *only);   /* NULL: every orphaned dependency */
 size_t remove_build_deps(void);       /* after add and update: what only compiling needed */
 void remove_with_depends(char **names, int n, bool essential_too);   /* smoke remove: and their own orphaned dependencies */

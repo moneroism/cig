@@ -53,6 +53,26 @@ void rmdir_up(const char *rel)
 	free(p);
 }
 
+/* does another installed package have this file too? Outside /usr nothing at the place itself tells whose it is.
+ * For the moment in an update or rollback when a file has gone over from one package to another */
+bool others_have(const char *p, const char *name)
+{
+	bool found = false;
+	for (size_t i = 0; i < inv_count() && !found; i++) {
+		const struct inv_ent *e = inv_at(i);
+		struct strv files = { 0 };
+		if (!strcmp(e->name, name))
+			continue;
+		char *ff = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
+		if (is_file(ff))
+			read_lines(ff, &files);
+		found = sv_has(&files, p);
+		sv_free(&files);
+		free(ff);
+	}
+	return found;
+}
+
 void remove_pkg(const char *name, bool force)
 {
 	const struct inv_ent *e = inv_get(name);
@@ -96,7 +116,9 @@ void remove_pkg(const char *name, bool force)
 				free(o);
 			} else {
 				char *prist = xasprintf("%s/.meta/root/%s", D, p);
-				if (is_file(prist) && same_content(prist, dst))
+				if (is_file(prist) && others_have(p, name))
+					;   /* it went over to that one */
+				else if (is_file(prist) && same_content(prist, dst))
 					unlink(dst);
 				else if (exists(dst))
 					warn("%s: kept /%s (changed locally)", name, p);
