@@ -9,6 +9,8 @@
 # "system": the whole set goes to the usual places (/usr/bin, /usr/lib) with cig's libraries where cig has
 # them, not to a folder of its own: a program for the system, not a desktop (Flatpak)
 flatpak flatpak system
+flatpak-portals xdg-desktop-portal
+flatpak-portals xdg-desktop-portal-gtk
 plasma plasma-desktop
 plasma breeze
 plasma kquickcharts

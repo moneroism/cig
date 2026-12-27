@@ -3,8 +3,8 @@
 # env - read by the other scripts here: where Plasma's parts from Alpine find each other. $P is made
 # by prepare: copies whose paths are cig's
 A=/usr/lib/alpine V=/var/lib/alpine-apps P=/var/lib/alpine-apps/plasma
-# /usr/bin first: programs added with smoke then start as they do elsewhere, in their box
-export PATH=/usr/bin:/usr/sbin:$A/bin:/usr/lib/cig/glycin
+# glycin: only its bwrap, before Flatpak's (lib/alpine.sh). Then /usr/bin: programs added with smoke then start as they do elsewhere, in their box
+export PATH=/usr/lib/cig/glycin:/usr/bin:/usr/sbin:$A/bin
 export XDG_DATA_DIRS=$P/share:$V/share:/usr/share:$A/share XDG_CONFIG_DIRS=$P/xdg:/etc/xdg
 export QT_PLUGIN_PATH=$A/lib/qt6/plugins QML_IMPORT_PATH=$A/lib/qt6/qml QML2_IMPORT_PATH=$A/lib/qt6/qml
 # PipeWire's descriptions of sound cards: without them a card has no output

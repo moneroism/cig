@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# bwrap - for Flatpak (FLATPAK_BWRAP): bubblewrap where the folder with the files chosen for apps is. Without setuid
+# root it is mounted in a user namespace of its own (fusermount3 of the package alpine-fuse3)
+for d in $(pidof fusermount3); do
+    [ -O "/proc/$d" ] && u=$(readlink "/proc/$d/ns/user") && [ "$u" != "$(readlink /proc/self/ns/user)" ] || continue
+    exec /usr/bin/nsenter -t "$d" -U -m -F -w"$PWD" --preserve-credentials /usr/bin/bwrap "$@"
+done
+exec /usr/bin/bwrap "$@"

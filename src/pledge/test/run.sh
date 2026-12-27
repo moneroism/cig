@@ -77,6 +77,8 @@ fi
 expect ok     "sandbox: nf_tables' socket stays refused" -- sh -c "'$P' -p 'stdio rpath route sandbox error' -- '$A' nft-plain"
 expect killed "sandbox: joining a network namespace refused" -- "$P" -p "stdio rpath sandbox" -- "$A" setns-net
 expect ok     "sandbox: joining a user namespace is let through" -- "$P" -p "stdio rpath sandbox" -- "$A" setns-user
+expect ok     "sandbox: joining a mount namespace is let through" -- "$P" -p "stdio rpath sandbox" -- "$A" setns-mnt
+expect killed "a mount namespace needs sandbox" -- "$P" -p "stdio rpath proc exec" -- "$A" setns-mnt
 # pledge(), called by the program
 expect ok     "a program closes itself to debuggers" -- "$A" undumpable
 expect killed "and cannot open itself again" -- "$A" dumpable

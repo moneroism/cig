@@ -85,8 +85,8 @@ sh -n "$DEST/usr/bin/prog"; is "start script is valid" $? 0
 printf '#!/bin/sh\necho "$QML_IMPORT_PATH $GI_TYPELIB_PATH $XDG_CONFIG_DIRS"\n' > "$R/bin/env"; chmod 755 "$R/bin/env"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=/A R=$R,; s,exec .* \$A,exec \$R," "$DEST/usr/bin/env"
 is "where Qt's and GNOME's modules are" "$(env -u XDG_CONFIG_DIRS sh "$DEST/usr/bin/env")" "/A/lib/qt6/qml /A/lib/girepository-1.0 /A/etc/xdg:/var/lib/alpine-apps/xdg:/etc/xdg"
 printf '#!/bin/sh\necho "$PATH"\n' > "$R/bin/path"; chmod 755 "$R/bin/path"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=$R,; s,pledge -[Bb] test -- ,," "$DEST/usr/bin/path"
-is "image loaders' bwrap, last" "$(PATH=/usr/bin:/bin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
-is "and only once" "$(PATH=/usr/bin:/bin:/usr/lib/cig/glycin sh "$DEST/usr/bin/path")" /usr/bin:/bin:/usr/lib/cig/glycin
+is "image loaders' bwrap, before Flatpak's" "$(PATH=/usr/bin:/bin sh "$DEST/usr/bin/path")" /usr/lib/cig/glycin:/usr/bin:/bin
+is "and only once" "$(PATH=/usr/lib/cig/glycin:/usr/bin:/bin sh "$DEST/usr/bin/path")" /usr/lib/cig/glycin:/usr/bin:/bin
 # ICU's data: the start script says where it is, and nothing when there is none
 printf '#!/bin/sh\necho "$ICU_DATA"\n' > "$R/bin/icu"; chmod 755 "$R/bin/icu"; apart_programs
 sed -i "s,^A=/usr/lib/alpine,A=$R,; s,pledge -[Bb] test -- ,," "$DEST/usr/bin/icu"

@@ -3,6 +3,7 @@
 # the session, and the only program with rights of its own (group shadow)
 name=plasma
 version=1
+rel=2
 license="GPL-3.0-or-later"
 source=""
 depends="dbus elogind libudev-zero alpine-set-plasma"

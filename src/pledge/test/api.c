@@ -158,6 +158,7 @@ int main(int argc, char **argv)
     if (!strcmp(c, "nft-plain"))       /* netlink's netfilter family (nf_tables): exit 0 when refused */
         return !(socket(16 /* AF_NETLINK */, SOCK_RAW, 12) < 0 && errno == ENOSYS);
     if (!strcmp(c, "setns-user")) return !(syscall(SYS_setns, -1, 0x10000000) < 0 && errno == EBADF);
+    if (!strcmp(c, "setns-mnt")) return !(syscall(SYS_setns, -1, 0x20000) < 0 && errno == EBADF);
     if (!strcmp(c, "setns-net")) return !(syscall(SYS_setns, -1, 0x40000000) < 0 && errno == EBADF);
     if (!strcmp(c, "libseccomp")) {    /* its questions, in its order (system.c) */
         uint32_t kill = 0x80000000u;

@@ -49,21 +49,44 @@ started while PipeWire does not run has neither, even if it is started later: st
 Tried with Discord from Flathub in a virtual machine: it starts from dwl's menu, its voice module is loaded, and a tone played and
 recorded inside its sandbox came back unchanged. Not tried: a call, a real microphone.
 
+## File dialogs, links, sharing the screen
+
+```
+smoke add flatpak-portals                             then log in again
+```
+
+A separate package, as it is large (over 300 MB of Alpine's packages, unless Plasma is there) and opens one more thing to every user:
+`/dev/fuse`. For dwl, sway and labwc. Its programs start when an app asks for something, and run under pledge.
+
+- **Files**: the app gets the file you choose in the dialog, and none beside it. Other apps do not see it.
+- **The screen**: a question appears at the top, each time: which screen or window, or no. Escape and Enter at once mean no. The
+  question cannot name the app. No app can have the answer remembered. Pictures of the screen (screenshots) and control of mouse and
+  keyboard are not offered to apps at all.
+- **Links** open in your browser, which then has the limits of the portal that started it.
+
+Elsewhere the folder with the chosen files needs `fusermount3` setuid root. Here nothing is setuid: the folder is mounted
+in a user namespace of its own, which each app joins when it starts (`/usr/lib/cig/portals/bwrap`). So a file is visible there
+for the apps only, not in `/run/user/<id>/doc` outside.
+
+The part for the screen is built by cig (`xdg-desktop-portal-wlr` 0.9.0): Alpine's 0.8.2 has a mistake that lets an app which was
+allowed once see the screen again without a question.
+
 ## Limits
 
 - `flatpak install --user` does not work with Layer 1: the apps would lie in the home folder, where nothing
   may run. Install for all users, as above.
 - An app that downloads programs or libraries into its own folder cannot run them, for the same reason. Discord
   does so with a video codec (OpenH264).
-- The desktop portals are not installed: an app's file dialog shows only the folders the app may see. For an app
-  that should see more: `flatpak override --user --filesystem=xdg-download <app>`. Sharing the screen needs them, too.
+- Without the package `flatpak-portals` (next section) an app's file dialog shows only the folders the app may see, links
+  in it open nothing and it cannot share the screen. For more folders: `flatpak override --user
+  --filesystem=xdg-download <app>`.
 - On the graphics side an app brings its own drivers (`org.freedesktop.Platform.GL`).
 
 ## Removing it
 
 ```
 doas flatpak uninstall --all        the apps; else they stay in /var/lib/flatpak
-doas smoke remove flatpak           and reboot: user namespaces are refused again
+doas smoke remove flatpak           and reboot: user namespaces are refused again (flatpak-portals first, if it is there)
 ```
 
 Settings of the apps stay in `~/.var/app`.

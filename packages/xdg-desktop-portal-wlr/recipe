@@ -1,0 +1,29 @@
+# xdg-desktop-portal-wlr - gives an app the screen or one window on dwl, sway and labwc, after a question
+# (packages/flatpak-portals, docs/flatpak.md). Built here and not Alpine's: its 0.8.2 reads past its sessions
+# (method_screencast_start, a missing break) and then lets an app that was allowed once see the screen again without
+# asking (VM, 2026-12-27). Fixed in 0.8.5
+name=xdg-desktop-portal-wlr
+version=0.9.0
+_inih=63
+license="MIT AND BSD-3-Clause"
+# inih reads its settings: one file, compiled in
+source="https://github.com/emersion/xdg-desktop-portal-wlr/releases/download/v$version/xdg-desktop-portal-wlr-$version.tar.gz
+    inih-r$_inih.tar.gz::https://github.com/benhoyt/inih/archive/refs/tags/r$_inih.tar.gz"
+signature="https://github.com/emersion/xdg-desktop-portal-wlr/releases/download/v$version/xdg-desktop-portal-wlr-$version.tar.gz.sig -"
+keys="34FF9526CFEF0E97A340E2E40FDE7BE0E88F5E48"
+sha256="45e5c2d1a80f622892a00c980aca4bc50b6966137886892529f935caf0724172 5d7967de62c5bfdc4f9f5ab06ce44c9e498bae021c7dac5792c0696e76aa9963"
+depends="basu pipewire mesa libdrm wayland"
+makedepends="meson pkgconf wayland-protocols"
+style=meson
+wrksrc="xdg-desktop-portal-wlr-$version"
+meson_args="-Dsd-bus-provider=basu -Dsystemd=disabled -Dman-pages=disabled"
+pre_build() {
+    mkdir inih && cp "$WORK/src/inih-r$_inih/ini.c" "$WORK/src/inih-r$_inih/ini.h" inih/
+    sed -i "s,^iniparser = dependency('inih')\$,iniparser = declare_dependency(sources: 'inih/ini.c'\, include_directories: 'inih')," meson.build
+    grep -q "^iniparser = declare_dependency" meson.build || die "xdg-desktop-portal-wlr: meson.build changed: check inih"
+}
+do_install() {
+    style_install
+    # flatpak-portals has the one that starts it under pledge
+    rm -r "$DEST/usr/share/dbus-1"
+}

@@ -143,7 +143,8 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
 - KDE Plasma as an option, never installed by default: a complete desktop with a graphical login, Alpine's
   build. It alone brings elogind, PAM and polkit, and nothing setuid (`docs/plasma.md`).
 - Flatpak with Flathub is optional too (0.7.0): apps cig does not have, under pledge. It turns on user
-  namespaces for the whole system, and says so before it is installed (`docs/flatpak.md`).
+  namespaces for the whole system, and says so before it is installed (`docs/flatpak.md`). File dialogs and
+  screen sharing for these apps are a package of their own, without setuid root.
 - GCC hardening plugins of linux-hardened (latent_entropy, stackleak, randstruct;
   the last two since linux rel 3: kernels built before have only latent_entropy).
 - Protocol families nothing on cig uses are not built (RDS, TIPC, ATM, X.25, Phonet,

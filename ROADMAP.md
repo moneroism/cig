@@ -527,7 +527,8 @@ never ticked by default, in a Privacy category of the installer's component scre
 
 **0.7.0: Flatpak and Flathub as an option** (a user's wish; developer, 2026-12-26; `packages/flatpak`,
 [`docs/flatpak.md`](docs/flatpak.md)): Alpine's build, under pledge (promise `sandbox`), user namespaces only where it is
-installed. Open: the portals (file dialogs, screen sharing), a real call.
+installed. `packages/flatpak-portals`, separate: file dialogs, links and screen sharing (asked each time) without setuid
+root. Open: a real call, Plasma's own portals.
 
 **0.7.0: KDE Plasma as an option** (developer, 2026-12-25/26; `packages/plasma`, `packages/elogind`,
 `alpine-sets`, [`docs/plasma.md`](docs/plasma.md))

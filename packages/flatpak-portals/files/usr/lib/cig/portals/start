@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# start <portal> - for D-Bus: one of the portals, with the paths Alpine's builds need, under its pledge profile
+# (or the default one)
+A=/usr/lib/alpine V=/var/lib/alpine-apps
+export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$V/share:$A/share" GSETTINGS_SCHEMA_DIR=$V/schemas
+export PATH="/usr/lib/cig/glycin:$PATH"   # GTK's pictures (src/pledge/glycin.c); before Flatpak's bwrap
+unset XDPW_PERSIST_MODE                   # no app sees the screen again without a question
+# the session bus is older than the desktop and does not know its display: the newest one of this user
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    for s in $(ls -t "$XDG_RUNTIME_DIR" 2>/dev/null); do
+        case "$s" in wayland-*.lock) ;; wayland-*) export WAYLAND_DISPLAY="$s"; break ;; esac
+    done
+fi
+p=/usr/libexec/$1   # cig's own build
+if [ ! -x "$p" ]; then
+    p=$A/libexec/$1
+    export SPA_PLUGIN_DIR=$A/lib/spa-0.2 PIPEWIRE_MODULE_DIR=$A/lib/pipewire-0.3
+fi
+exec /usr/bin/pledge -a -- "$p"

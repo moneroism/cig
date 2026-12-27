@@ -69,7 +69,7 @@ arguments.
 | `bpf` | Packet sockets (`AF_PACKET`; OpenBSD: `/dev/bpf`), e.g. a DHCP client |
 | `drm` | The graphics card's ioctls (type `d`) |
 | `vt` | Linux only: the virtual terminal ioctls (`VT_*`, `KD*`) and taking an input device back from a session (`EVIOCREVOKE`), for a seat manager (seatd) |
-| `sandbox` | Linux only: building a sandbox from user namespaces, as bubblewrap does for Flatpak: `clone` and `unshare` with new namespaces, joining a user or pid namespace (`setns`), `mount`, `umount2`, `pivot_root`, `sethostname`, dropping capabilities. What namespaces open up beyond that stays refused, inside the sandbox too: nf_tables and other netlink, `io_uring`, `bpf()`, `ptrace`, perf, keyrings, `userfaultfd`. The kernel must allow users namespaces (`kernel.unprivileged_userns_clone`, off in cig) |
+| `sandbox` | Linux only: building a sandbox from user namespaces, as bubblewrap does for Flatpak: `clone` and `unshare` with new namespaces, joining a user, pid or mount namespace (`setns`), `mount`, `umount2`, `pivot_root`, `sethostname`, dropping capabilities. What namespaces open up beyond that stays refused, inside the sandbox too: nf_tables and other netlink, `io_uring`, `bpf()`, `ptrace`, perf, keyrings, `userfaultfd`. The kernel must allow users namespaces (`kernel.unprivileged_userns_clone`, off in cig) |
 | `sendfd recvfd ps vminfo mcast unveil` | Accepted; nothing more to allow on Linux |
 
 Always allowed: `exit`, `exit_group`, `rt_sigreturn`, `restart_syscall`, and narrowing further:

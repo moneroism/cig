@@ -356,8 +356,10 @@ static const struct rule rules[] = {
      * namespaces open up: no io_uring, bpf(), ptrace, perf, keyrings, userfaultfd, modules, and of
      * netlink only route (never nf_tables). The limits hold inside, too */
     A(P_SANDBOX, clone), A(P_SANDBOX, unshare), A(P_SANDBOX, mount), A(P_SANDBOX, umount2),
-    /* joining the app's own (Flatpak's portal starts an app's helpers in them): user and pid only */
+    /* joining the app's own (Flatpak's portal starts an app's helpers in them), and the one with the files chosen
+     * for apps (packages/flatpak-portals): user, pid and mount only */
     EQ(P_SANDBOX, setns, 1, ALL, 0x10000000 /* CLONE_NEWUSER */), EQ(P_SANDBOX, setns, 1, ALL, 0x20000000 /* CLONE_NEWPID */),
+    EQ(P_SANDBOX, setns, 1, ALL, 0x20000 /* CLONE_NEWNS: the kernel lets a user join only one of their own user namespaces' */),
     A(P_SANDBOX, pivot_root), A(P_SANDBOX, sethostname), A(P_SANDBOX, capset),
     EQ(P_SANDBOX, prctl, 0, ALL, 24 /* PR_CAPBSET_DROP */), EQ(P_SANDBOX, prctl, 0, ALL, 47 /* PR_CAP_AMBIENT */),
     EQ(P_SANDBOX, prctl, 0, ALL, 8 /* PR_SET_KEEPCAPS */),

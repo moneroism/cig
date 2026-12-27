@@ -62,6 +62,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | glib | GNOME's release tarball is not the signed tag's tree (it bundles subprojects); GNOME does not sign tarballs | build from the signed tag with its subprojects pinned |
 | pango, fontconfig, tllist, wmenu, seatd, pkgconf, perl | tags are signed, but the keys are not on public keyservers (or SSH-signed, and no SSH key published on the project's own site yet) | find the keys on an independent source; SSH tag signatures |
 | json-c, libxkbcommon, tmux, libffi, samurai, vulkan-headers, labwc, pipewire (+ wireplumber), pipewire-bluetooth | tags unsigned (labwc: matches Alpine's SHA-512; pipewire, wireplumber: each tarball is its tag's tree, whose git archive matches Arch's BLAKE2 sum) (vulkan-headers: annotated but not verifiable), releases unsigned | none upstream |
+| inih (compiled into xdg-desktop-portal-wlr) | tags and releases unsigned | none upstream |
 | libyaml | release unsigned (GitHub); the tarball matches Alpine's SHA-512 (main/yaml) | none upstream |
 | fftw, cava, iniparser | releases and tags unsigned (fftw.org: only an MD5 file on the same host); fftw and cava match Void's SHA256 and Alpine's SHA-512; iniparser's GitLab archive holds the same tree as the GitHub mirror's, whose SHA256 is in Arch's PKGBUILD | none upstream |
 | glslang, fastfetch, wl-clipboard, jq, htop, dwl, vulkan-loader, brightnessctl, rofi | lightweight tags (cannot be signed), releases unsigned (jq: Sigstore attestation, htop: a SHA256 file on the same host) | Sigstore verification for jq |
@@ -267,6 +268,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | wlroots | gitlab.freedesktop.org | upstream GPG signature |
 | wmenu | codeberg.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | wpa_supplicant | w1.fi | upstream GPG signature |
+| xdg-desktop-portal-wlr | github.com | upstream GPG signature |
+| xdg-desktop-portal-wlr | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | xkeyboard-config | www.x.org | upstream GPG signature |
 | xorriso | files.libburnia-project.org | upstream GPG signature |
 | xxhash | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |

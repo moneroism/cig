@@ -7,6 +7,7 @@
 # BLAKE2 sums in Arch's PKGBUILDs for the same releases (checked 2026-11-03).
 name=pipewire
 version=1.6.12
+rel=2
 _wpver=0.5.19
 license="MIT AND LGPL-2.1-or-later"
 source="pipewire-$version.tar.gz::https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/$version/pipewire-$version.tar.gz
@@ -20,6 +21,7 @@ group="sound"
 # No D-Bus (cig has no session bus: no Bluetooth audio, device reservation or portals yet), no
 # systemd/logind, JACK, video (V4L2, libcamera), network audio (RAOP, ROC, AVB, Avahi), X11,
 # GStreamer, FFmpeg, libsndfile (so no pw-cat/pw-play), PAM limits or rtkit; tests and docs off.
+# videoconvert: without it no program can give out a picture of the screen (xdg-desktop-portal-wlr).
 # ncurses: pw-top.
 meson_args="-Ddocs=disabled -Dman=disabled -Dexamples=disabled -Dtests=disabled -Dinstalled_tests=disabled
     -Dgstreamer=disabled -Dgstreamer-device-provider=disabled -Dlibsystemd=disabled -Dlogind=disabled
@@ -27,7 +29,7 @@ meson_args="-Ddocs=disabled -Dman=disabled -Dexamples=disabled -Dtests=disabled 
     -Dpipewire-alsa=enabled -Dpipewire-jack=disabled -Dpipewire-v4l2=disabled -Djack-devel=false
     -Dspa-plugins=enabled -Dalsa=enabled -Daudiomixer=enabled -Daudioconvert=enabled -Dcontrol=enabled
     -Dsupport=enabled -Dvolume=enabled -Daudiotestsrc=disabled -Dvideotestsrc=disabled
-    -Dvideoconvert=disabled -Dbluez5=disabled -Dffmpeg=disabled -Dpw-cat-ffmpeg=disabled -Djack=disabled
+    -Dvideoconvert=enabled -Dbluez5=disabled -Dffmpeg=disabled -Dpw-cat-ffmpeg=disabled -Djack=disabled
     -Devl=disabled -Dtest=disabled -Dv4l2=disabled -Ddbus=disabled -Dlibcamera=disabled -Dvulkan=disabled
     -Dpw-cat=disabled -Dudev=enabled -Dsdl2=disabled -Dsndfile=disabled -Dlibmysofa=disabled
     -Dlibpulse=disabled -Droc=disabled -Davahi=disabled -Decho-cancel-webrtc=disabled -Dlibusb=disabled

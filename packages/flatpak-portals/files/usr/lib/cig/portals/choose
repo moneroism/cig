@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# choose - asks which screen or window an app may see: the choices on stdin, the answer on stdout. Esc, or Enter at
+# once, is no; so is no menu to ask with, or no screen that shows it (another console)
+no="No, share nothing"
+a=$({ echo "$no"; cat; } | /usr/bin/wmenu -l 12 -p "An app wants to see your screen:") || exit 0
+[ -z "$a" ] || [ "$a" = "$no" ] || printf '%s\n' "$a"

@@ -1,0 +1,4 @@
+# xdg-desktop-portal: what Flatpak's apps ask for a file dialog, a link, the screen. D-Bus starts it. "sandbox": it
+# looks at pictures from apps in a sandbox. What it opens (a browser) keeps these limits
+promises stdio rpath wpath cpath dpath fattr chown flock unix inet dns getpw proc exec id tty prot_exec drm route sandbox error
+program /usr/lib/alpine/libexec/xdg-desktop-portal

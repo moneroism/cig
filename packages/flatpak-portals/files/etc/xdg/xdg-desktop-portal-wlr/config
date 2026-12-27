@@ -1,0 +1,5 @@
+# Sharing the screen: this asks first, each time. Never "chooser_type=none": every app would see the
+# screen without a question
+[screencast]
+chooser_type=dmenu
+chooser_cmd=/usr/lib/cig/portals/choose

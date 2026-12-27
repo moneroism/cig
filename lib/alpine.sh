@@ -213,14 +213,38 @@ own_libs() {
 # scripts and D-Bus name them by their full path, past /etc/pledge/bin. The program itself goes to
 # /usr/libexec, and in /usr/bin is what starts it under its profile
 ALPINE_PLEDGED="flatpak"
-alpine_pledged() {   # alpine_pledged <program>
+alpine_pledged() {   # alpine_pledged <program> [<a line of sh before the program>]
     local f
     mv "$DEST/usr/bin/$1" "$DEST/usr/libexec/$1"
     printf '#!/bin/sh\n# %s, under its pledge profile (docs/pledge.md)\nexec /usr/bin/pledge -a -- /usr/libexec/%s "$@"\n' "$1" "$1" > "$DEST/usr/bin/$1"
     chmod 755 "$DEST/usr/bin/$1"
+    if [ -n "${2:-}" ]; then   # /etc/pledge/bin starts /usr/libexec/<program> itself, too
+        mv "$DEST/usr/libexec/$1" "$DEST/usr/libexec/$1-program"
+        printf '#!/bin/sh\n%s\nexec /usr/libexec/%s-program "$@"\n' "$2" "$1" > "$DEST/usr/libexec/$1"
+        chmod 755 "$DEST/usr/libexec/$1"
+    fi
     for f in "$DEST"/usr/share/dbus-1/services/*.service; do
         [ ! -f "$f" ] || sed -i 's,^Exec=/usr/libexec/,Exec=/usr/bin/pledge -a -- /usr/libexec/,' "$f"
     done
+}
+# Flatpak with the package flatpak-portals: each app starts where the files chosen for it are
+# (and always bubblewrap itself, not the bwrap for image loaders that comes first for Alpine's programs)
+ALPINE_FLATPAK_ENV='p=/usr/lib/cig/portals/bwrap; [ -x $p ] || p=/usr/bin/bwrap; export FLATPAK_BWRAP=$p'
+# alpine_fusermount: fusermount3 is setuid root elsewhere; here it could mount nothing for users. For Flatpak's
+# document portal alone it does, in a user namespace of its own (packages/flatpak-portals, docs/flatpak.md)
+alpine_fusermount() {
+    mkdir -p "$DEST/usr/libexec"
+    mv "$DEST/usr/bin/fusermount3" "$DEST/usr/libexec/fusermount3"
+    cat > "$DEST/usr/bin/fusermount3" <<'EOF'
+#!/bin/sh
+# fusermount3, without setuid root: the folder of Flatpak's document portal is mounted in a user namespace of its
+# own, which each app joins (/usr/lib/cig/portals/bwrap, docs/flatpak.md)
+case " $* " in
+    *subtype=portal*) exec /usr/bin/bwrap --dev-bind / / --unshare-user --cap-add CAP_SYS_ADMIN -- /usr/libexec/fusermount3 "$@" ;;
+esac
+exec /usr/libexec/fusermount3 "$@"
+EOF
+    chmod 755 "$DEST/usr/bin/fusermount3"
 }
 ALPINE_NO_HARDENED_MALLOC="librewolf firefox firefox-esr glycin-image-rs glycin-svg glycin-heif glycin-jxl"
 ALPINE_ROOT=/usr/lib/alpine      # known to src/smoke/apart.c too
@@ -373,8 +397,9 @@ export GSETTINGS_SCHEMA_DIR=\$V/schemas QT_PLUGIN_PATH=\$A/lib/qt5/plugins:\$A/l
 export QML_IMPORT_PATH=\$A/lib/qt6/qml XDG_CONFIG_DIRS="\$A/etc/xdg:\$V/xdg:\${XDG_CONFIG_DIRS:-/etc/xdg}"
 export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-wayland}"
 export GI_TYPELIB_PATH=\$A/lib/girepository-1.0   # GNOME's programs in JavaScript and Python
-# only bwrap is there: what starts GNOME's image loaders shut in (src/pledge/glycin.c)
-case ":\$PATH:" in *:/usr/lib/cig/glycin:*) ;; *) export PATH="\$PATH:/usr/lib/cig/glycin" ;; esac
+# only bwrap is there: what starts GNOME's image loaders shut in (src/pledge/glycin.c). First: with Flatpak there
+# is a /usr/bin/bwrap, which pledge gives no namespaces here, and GTK dies without its icons
+case "\$PATH" in /usr/lib/cig/glycin:*) ;; *) export PATH="/usr/lib/cig/glycin:\$PATH" ;; esac
 # ICU looks for its data only where Alpine has it (Thunderbird crashes without)
 for d in \$A/share/icu/*/icudt*.dat; do [ ! -f "\$d" ] || export ICU_DATA="\${d%/*}"; done
 $own
@@ -686,7 +711,8 @@ do_build() { :; }
 EOF
     if [ -z "$ALPINE_APART" ]; then
         extra=
-        case " $ALPINE_PLEDGED " in *" $P "*) extra=" alpine_pledged $P;" ;; esac
+        case " $ALPINE_PLEDGED " in *" $P "*) extra=" alpine_pledged $P \"\$ALPINE_FLATPAK_ENV\";" ;; esac
+        [ "$P" != fuse3 ] || extra=" alpine_fusermount;"
         echo "do_install() { alpine_unpack \"\$CIG_VAR/sources/$file\" \"\$alpine_sum\" \"\$DEST\";$extra }"
     else
         echo "nostrip=1"

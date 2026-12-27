@@ -149,6 +149,7 @@ for f in /etc/ld-musl-*.preload; do [ -f "$f" ] && chmod a+r "$f"; done
 
 # hardware: hotplug daemon, then drivers for devices already present
 mdev -d
+[ ! -x /usr/lib/cig/portals/bwrap ] || modprobe -q fuse   # Flatpak's portals; before mdev -s sets its rights
 cig-modload $(find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u)
 mdev -s
 # screen and LED brightness for their groups (as brightnessctl's udev rules do; no logind here)
