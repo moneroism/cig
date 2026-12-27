@@ -60,6 +60,9 @@ is "previews" "$(cat "$R/share/thumbnailers/t.thumbnailer" | tr '\n' ' ')" "TryE
 is "same size" "$(stat -c %s "$R/bin/prog")" "$size"
 is "/lib and /usr/lib are one" "$(cat "$R/lib/liba.so.1")" lib
 # built for Qt 6 and Qt 5 (Breeze): only the first half; a package for Qt 5 alone stays whole
+# as cigbuild runs it: a library alone, no share folder (pciutils-libs: the build ended without a word)
+bare() ( set -euo pipefail; mkdir -p "$T/ba/usr/lib"; echo x > "$T/ba/usr/lib/libx.so.1"; DEST=$T/bad SMOKE=true link_dirs=; apart_place "$T/ba" x; echo "done$link_dirs" )
+is "a library without a share folder" "$(bare)" "done "
 qt() { rm -rf "$T/q" "$T/qd"; mkdir -p "$T/q/usr/lib"; for x in "$@"; do echo "libQt${x}Core.so.$x" > "$T/q/usr/lib/s$x"; done; (DEST=$T/qd; SMOKE=true; apart_place "$T/q" x); ls "$T/qd/usr/lib/alpine/lib" | tr '\n' ' '; }
 is "Qt 6 and Qt 5" "$(qt 5 6)" "s6 "
 is "Qt 5 alone" "$(qt 5)" "s5 "

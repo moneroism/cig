@@ -361,7 +361,7 @@ apart_place() {
     done
     # KDE's packages (a folder with a metadata.json: effects, applets, System Monitor's graphs): KDE takes
     # none whose files lead out of the folder, as links to each do, so the whole folder is one link
-    link_dirs="${link_dirs:-} $(cd "$DEST" && find "${ALPINE_ROOT#/}/share" -name metadata.json ! -path '*/share/icons/*' 2>/dev/null | sed 's,/metadata.json$,,' | sort | awk '!p || index($0, p "/") != 1 { print; p = $0 }')"
+    link_dirs="${link_dirs:-} $(cd "$DEST" && { find "${ALPINE_ROOT#/}/share" -name metadata.json ! -path '*/share/icons/*' 2>/dev/null || true; } | sed 's,/metadata.json$,,' | sort | awk '!p || index($0, p "/") != 1 { print; p = $0 }')"
     "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
 }
 
