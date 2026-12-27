@@ -7,4 +7,4 @@ exec 2>&1
 $A/bin/busctl --system status org.freedesktop.login1 > /dev/null 2>&1 || { sleep 1; exit 1; }
 # Xwayland's and the session manager's sockets
 for d in /tmp/.X11-unix /tmp/.ICE-unix; do mkdir -p $d && chown root:root $d && chmod 1777 $d; done
-exec $A/bin/sddm
+exec /usr/lib/cig/plasma/vt-signals hold $A/bin/sddm   # or its login screen may not come (vt-signals.c)

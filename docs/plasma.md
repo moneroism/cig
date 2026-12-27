@@ -29,8 +29,12 @@ The rest of cig does without these. They come with Plasma because it does not wo
 
 **Nothing setuid.** The lock screen asks `/usr/sbin/unix_chkpwd` whether the password is right, and that needs to read
 `/etc/shadow`. It does so with the group `shadow`, which has no members and may read this one file (`root:shadow`, 0640;
-Debian does the same). It never is root. cig's part is a few lines (`packages/plasma/files/chkpwd.c`): it clears the environment,
+Debian does the same). It never is root. cig's part is a few lines (`packages/desktop-services/files/chkpwd.c`): it clears the environment,
 closes the caller's files and starts Alpine's helper. Alpine's own files are never setuid or setgid on cig.
+
+**The login screen always comes.** SDDM has a race when it switches to its console: a signal of the kernel's that comes a
+moment late ends the login screen or the session just started, and SDDM leaves it at that. On cig it starts them
+through a small program that keeps these signals away (`packages/plasma/files/vt-signals.c`).
 
 polkit has no password window: what needs an administrator is refused. On cig that is nothing you need every day (the
 services that ask do not run here); use `doas` in a terminal.

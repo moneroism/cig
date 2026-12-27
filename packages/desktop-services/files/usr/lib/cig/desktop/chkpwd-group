@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# chkpwd-group - only with Plasma: its lock screen asks unix_chkpwd as the user. Nothing setuid: a group
+# without members may read /etc/shadow, and only this program has it (docs/plasma.md)
+set -e
+grep -q '^shadow:' /etc/group || addgroup -S shadow
+chgrp shadow /etc/shadow; chmod 640 /etc/shadow
+chown root:shadow /usr/sbin/unix_chkpwd; chmod 2755 /usr/sbin/unix_chkpwd

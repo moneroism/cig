@@ -1,15 +1,20 @@
 # desktop-services - what a complete desktop (plasma, gnome) needs beside it: polkit, UPower, and the libraries
-# its parts from Alpine take from cig. Not offered by itself: they bring it
+# its parts from Alpine take from cig, and the program PAM checks passwords with. Not offered by itself: they bring it
 name=desktop-services
 version=1
+rel=2
 license="GPL-3.0-or-later"
 source=""
 depends="dbus elogind libudev-zero"
 style=custom
-do_build() { :; }
+do_build() {
+    ${CC:-cc} $CFLAGS -static -o unix_chkpwd "$PKGDIR/files/chkpwd.c"
+}
 do_install() {
     local f
-    cp -R "$PKGDIR/files/etc" "$DEST/"
+    cp -R "$PKGDIR/files/etc" "$PKGDIR/files/usr" "$DEST/"
+    chmod 755 "$DEST/usr/lib/cig/desktop/chkpwd-group"
+    install -D -m 755 unix_chkpwd "$DEST/usr/sbin/unix_chkpwd"   # without it PAM refuses every account, GDM's too
     chmod 755 "$DEST"/etc/sv/*/run "$DEST"/etc/sv/*/log/run
     # two libraries of cig's instead of Alpine's: libudev-zero (without udev Alpine's finds no screen) and
     # elogind's (Alpine's finds no session where users do not see PID 1)
@@ -28,6 +33,8 @@ post_install() {
     grep -q '^polkitd:' /etc/group || addgroup -S polkitd
     grep -q '^polkitd:' /etc/passwd || adduser -S -D -H -h /var/empty -s /usr/sbin/nologin -G polkitd -g polkitd polkitd
     install -d -m 750 /var/log/polkitd /var/log/upowerd
+    # an update of this package alone: Plasma's lock screen needs the group again (packages/plasma)
+    [ ! -x /usr/lib/cig/plasma/prepare ] || /usr/lib/cig/desktop/chkpwd-group || return 1
     mkdir -p /etc/service
     local s
     for s in dbus elogind polkitd upowerd; do

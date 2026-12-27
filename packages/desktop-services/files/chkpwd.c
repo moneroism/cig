@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
-/* chkpwd.c - setgid shadow, not root: starts Alpine's unix_chkpwd, which tells the lock screen whether the
- * user's own password is right, with nothing of the caller's environment. The group may read
- * /etc/shadow and nothing else. Alpine's own files are never setuid or setgid on cig: this way only
- * a system with Plasma has it (packages/plasma). */
+/* chkpwd.c - starts Alpine's unix_chkpwd, which tells PAM whether an account and its password are right, with
+ * nothing of the caller's environment. GDM asks as root. With Plasma it is setgid shadow (chkpwd-group),
+ * never setuid: its lock screen asks as the user. That group may read /etc/shadow and nothing else.
+ * Alpine's own files are never setuid or setgid on cig. */
 #include <unistd.h>
 
 int main(int argc, char **argv)
