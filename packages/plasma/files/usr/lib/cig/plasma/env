@@ -7,12 +7,13 @@ A=/usr/lib/alpine V=/var/lib/alpine-apps P=/var/lib/alpine-apps/plasma
 export PATH=/usr/lib/cig/glycin:/usr/bin:/usr/sbin:$A/bin
 export XDG_DATA_DIRS=$P/share:$V/share:/usr/share:$A/share XDG_CONFIG_DIRS=$P/xdg:/etc/xdg
 export QT_PLUGIN_PATH=$A/lib/qt6/plugins QML_IMPORT_PATH=$A/lib/qt6/qml QML2_IMPORT_PATH=$A/lib/qt6/qml
+# GStreamer (video, sound) looks next to its library's real file, where only its own package's parts are
+export GST_PLUGIN_SYSTEM_PATH_1_0=$A/lib/gstreamer-1.0
 # PipeWire's descriptions of sound cards: without them a card has no output
 export ACP_PATHS_DIR=$A/share/alsa-card-profile/mixer/paths ACP_PROFILES_DIR=$A/share/alsa-card-profile/mixer/profile-sets
 export GSETTINGS_SCHEMA_DIR=$V/schemas GI_TYPELIB_PATH=$A/lib/girepository-1.0
-# two libraries of cig's instead of Alpine's: libudev-zero (KWin finds no screen without udev) and elogind's
-# (Alpine's finds no session where users do not see PID 1)
-export LD_LIBRARY_PATH=$P/lib
+# two libraries of cig's instead of Alpine's (packages/desktop-services)
+export LD_LIBRARY_PATH=/usr/lib/cig/desktop/lib
 for d in $A/share/icu/*/icudt*.dat; do [ ! -f "$d" ] || export ICU_DATA="${d%/*}"; done
 # without a time zone on the system Qt's clocks (panel, login, lock screen) are a minute late: UTC, but said
 [ -n "${TZ:-}" ] || [ -e /etc/localtime ] || export TZ=UTC0

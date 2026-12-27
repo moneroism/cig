@@ -1,0 +1,36 @@
+# desktop-services - what a complete desktop (plasma, gnome) needs beside it: polkit, UPower, and the libraries
+# its parts from Alpine take from cig. Not offered by itself: they bring it
+name=desktop-services
+version=1
+license="GPL-3.0-or-later"
+source=""
+depends="dbus elogind libudev-zero"
+style=custom
+do_build() { :; }
+do_install() {
+    local f
+    cp -R "$PKGDIR/files/etc" "$DEST/"
+    chmod 755 "$DEST"/etc/sv/*/run "$DEST"/etc/sv/*/log/run
+    # two libraries of cig's instead of Alpine's: libudev-zero (without udev Alpine's finds no screen) and
+    # elogind's (Alpine's finds no session where users do not see PID 1)
+    mkdir -p "$DEST/usr/lib/cig/desktop/lib" "$DEST/usr/share/dbus-1/system.d"
+    ln -s /usr/lib/libudev.so.1 "$DEST/usr/lib/cig/desktop/lib/libudev.so.1"
+    ln -s /usr/lib/elogind/libelogind.so.0 "$DEST/usr/lib/cig/desktop/lib/libelogind.so.0"
+    # fixed paths in Alpine's programs: Xwayland's keyboard; GDM offers Wayland only where it sees Xwayland
+    mkdir -p "$DEST/usr/bin"
+    for f in xkbcomp Xwayland; do ln -s /usr/lib/alpine/bin/$f "$DEST/usr/bin/$f"; done
+    # who may talk to these services on the system bus
+    for f in org.freedesktop.PolicyKit1 org.freedesktop.UPower; do
+        ln -s /usr/lib/alpine/share/dbus-1/system.d/$f.conf "$DEST/usr/share/dbus-1/system.d/$f.conf"
+    done
+}
+post_install() {
+    grep -q '^polkitd:' /etc/group || addgroup -S polkitd
+    grep -q '^polkitd:' /etc/passwd || adduser -S -D -H -h /var/empty -s /usr/sbin/nologin -G polkitd -g polkitd polkitd
+    install -d -m 750 /var/log/polkitd /var/log/upowerd
+    mkdir -p /etc/service
+    local s
+    for s in dbus elogind polkitd upowerd; do
+        [ -e "/etc/service/$s" ] || ln -s "/etc/sv/$s" "/etc/service/$s"
+    done
+}

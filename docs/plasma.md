@@ -1,7 +1,7 @@
 # KDE Plasma
 
-Plasma is the one complete desktop environment cig offers, besides the small compositors (dwl, sway, labwc). It is
-optional and off by default: choose it in the installer, or later:
+Plasma is one of the two complete desktop environments cig offers ([GNOME](gnome.md) is the other), besides the small
+compositors (dwl, sway, labwc, Hyprland). It is optional and off by default: choose it in the installer, or later:
 
 ```
 smoke add plasma
@@ -11,7 +11,7 @@ It is Alpine Linux's build of Plasma ([alpine.md](alpine.md)): several hundred p
 by Alpine's signatures and not compiled from source. They lie apart from cig's own files. cig adds the package
 `plasma` (services, session, login) and builds `elogind` itself from its signed source.
 
-After installing it the computer starts with a graphical login (SDDM). It offers every installed desktop, so dwl
+After installing it the computer starts with a graphical login (SDDM; with GNOME installed too, GNOME's GDM). It offers every installed desktop, so dwl
 or sway can be started from there too. The text logins stay on Ctrl+Alt+F1 and F2.
 
 ## What only a system with Plasma has
