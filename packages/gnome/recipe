@@ -16,6 +16,8 @@ do_install() {
     chmod 755 "$DEST"/etc/sv/*/run "$DEST"/etc/sv/*/log/run "$DEST"/etc/sv/gdm/finish "$DEST"/usr/bin/gnome-session "$DEST"/usr/lib/cig/gnome/{network,prepare}
     # a fixed path in Alpine's PAM module for the keyring
     ln -s $a/bin/gnome-keyring-daemon "$DEST/usr/bin/gnome-keyring-daemon"
+    # what GDM gives every session: made by prepare. Not a link in files/: that one would lead nowhere on systems without GNOME
+    mkdir -p "$DEST$a/share/gdm/env.d"; ln -s /var/lib/alpine-apps/gnome/cig.env "$DEST$a/share/gdm/env.d/cig.env"
     # who may talk to these services on the system bus
     mkdir -p "$DEST/usr/share/dbus-1/system.d"
     for f in gdm org.freedesktop.Accounts org.freedesktop.ColorManager org.freedesktop.NetworkManager wpa_supplicant; do

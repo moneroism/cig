@@ -70,6 +70,8 @@ do_install() {
     cp -R "$CIG_REPO/lib" "$CIG_REPO/packages" "$CIG_REPO/keys" "$CIG_REPO/src" "$CIG_REPO/assets" "$CIG_REPO/libre" "$CIG_REPO/man" "$s/"   # keys: gpgv checks sources against them; src, assets, man: used by recipes (cig-tools built from an installed copy too); libre: the libre-meter's data
     local d   # sources only: a build left in the checkout (on the host: glibc) must not ship
     [ -n "${CIG_REPACK:-}" ] || for d in "$s"/src/*/; do [ ! -f "$d/Makefile" ] || make -C "$d" clean >/dev/null; done
+    # a recipe's link that leads nowhere would be a broken file on every system (smoke audit)
+    d=$(find "$s" -type l ! -exec test -e {} \; -print); [ -z "$d" ] || die "links that lead nowhere: $d"
     chmod -R u+rwX,go+rX,go-w "$s"          # readable for all, keep execute bits
     chmod 755 "$s/cigbuild" "$s/smoke"
     install -D -m 644 "$PKGDIR/files/etc/smoke/smoke.conf" "$DEST/etc/smoke/smoke.conf"
