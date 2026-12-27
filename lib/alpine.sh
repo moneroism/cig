@@ -259,7 +259,8 @@ alpine_name() {
 }
 
 # alpine_desktop <folder> [<what it needs>]: does this package hold a desktop program? Its menu entries
-# say so; without any, that it is built on GTK or Qt (bars, notifications, menus: waybar, swaync, wofi)
+# say so; without any, that it is built on GTK or Qt (bars, notifications, menus: waybar, swaync, wofi) or
+# draws with OpenGL itself (wallpapers: mpvpaper, wpaperd): Alpine's Mesa and cig's cannot share a place
 alpine_desktop() {
     local f some=
     for f in "$1"/usr/share/applications/*.desktop; do
@@ -268,16 +269,16 @@ alpine_desktop() {
         grep -qi '^Terminal=true' "$f" || return 0
     done
     [ -z "$some" ] && [ -n "$(ls "$1/usr/bin" 2>/dev/null)" ] || return 1   # a library alone is none
-    case " ${2:-}" in *" so:libgtk-"[34].so*|*" so:libQt"[56]Gui.so*|*" so:libgtk-layer-shell.so"*|*" so:libgtk4-layer-shell.so"*) return 0 ;; esac
+    case " ${2:-}" in *" so:libgtk-"[34].so*|*" so:libQt"[56]Gui.so*|*" so:libgtk-layer-shell.so"*|*" so:libgtk4-layer-shell.so"*) return 0 ;;
+        *" so:libEGL.so"*|*" so:libGLESv2.so"*|*" so:libGL.so"*) return 0 ;; esac
     return 1
 }
 
 # alpine_extras: what Alpine's own package manager would add to the packages in ALPINE_DONE: those
-# whose install_if (i:) are all there; and Qt's Wayland part, since cig has no X11
+# whose install_if (i:) are all there. Wayland always is (Alpine waits for wayland-libs-server): the Wayland
+# parts of Qt, imv and others, which only find X11 without
 alpine_extras() {
     local r
-    case "$ALPINE_DONE" in *" qt5-qtwayland "*) ;; *" qt5-qtbase-x11 "*) echo qt5-qtwayland ;; esac
-    case "$ALPINE_DONE" in *" qt6-qtwayland "*) ;; *" qt6-qtbase-x11 "*) echo qt6-qtwayland ;; esac
     # GTK's own icons (folders, buttons, file types): every GTK program counts on them, none asks
     case "$ALPINE_DONE" in *" adwaita-icon-theme "*) ;; *" gtk4.0 "*|*" gtk+3.0 "*) echo adwaita-icon-theme ;; esac
     # glycin's other formats (HEIC: photos of phones; JPEG XL), which Alpine leaves out until asked,
@@ -295,7 +296,7 @@ alpine_extras() {
     esac
     for r in $ALPINE_REPOS; do
         alpine_index "$r" > /dev/null
-        awk -v have="$ALPINE_DONE" 'BEGIN { n = split(have, a, " "); for (k = 1; k <= n; k++) h[a[k]] = 1 }
+        awk -v have="$ALPINE_DONE" 'BEGIN { n = split(have, a, " "); for (k = 1; k <= n; k++) h[a[k]] = 1; h["wayland-libs-server"] = 1 }
             function out(k, m, q) {
                 if (i == "" || (P in h)) return
                 m = split(i, q, " ")

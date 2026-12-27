@@ -40,6 +40,7 @@ size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
 mkdir -p "$T/nomenu/usr/bin" "$T/nomenu/usr/lib"; : > "$T/nomenu/usr/bin/bar"; tk() { alpine_desktop "$T/nomenu" "$1" && echo yes || echo no; }
 is "without a menu entry: built on GTK or Qt" "$(tk 'so:libfmt.so.12 so:libgtk-3.so.0')$(tk 'so:libgtk-4.so.1')$(tk 'so:libQt6Gui.so.6')$(tk 'so:libgtk4-layer-shell.so.0')" yesyesyesyes
+is "without a menu entry: draws with OpenGL" "$(tk 'so:libEGL.so.1')$(tk 'so:libGLESv2.so.2')$(tk 'x so:libGL.so.1')" yesyesyes
 is "without a menu entry: anything else" "$(tk 'so:libc.musl-x86_64.so.1 so:libglib-2.0.so.0')$(tk 'so:libgtk-frdp.so')$(tk '')" nonono
 rm "$T/nomenu/usr/bin/bar"; is "a library built on GTK, no program with it" "$(tk 'so:libgtk-4.so.1')" no
 apart_place "$F" /lib/alpine/lib/ld.so
