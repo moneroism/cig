@@ -21,6 +21,11 @@
 # packages come from the pool only while prebuilt is chosen (CIG_PKG_MIRROR set: smoke -p, the
 # installer's prebuilt choice); CIG_POOL_URL= (empty) turns the pool off.
 
+# An index signed more than CIG_POOL_DAYS days ago is still used, with a warning: nobody may have
+# published since, or someone between here and the pool holds the newer one (and its security
+# fixes) back, which the check above cannot see. publish-packages.sh signs it anew on every run.
+
+CIG_POOL_DAYS=60
 CIG_POOL_URL=${CIG_POOL_URL-https://github.com/moneroism/pool/releases/download/packages}
 
 # pool_get <name> <out>: from CIG_POOL_DIR (a folder holding the pool's files: tests, a local
@@ -31,6 +36,14 @@ pool_get() {
     else
         fetch "$CIG_POOL_URL/$1" "$2" 2>/dev/null
     fi
+}
+
+# pool_age: a warning when the verified index is old
+pool_age() {
+    local made days
+    made=$(awk '$1 == "date" { print $2; exit }' "$CIG_VAR/pool/INDEX")
+    days=$((($(date +%s) - ${made:-0}) / 86400))
+    [ "$days" -le "$CIG_POOL_DAYS" ] || warn "cig's package pool was last signed $days days ago: newer packages may be held back from you (or this computer's clock is wrong). What it lists is still checked."
 }
 
 # pool_index: a verified index in $CIG_VAR/pool/INDEX, fetched again when the kept one is more
@@ -44,7 +57,7 @@ pool_index() {
     d=$(mktemp -d "${TMPDIR:-/tmp}/cig-pool.XXXXXX")
     if ! pool_get INDEX "$d/INDEX" || ! pool_get INDEX.sig "$d/INDEX.sig"; then
         rm -rf "$d"
-        if [ -s "$idx" ]; then warn "cig's package pool cannot be reached: using the index checked before"; return 0; fi
+        if [ -s "$idx" ]; then warn "cig's package pool cannot be reached: using the index checked before"; pool_age; return 0; fi
         warn "cig's package pool cannot be reached (offline?): ${CIG_POOL_DIR:-$CIG_POOL_URL}"; return 1
     fi
     rc=0; release_verify "$d/INDEX.sig" "$d/INDEX" > /dev/null || rc=$?
@@ -64,6 +77,7 @@ pool_index() {
     # installed sizes for smoke list -a
     awk '!/^#/ && NF == 4 { print $3, $4 }' "$idx" | sort -u > "$CIG_VAR/pool/sizes"
     pool_depends_get
+    pool_age
     return 0
 }
 

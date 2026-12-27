@@ -36,5 +36,6 @@ None of these blocks 0.6.1.
   optional component. Anybody who browses with it should know that.
 - **perl, nss, gcc's libraries** have partial RELRO (build tools, and Chromium's TLS library).
 - **The pool index has no expiry date.** An old index is refused once a newer one was seen, but somebody who
-  controls the network can keep serving the last one a device knows. Plan: an expiry date, 0.7.0.
+  controls the network can keep serving the last one a device knows. 0.7.0 warns when the index was signed more
+  than 60 days ago (developer's choice: a warning, the packages stay usable).
 - **Not tested: real hardware.** Everything above ran in QEMU.

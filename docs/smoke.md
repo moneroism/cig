@@ -237,7 +237,8 @@ cig's own system packages are recipes in the cig repository.
   `packages` of github.com/moneroism/pool. One index, `INDEX`, lists every package file with
   its SHA256 and the date it was made; it is signed by a cig release key (`INDEX.sig`, the
   same keys as cig's own updates, `release-key`). A package is used only when its file matches
-  the verified index; an index older than the last one this system verified is refused
+  the verified index; an index older than the last one this system verified is refused, and one
+  signed more than 60 days ago is used with a warning: somebody may be holding back a newer one
   (`lib/pool.sh`; `cigbuild pool` checks it, `scripts/publish-packages.sh` publishes). A second
   file, `DEPENDS`, says what each package needs, so `smoke add -p` shows the whole plan before it
   downloads anything; the signed index holds its SHA256, and no other list is used.

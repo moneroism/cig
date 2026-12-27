@@ -18,6 +18,8 @@
 # finds its packages). It is signed and checked with gpgv before anything is uploaded, and
 # uploaded last, after the files it names. DEPENDS says what each package file needs; the index
 # holds its SHA256, so the one signature covers both.
+# With nothing new it only signs the index again with today's date: devices warn when it is more
+# than 60 days old (lib/pool.sh), so run it at least every other month.
 set -euo pipefail
 die() { echo "publish-packages: $*" >&2; exit 1; }
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -112,7 +114,7 @@ done
 echo "new: $(wc -l < "$W/new") package files; already in the pool: $kept"
 [ ! -s "$W/resize" ] || echo "sizes added to the index: $(wc -l < "$W/resize") package files"
 [ ! -s "$W/deps" ] || echo "dependencies added to DEPENDS: $(wc -l < "$W/deps") package files"
-[ -s "$W/upload" ] || [ -s "$W/new" ] || [ -s "$W/resize" ] || [ -s "$W/deps" ] || { echo "nothing to publish"; exit 0; }
+[ -s "$W/upload" ] || [ -s "$W/new" ] || [ -s "$W/resize" ] || [ -s "$W/deps" ] || echo "nothing new: the index is signed again with today's date"
 
 cat "$W/deps" >> "$W/DEPENDS"
 cut -d' ' -f1 "$W/DEPENDS" | sort | uniq -d | grep -q . && die "DEPENDS lists a file twice"

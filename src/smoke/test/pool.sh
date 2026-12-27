@@ -16,7 +16,8 @@ printf 'name=a\nversion=1\nstyle=custom\ndepends="b"\nmakedepends="mk"\n' > "$T/
 printf 'name=%s\nversion=1\nstyle=custom\n' b > "$T/repo/packages/b/recipe"
 printf 'name=%s\nversion=1\nstyle=custom\n' c > "$T/repo/packages/c/recipe"
 sum() { sha256sum "$1" | cut -d' ' -f1; }
-index() { printf 'date %s\n%s\na-1-1.tar.gz %064d a 1\n' "$1" "$2" 0 > "$T/pool/INDEX"; sha256sum < "$T/pool/INDEX" > "$T/pool/INDEX.sig"; }
+now=$(date +%s)
+index() { printf 'date %s\n%s\na-1-1.tar.gz %064d a 1\n' "$((now - 86400 + $1))" "$2" 0 > "$T/pool/INDEX"; sha256sum < "$T/pool/INDEX" > "$T/pool/INDEX.sig"; }
 cb() { rm -f "$T/err"; env CIG_VAR="$T/var" CIG_POOL_DIR="$T/pool" "$T/repo/cigbuild" "$@" > "$T/out" 2> "$T/err"; }
 later() { [ ! -f "$T/var/pool/INDEX" ] || touch -d "@$(($(date +%s) - 3600))" "$T/var/pool/INDEX"; }   # fetched again
 ok() { count=$((count + 1)); if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     | /' "$T/out" "$T/err" | tail -8; fails=$((fails + 1)); fi; }
@@ -42,9 +43,22 @@ ok "an index that does not verify: neither is used" 'grep -q "DID NOT VERIFY" "$
 index 150 "# depends $(sum "$T/pool/DEPENDS")"; later; cb depends -p a
 ok "an older index served again: refused, its list too" 'grep -q "older index" "$T/err" && grep -qx "a 1-1 a-1-1.tar.gz b" "$T/out"'
 
+# its age: said after 60 days, and the pool is used all the same
+rm -rf "$T/var/pool"; index $((-58 * 86400)) "# depends $(sum "$T/pool/DEPENDS")"; cb depends -p a
+ok "signed 59 days ago: nothing said" 'grep -qx "a 1-1 a-1-1.tar.gz b c" "$T/out" && [ ! -s "$T/err" ]'
+rm -rf "$T/var/pool"; index $((-60 * 86400)) "# depends $(sum "$T/pool/DEPENDS")"; cb depends -p a
+ok "signed 61 days ago: a warning, and used" 'grep -q "last signed 61 days ago" "$T/err" && grep -qx "a 1-1 a-1-1.tar.gz b c" "$T/out"'
+mv "$T/pool/INDEX" "$T/away"; later; cb depends -p a
+ok "the pool out of reach, the kept index old: both said" 'grep -q "cannot be reached" "$T/err" && grep -q "61 days ago" "$T/err" && grep -qx "a 1-1 a-1-1.tar.gz b c" "$T/out"'
+mv "$T/away" "$T/pool/INDEX"
+
+# compilers at once, by memory
+jobs() { local cpus=$3; (export CIG_VAR="$T/var" CIG_REPO="$R"; . "$R/lib/common.sh"; nproc() { echo "$cpus"; }; printf 'MemTotal: %s kB\n' "$1" > "$T/mem"; MEMINFO="$T/mem" jobs_for "$2"); }
+ok "large C++ files: 4 GB, 4 processors: 2 at once; 32 GB: all 4; 1 GB: 1" '[ "$(jobs 4010000 1800 4) $(jobs 32000000 1800 4) $(jobs 1000000 1800 4)" = "2 4 1" ]'
+
 # cig before 0.7 reads the same index
 index 600 "# depends $(sum "$T/pool/DEPENDS")"
-ok "0.6's readers see only the package lines" '[ "$(awk "!/^#/ && NF == 4" "$T/pool/INDEX" | wc -l)" = 1 ] && [ "$(awk "\$1 == \"date\" { print \$2; exit }" "$T/pool/INDEX")" = 600 ]'
+ok "0.6's readers see only the package lines" '[ "$(awk "!/^#/ && NF == 4" "$T/pool/INDEX" | wc -l)" = 1 ] && [ "$(awk "\$1 == \"date\" { print \$2; exit }" "$T/pool/INDEX")" = $((now - 86400 + 600)) ]'
 
 # a download: a curl that answers with the exit codes given, one a call
 get() { rm -f "$T/got"; : > "$T/calls"; printf '%s\n' "$@" > "$T/codes"

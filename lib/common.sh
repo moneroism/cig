@@ -19,6 +19,14 @@ export MAKEFLAGS="-j$(nproc)"
 export CFLAGS="${CFLAGS:--O2 -pipe}"
 export CXXFLAGS="${CXXFLAGS:--O2 -pipe}"
 export LDFLAGS="${LDFLAGS:--Wl,-z,relro,-z,now}"
+# jobs_for <MB>: how many compilers at once, when each may need that much memory: large C++ files
+# with one compiler per processor ran a computer with 4 GB out of memory (recipes: llvm, nodejs, i2pd)
+jobs_for() {
+    local n; n=$(($(awk '/^MemTotal/ { print $2 }' "${MEMINFO:-/proc/meminfo}") / 1000 / $1))
+    [ "$n" -ge 1 ] || n=1
+    [ "$n" -le "$(nproc)" ] || n=$(nproc)
+    echo "$n"
+}
 umask 022
 export PYTHONDONTWRITEBYTECODE=1   # no bytecode caches written into /usr
 

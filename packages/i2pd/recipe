@@ -20,9 +20,7 @@ config_files="etc/i2pd/i2pd.conf etc/i2pd/tunnels.conf"
 # without UPnP (it would open ports on the router at home) and the torrent client
 do_build() {
     # its big files need over 1 GB each to compile: with 4 at once, 4 GB of RAM ran out (2026-12-25)
-    local j n; n=$(nproc); j=$(($(awk '/^MemTotal/ { print $2 }' /proc/meminfo) / 1500000))
-    [ "$j" -ge 1 ] || j=1; [ "$j" -le "$n" ] || j=$n
-    make -j"$j" USE_UPNP=no TORRENTS=no CXXFLAGS="$CXXFLAGS" LDFLAGS="$LDFLAGS" i2pd
+    make -j"$(jobs_for 1500)" USE_UPNP=no TORRENTS=no CXXFLAGS="$CXXFLAGS" LDFLAGS="$LDFLAGS" i2pd
 }
 do_install() {
     install -D -m 755 i2pd "$DEST/usr/bin/i2pd"
