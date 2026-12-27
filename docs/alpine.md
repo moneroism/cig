@@ -170,6 +170,9 @@ A newer Alpine version of a package: run `smoke add <name>` (or `cigbuild alpine
   on. Only if cig's has all of its files and is not older. Desktop
   programs cannot clash: they are kept apart.
 - Alpine builds with its own options: none of cig's (no LLVM in Mesa, curl HTTP(S) only, …).
+- A few programs behave differently with musl or without systemd, in Alpine as in cig: waybar's `"interval": "once"` keeps a
+  whole CPU core busy (`"interval": 3600` does not), Plasma's System Monitor has no list of applications and says that
+  sensors are missing.
 - Layer 3 (when it signs files) will treat these like any other package files.
 - Needs `openssl` (installed with `curl`).
 
