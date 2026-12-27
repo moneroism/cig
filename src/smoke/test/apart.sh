@@ -59,14 +59,18 @@ is "whole strings" "$(strings "$R/bin/prog" | grep -E "^/(usr/lib|usr/libexec|li
 is "a script's interpreter" "$(head -n 1 "$R/share/app/js") $(head -n 1 "$R/bin/py") $(head -n 1 "$R/bin/script")" "#!/usr/lib/alpine/bin/gjs -m #!/usr/lib/alpine/bin/python3 #!/bin/sh"
 is "a script's folders" "$(tail -n 1 "$R/share/app/js")" "f({prefix: '/usr/lib/alpine', libdir: \"/usr/lib/alpine/lib\", x: '/usr/local'})"
 is "its own data in quotes, its helpers" "$(strings "$R/bin/prog" | grep -E "^'|exec/own" | tr '\n' ' ')" "'/lib/share/own' /lib/libexec/own/help "
-# KDE's portal: it never hears that an app wants its answer remembered; a version without that option: no ScreenCast
-kde() { rm -rf "$T/k" "$T/kd"; mkdir -p "$T/k/usr/libexec" "$T/k/usr/share/xdg-desktop-portal/portals"; echo 'Interfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Settings;' > "$T/k/usr/share/xdg-desktop-portal/portals/kde.portal"
-        printf '__attribute__((used)) static const __CHAR16_TYPE__ w[] = u"x\\0%s\\0restore_data"; int main(void) { return 0; }\n' "$1" > "$T/k.c"
-        cc -o "$T/k/usr/libexec/xdg-desktop-portal-kde" "$T/k.c" -Wl,--dynamic-linker=/lib/ld-musl-x86_64.so.1
+# the portals of KDE and GNOME never hear that an app wants its answer remembered; a version without that option: no ScreenCast
+portal() { local t=char u=; rm -rf "$T/k" "$T/kd"; mkdir -p "$T/k/usr/libexec" "$T/k/usr/share/xdg-desktop-portal/portals"
+        echo 'Interfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Settings;' > "$T/k/usr/share/xdg-desktop-portal/portals/$1.portal"
+        [ "$1" != kde ] || t=__CHAR16_TYPE__ u=u
+        printf '__attribute__((used)) static const %s w[] = %s"x\\0%s\\0restore_data"; int main(void) { return 0; }\n' $t "$u" "$2" > "$T/k.c"
+        cc -o "$T/k/usr/libexec/xdg-desktop-portal-$1" "$T/k.c" -Wl,--dynamic-linker=/lib/ld-musl-x86_64.so.1
         (DEST=$T/kd; warn() { :; }; apart_place "$T/k" /lib/alpine/lib/ld.so); K=$T/kd/usr/lib/alpine
-        strings -el "$K/libexec/xdg-desktop-portal-kde" | grep _ | tr '\n' ' '; grep -c ScreenCast "$K/share/xdg-desktop-portal/portals/kde.portal"; }
-is "KDE's portal: an answer is not remembered" "$(kde persist_mode)" "persist_none restore_data 1"
-is "KDE's portal, another version: no screen for apps, the rest stays" "$(kde persistence) $(grep -c 'FileChooser;org.freedesktop.impl.portal.Settings' "$T/kd/usr/lib/alpine/share/xdg-desktop-portal/portals/kde.portal")" "restore_data 0 1"
+        tr -d '\000' < "$K/libexec/xdg-desktop-portal-$1" | grep -ao 'persist[a-z]*_*[a-z]*restore_data'; grep -o 'FileChooser;.*' "$K/share/xdg-desktop-portal/portals/$1.portal" | sed 's/org.freedesktop.impl.portal.//g'; ls -A "$T/kd"; }
+for x in kde gnome; do
+    is "$x's portal: an answer is not remembered" "$(portal $x persist_mode | tr '\n' ' ')" "persist_nonerestore_data FileChooser;ScreenCast;Settings; usr "
+    is "$x's portal, another version: no screen for apps, the rest stays" "$(portal $x persistence | tr '\n' ' ')" "persistencerestore_data FileChooser;Settings; usr "
+done
 is "previews" "$(cat "$R/share/thumbnailers/t.thumbnailer" | tr '\n' ' ')" "TryExec=/usr/lib/alpine/bin/th Exec=/usr/lib/alpine/bin/th %u "
 is "same size" "$(stat -c %s "$R/bin/prog")" "$size"
 is "/lib and /usr/lib are one" "$(cat "$R/lib/liba.so.1")" lib

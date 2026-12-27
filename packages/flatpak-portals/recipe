@@ -3,7 +3,7 @@
 # (xdg-desktop-portal-wlr). This package holds what cig adds: how they start and with which limits, and the question before an app sees the screen
 name=flatpak-portals
 version=1
-rel=2
+rel=3
 license="GPL-3.0-or-later"
 source=""
 # wmenu asks which screen or window an app may see
@@ -11,7 +11,7 @@ depends="flatpak wmenu xdg-desktop-portal-wlr alpine-set-flatpak-portals"
 group="tools"
 style=custom
 config_files="etc/pledge/xdg-document-portal etc/pledge/xdg-desktop-portal etc/xdg/xdg-desktop-portal/portals.conf
-    etc/xdg/xdg-desktop-portal/kde-portals.conf etc/xdg/xdg-desktop-portal-wlr/config"
+    etc/xdg/xdg-desktop-portal/kde-portals.conf etc/xdg/xdg-desktop-portal/gnome-portals.conf etc/xdg/xdg-desktop-portal-wlr/config"
 notice="File dialogs, links and screen sharing for Flatpak's apps: over 300 MB of Alpine's packages. /dev/fuse is
     opened to every user for it: a malicious program that already runs as your user can then attack more of the
     kernel. Your screen is shared only after you were asked, each time."

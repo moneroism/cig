@@ -366,13 +366,18 @@ apart_place() {
     # none whose files lead out of the folder, as links to each do, so the whole folder is one link
     link_dirs="${link_dirs:-} $(cd "$DEST" && { find "${ALPINE_ROOT#/}/share" -name metadata.json ! -path '*/share/icons/*' 2>/dev/null || true; } | sed 's,/metadata.json$,,' | sort | awk '!p || index($0, p "/") != 1 { print; p = $0 }')"
     "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
-    # KDE's portal: no app sees the screen again without a question (src/smoke/apart.c). A version where that
-    # could not be done does not offer the screen to apps at all
-    l=$R/libexec/xdg-desktop-portal-kde
-    if [ -f "$l" ] && { ! tr -d '\000' < "$l" | grep -q persist_none || tr -d '\000' < "$l" | grep -q persist_mode; }; then
-        warn "$name: this version's question before sharing the screen is not known here: sharing it is left out"
-        sed -i 's/org\.freedesktop\.impl\.portal\.ScreenCast;//' "$R/share/xdg-desktop-portal/portals/kde.portal"
-    fi
+    # KDE's and GNOME's portals: no app sees the screen again without a question (src/smoke/apart.c). A version
+    # where that could not be done does not offer the screen to apps at all
+    for f in kde gnome; do
+        l=$R/libexec/xdg-desktop-portal-$f
+        [ -f "$l" ] || continue
+        tr -d '\000' < "$l" > "$DEST/.portal"
+        if ! grep -q persist_none "$DEST/.portal" || grep -q persist_mode "$DEST/.portal"; then
+            warn "$name: this version's question before sharing the screen is not known here: sharing it is left out"
+            sed -i 's/org\.freedesktop\.impl\.portal\.ScreenCast;//' "$R/share/xdg-desktop-portal/portals/$f.portal"
+        fi
+        rm "$DEST/.portal"
+    done
 }
 
 # apart_box <Alpine package's desktop files>: B, a box by default (docs/box.md); b, only when the user
@@ -521,8 +526,8 @@ post_install() {
             && apart_types "$t/mime" "$V/share" || bad=1
     fi
     rm -rf "$t"
-    # Plasma's folders are made from its parts' (packages/plasma)
-    [ ! -x /usr/lib/cig/plasma/prepare ] || /usr/lib/cig/plasma/prepare || bad=1
+    # Plasma's and GNOME's folders are made from their parts' (packages/plasma, packages/gnome)
+    for t in plasma gnome; do [ ! -x /usr/lib/cig/$t/prepare ] || /usr/lib/cig/$t/prepare || bad=1; done
     return $bad
 }
 EOF

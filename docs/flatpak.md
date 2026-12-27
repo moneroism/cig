@@ -67,7 +67,7 @@ under pledge.
 
 In Plasma its own dialogs appear (a part of Plasma, so not under pledge). KDE's question before the screen is shared names the app,
 and comes each time here too: its box "Allow restoring on future sessions" does nothing on cig, whether it is ticked or not
-(`src/smoke/apart.c`). While the screen is shared, a red dot is in the panel. To turn sharing off:
+(`src/smoke/apart.c`). The same in GNOME, whose file is `gnome-portals.conf`. While the screen is shared, a red dot is in the panel. To turn sharing off:
 `org.freedesktop.impl.portal.ScreenCast=none` in `/etc/xdg/xdg-desktop-portal/kde-portals.conf`, then log in again.
 
 Elsewhere the folder with the chosen files needs `fusermount3` setuid root. Here nothing is setuid: the folder is mounted
