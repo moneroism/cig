@@ -36,6 +36,7 @@ mkdir -p "$F/usr/share/app"; printf '#!/usr/bin/gjs -m\nf({prefix: %s, libdir: "
 ln -s ../share/app/js "$F/usr/bin/js"; printf '#!/usr/bin/env python3\n' > "$F/usr/bin/py"; chmod 755 "$F/usr/bin/py"
 mkdir -p "$F/usr/sbin"; printf '#!/bin/sh\n' > "$F/usr/sbin/unix_chkpwd"; chmod 755 "$F/usr/sbin/unix_chkpwd"   # Alpine's, without rights here
 printf 'the program\n' > "$F/usr/bin/adm"; ln -s /usr/bin/adm "$F/usr/sbin/adm"; printf 'the daemon\n' > "$F/usr/sbin/dmn"; ln -s ../sbin/dmn "$F/usr/bin/dmn"   # eudev's udevadm
+for x in own.gresource own.data; do printf "GVariant--------------------------------------------------------'/usr/share/own' '/usr/share/fonts' '/usr/libexec'\n" > "$F/usr/share/own/$x"; done
 mkdir -p "$F/etc/own" "$F/etc/fonts"; echo set > "$F/etc/own/rc"; : > "$F/etc/fonts/x"
 size=$(stat -c %s "$F/usr/bin/prog")
 alpine_desktop "$F"; is "a desktop program" $? 0
@@ -48,6 +49,7 @@ apart_place "$F" /lib/alpine/lib/ld.so
 is "Qt's strings, two bytes a character" "$(strings -el "$R/bin/prog" | grep ^/ | tr '\n' ' ')" "/lib/lib/qt /lib/libexec /lib/share/own/w /usr/share/other/w /usr/local/lib /lib/libexec/h%1 /usr/bin/w /lib/bin/prog /lib/sbin/prog /usr/bin/prog9 "
 is "the password helper stays where cig's is" "$(strings "$R/bin/prog" | grep chkpwd | tr '\n' ' ')" "/usr/sbin/unix_chkpwd "
 is "one program in both of its folders" "$(cat "$R/bin/adm" "$R/bin/dmn" 2>&1 | tr '\n' ' ')" "the program the daemon "
+is "GNOME's packed scripts: its own data, nothing else, no other file" "$(tr -d -- - < "$R/share/own/own.gresource") $(tr -d -- - < "$R/share/own/own.data")" "GVariant'/lib/share/own' '/usr/share/fonts' '/usr/libexec' GVariant'/usr/share/own' '/usr/share/fonts' '/usr/libexec'"
 is "loader" "$(readelf -l "$R/bin/prog" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "a second name of the same file" "$(readelf -l "$R/bin/prog2" | sed -n 's/.*interpreter: \(.*\)]/\1/p')" /lib/alpine/lib/ld.so
 is "rpath" "$(readelf -d "$R/bin/prog" | sed -n 's/.*\[\(.*app\)\]/\1/p')" /lib/lib/app

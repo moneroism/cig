@@ -416,6 +416,8 @@ export GSETTINGS_SCHEMA_DIR=\$V/schemas QT_PLUGIN_PATH=\$A/lib/qt5/plugins:\$A/l
 export QML_IMPORT_PATH=\$A/lib/qt6/qml XDG_CONFIG_DIRS="\$A/etc/xdg:\$V/xdg:\${XDG_CONFIG_DIRS:-/etc/xdg}"
 export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-wayland}"
 export GI_TYPELIB_PATH=\$A/lib/girepository-1.0   # GNOME's programs in JavaScript and Python
+# GStreamer (video, sound) looks next to its library's real file, where only its own package's parts are
+export GST_PLUGIN_SYSTEM_PATH_1_0=\$A/lib/gstreamer-1.0
 # only bwrap is there: what starts GNOME's image loaders shut in (src/pledge/glycin.c). First: with Flatpak there
 # is a /usr/bin/bwrap, which pledge gives no namespaces here, and GTK dies without its icons
 case "\$PATH" in /usr/lib/cig/glycin:*) ;; *) export PATH="/usr/lib/cig/glycin:\$PATH" ;; esac

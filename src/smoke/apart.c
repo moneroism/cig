@@ -14,6 +14,7 @@
  *     in strings of two bytes a character, which Qt's programs have (QStringLiteral).
  *     And before "/bin/<name>", a program the package brings itself: Plasma starts its parts so,
  *     and only programs that were asked for have a command in /usr/bin.
+ * The same for a package's own data in *.gresource, GNOME's packed scripts (the shell's helpers).
  *   - KDE's and GNOME's portals no longer know the option "persist_mode": an app that was allowed to see
  *     the screen once could see it again without a question, as the box for it is ticked in their dialogs.
  * Nothing after "/usr" may change: compilers let "lib" be the end of "/usr/lib" (GTK does). */
@@ -119,7 +120,9 @@ static void one_file(const char *top, const char *path, const char *loader)
 	           !memcmp(eh.e_ident, ELFMAG, SELFMAG) && eh.e_ident[EI_CLASS] == ELFCLASS64 &&
 	           eh.e_ident[EI_DATA] == ELFDATA2LSB;
 	close(fd);
-	if (!elf)
+	const char *ext = strrchr(path, '.');
+	bool packed = !elf && S_ISREG(st.st_mode) && ext && !strcmp(ext, ".gresource") && len >= sizeof(eh) && !memcmp(&eh, "GVariant", 8);
+	if (!elf && !packed)
 		return;
 	if (!(st.st_mode & S_IWUSR) && chmod(path, (st.st_mode & 07777) | S_IWUSR) != 0)
 		die("cannot change %s: %s", path, strerror(errno));
@@ -128,7 +131,7 @@ static void one_file(const char *top, const char *path, const char *loader)
 	if (m == MAP_FAILED)
 		die("cannot change %s: %s", path, strerror(errno));
 	close(fd);
-	if (eh.e_phentsize == sizeof(Elf64_Phdr) && eh.e_phoff <= len &&
+	if (elf && eh.e_phentsize == sizeof(Elf64_Phdr) && eh.e_phoff <= len &&
 	    (uint64_t)eh.e_phnum * sizeof(Elf64_Phdr) <= len - eh.e_phoff)
 		for (int i = 0; i < eh.e_phnum; i++) {
 			Elf64_Phdr ph;
@@ -142,7 +145,9 @@ static void one_file(const char *top, const char *path, const char *loader)
 				die("%s: not a program for musl's loader", path);
 			memcpy(m + ph.p_offset, done, sizeof(done));
 		}
-	for (size_t wide = 1; wide <= 2; wide++) {
+	if (packed)
+		move(m, len, "/usr/share/", 11, top, 1);
+	for (size_t wide = 1; elf && wide <= 2; wide++) {
 		move(m, len, "/usr/lib/", 9, NULL, wide);
 		move(m, len, "/usr/libexec/", 13, NULL, wide);
 		move(m, len, "/usr/share/", 11, top, wide);
