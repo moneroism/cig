@@ -1150,6 +1150,9 @@ static int install_answers(struct state *s, const char *path, bool check)
 	char *open = skipped_list(s, "note: ");
 	fputs(open, stdout);
 	free(open);
+	for (int i = 0; i < s->ncomp; i++)   /* the screens ask about these */
+		if (s->comps[i].on && *s->comps[i].notice)
+			printf("note: %s\n", s->comps[i].notice);
 	fflush(stdout);
 	if (check) {
 		puts("the answers are valid; nothing was installed or changed (--check)");

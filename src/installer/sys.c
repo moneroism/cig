@@ -216,8 +216,8 @@ char *capture_input(char *const argv[], const char *input)
 /* ---------------- components ---------------- */
 
 /* value of `key=` in a recipe, quotes removed ("" if missing): a quoted value runs to its
- * closing quote (it may span lines; newlines become spaces), an unquoted one to the first
- * blank; a comment after it is not part of it */
+ * closing quote (it may span lines: the break and the next line's indent become one space), an
+ * unquoted one to the first blank; a comment after it is not part of it */
 void recipe_value(const char *text, const char *key, char *out, size_t n)
 {
 	size_t kl = strlen(key);
@@ -233,10 +233,17 @@ void recipe_value(const char *text, const char *key, char *out, size_t n)
 		} else {
 			len = strcspn(v, " \t\n");
 		}
-		snprintf(out, n, "%.*s", (int)len, v);
-		for (char *c = out; *c; c++)
-			if (*c == '\n')
-				*c = ' ';
+		size_t o = 0;
+		for (size_t i = 0; i < len && o + 1 < n; i++) {
+			if (v[i] != '\n') {
+				out[o++] = v[i];
+				continue;
+			}
+			out[o++] = ' ';
+			while (i + 1 < len && (v[i + 1] == ' ' || v[i + 1] == '\t' || v[i + 1] == '\n'))
+				i++;
+		}
+		out[o] = '\0';
 		return;
 	}
 }
