@@ -723,6 +723,8 @@ def _(t):
     for x in ("] sway ", "] swayfx "):
         t.tick(x)
     t.key("enter")
+    t.see("Install swayfx?")   # its notice: only with a 3D driver
+    t.pick("Yes")
     t.see("Components: one of two", "swayfx is installed instead of sway")
     t.pick("swayfx")
     t.menu()
