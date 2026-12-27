@@ -30,7 +30,7 @@ do_install() {
     find "$DEST" -type d -exec chmod 755 {} +
     find "$DEST" -type f -exec chmod 644 {} +
     chmod 755 "$DEST"/usr/bin/* "$DEST"/usr/sbin/* "$DEST/usr/share/udhcpc/default.script" \
-        "$DEST/usr/lib/cig/udhcpc-service"
+        "$DEST"/usr/lib/cig/*
     find "$DEST/etc/sv" -name run -exec chmod 755 {} +
     chmod 600 "$DEST/etc/wpa_supplicant/wpa_supplicant.conf"
     # release version

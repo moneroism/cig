@@ -11,27 +11,17 @@ if [ -z "${WAYLAND_DISPLAY:-}${XDG_SESSION_DESKTOP:-}" ] && [ -r /etc/cig/sessio
    [ "$(tty 2>/dev/null)" = /dev/tty1 ]; then
     _s=$(grep -v '^#' /etc/cig/session | head -n 1)
     if [ -n "$_s" ] && command -v "$_s" >/dev/null; then
-        # dwl, sway, labwc and Hyprland start empty and say nothing: their keys, in a terminal, at a user's first
-        # login only. foot can open when the desktop's socket is there
+        set -- "$_s"
+        # its keys, in a terminal, at this user's first login only
         _k=${_s#start}; _k=/usr/share/cig/shortcuts/${_k#-} _o=${XDG_STATE_HOME:-$HOME/.local/state}/cig/keys-shown
         if [ -r "$_k" ] && [ ! -e "$_o" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && command -v foot >/dev/null; then
-            (
-                for _n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-                    sleep 1
-                    _w=$(sed -n "s,.* $XDG_RUNTIME_DIR/\(wayland-[0-9]*\)$,\1,p" /proc/net/unix | head -n 1)
-                    [ -n "$_w" ] || continue
-                    mkdir -p "${_o%/*}" && : > "$_o" || exit
-                    WAYLAND_DISPLAY=$_w exec foot sh -c 'clear; cat "$1"; printf "\nThis opens only once. To see it again: cat %s\n\n" "$1"
-                        exec "${SHELL:-/bin/sh}" -l' sh "$_k"
-                done
-            ) >/dev/null 2>&1 &
+            set -- /usr/lib/cig/first-login "$_s" "$_k" "$_o"
         fi
         unset _k _o
-        set -- "$_s"
         _a=/usr/lib/alpine/bin/dbus
         if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then :
-        elif command -v dbus-run-session >/dev/null; then set -- dbus-run-session -- "$_s"
-        elif [ -x $_a-run-session ] && [ -x $_a-daemon ]; then set -- $_a-run-session --dbus-daemon=$_a-daemon -- "$_s"
+        elif command -v dbus-run-session >/dev/null; then set -- dbus-run-session -- "$@"
+        elif [ -x $_a-run-session ] && [ -x $_a-daemon ]; then set -- $_a-run-session --dbus-daemon=$_a-daemon -- "$@"
         fi
         unset _a
         if [ -n "${XDG_RUNTIME_DIR:-}" ]; then exec "$@" 2> "$XDG_RUNTIME_DIR/session.log"; else exec "$@"; fi
