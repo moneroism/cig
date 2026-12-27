@@ -50,6 +50,8 @@ void ui_resume(void);
 
 /* a message shown while something short runs (no key needed; the next screen replaces it) */
 void ui_wait(const char *title, const char *text);
+/* Esc was pressed meanwhile (for run_stop); other keys are dropped */
+bool ui_esc_pressed(void);
 
 /* a running job: a title and the last lines of its log, redrawn by the caller */
 void ui_progress(const char *title, const char *step, const char *logfile);

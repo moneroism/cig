@@ -593,6 +593,21 @@ void ui_wait(const char *title, const char *text)
 	refresh();
 }
 
+bool ui_esc_pressed(void)
+{
+	if (!active)
+		return false;
+	bool esc = false;
+	nodelay(stdscr, TRUE);
+	for (int k; !esc && (k = getch()) != ERR; ) {
+		trace_screen(k);
+		esc = k == KEY_ESC;
+	}
+	nodelay(stdscr, FALSE);
+	escaped |= esc;
+	return esc;
+}
+
 void ui_progress(const char *title, const char *step, const char *logfile)
 {
 	char lines[64][256];

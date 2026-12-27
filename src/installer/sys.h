@@ -19,6 +19,9 @@ bool lock_installer(void);
 
 /* called about once a second while a command runs (to redraw progress) */
 extern void (*run_tick)(void);
+/* set: asked 20 times a second while a program runs; true ends it (run gives RUN_STOPPED) */
+extern bool (*run_stop)(void);
+#define RUN_STOPPED (-2)
 
 /* run a command, its output appended to the log; returns the exit status */
 int run(char *const argv[]);
@@ -40,10 +43,10 @@ struct comp {
 	char notice[400];   /* what it changes for the whole system: asked about when chosen (notice=) */
 	bool on;
 };
-/* a desktop made of Alpine's packages brings a graphical login of its own (Plasma) */
+/* a desktop of Alpine's packages without a command to start it brings a graphical login (Plasma; not Hyprland) */
 static inline bool comp_login(const struct comp *c)
 {
-	return *c->set && !strcmp(c->group, "desktop");
+	return *c->set && !*c->session && !strcmp(c->group, "desktop");
 }
 /* components offered by the recipes (group= other than base); base packages in *base */
 int load_components(const char *share, struct comp **out, char **base);

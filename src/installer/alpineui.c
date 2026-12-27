@@ -225,11 +225,15 @@ void alpine_screen(struct state *s)
 		return;
 	}
 	if (nall < 0) {
-		ui_wait("Alpine packages", "Fetching Alpine's package list and checking its signature...");
+		ui_wait("Alpine packages", "Fetching Alpine's package list and checking its signature...\n\nEsc: cancel");
 		char *var = xasprintf("CIG_VAR=%s", ALPINE_VAR);
 		char *argv[] = { "env", var, s->cigbuild, "alpine", "--index", NULL };
+		run_stop = ui_esc_pressed;
 		int st = run(argv);
+		run_stop = NULL;
 		free(var);
+		if (st == RUN_STOPPED)
+			return;
 		if (st != 0) {
 			ui_msg("Alpine packages", "Alpine's package list could not be fetched or checked (see the install "
 			                          "log). It needs a network connection.");

@@ -20,6 +20,7 @@
 
 const char *LOG = "/var/log/cig-install.log";
 void (*run_tick)(void);
+bool (*run_stop)(void);
 
 void *xmalloc(size_t n)
 {
@@ -121,7 +122,10 @@ static int spawn(char *const argv[], const char *input, int out_fd)
 	logfd = open(LOG, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
 	if ((pid = fork()) < 0)
 		return 127;
+	bool own = run_stop != NULL, stopped = false;
 	if (pid == 0) {
+		if (own)
+			setpgid(0, 0);
 		signal(SIGPIPE, SIG_DFL);   /* ignored in the installer itself (main.c) */
 		if (input) {
 			dup2(in[0], 0);
@@ -140,6 +144,8 @@ static int spawn(char *const argv[], const char *input, int out_fd)
 		execvp(argv[0], argv);
 		_exit(127);
 	}
+	if (own)
+		setpgid(pid, pid);   /* here too: whichever of the two comes first */
 	if (logfd >= 0)
 		close(logfd);
 	if (input) {
@@ -161,13 +167,17 @@ static int spawn(char *const argv[], const char *input, int out_fd)
 		if (r < 0 && errno != EINTR)
 			return 127;
 		usleep(50000);
+		if (own && !stopped && run_stop()) {   /* the program and what it started (curl) */
+			stopped = true;
+			kill(-pid, SIGTERM);
+		}
 		if ((waited += 50) >= 1000) {
 			waited = 0;
 			if (run_tick)
 				run_tick();
 		}
 	}
-	return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+	return stopped ? RUN_STOPPED : WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
 }
 
 int run(char *const argv[])
