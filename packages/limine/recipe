@@ -1,0 +1,21 @@
+# limine - the menu to choose between cig and the other systems of a computer. The installer puts it
+# on cig's ESP only when another system stays (docs/dual-boot.md); alone, cig's kernel is started
+# by the firmware directly. Only the UEFI program is made: nothing for BIOS, no host tool.
+name=limine
+version=12.12.0
+license="BSD-2-Clause"
+source="https://github.com/limine-bootloader/limine/releases/download/v$version/limine-$version.tar.xz"
+keys="05D29860D0A0668AAEFB9D691F3C021BECA23821"
+signature="https://github.com/limine-bootloader/limine/releases/download/v$version/limine-$version.tar.xz.sig"
+sha256="5c33bcdccdf7bba02cd0be2d9621bb7db09187a0d9ed988d3babed6715ccb49d"
+makedepends="nasm"
+style=custom
+group="tools"
+do_build() {
+    ./configure --prefix=/usr --enable-uefi-x86-64
+    make
+}
+do_install() { install -D -m 644 bin/BOOTX64.EFI "$DEST/usr/share/limine/BOOTX64.EFI"; }
+post_install() {
+    smoke boot-menu || echo "the boot menu is not set up yet: smoke boot-menu"
+}

@@ -1,0 +1,8 @@
+# nasm - assembler for x86. A build tool, for limine only. Upstream publishes no signatures.
+name=nasm
+version=3.02
+license="BSD-2-Clause"
+source="https://www.nasm.us/pub/nasm/releasebuilds/$version/nasm-$version.tar.xz"
+sha256="87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d"
+depends="zlib"
+style=gnu

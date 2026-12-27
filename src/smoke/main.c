@@ -55,6 +55,8 @@ static const char usage_text[] =
 	"                                 (shows the change, asks)\n"
 	"  smoke libre                    how much of this system is free software (libre-meter)\n"
 	"  smoke sign --all | <file>...   Layer 3: sign for the kernel (smoke signs what it installs)\n"
+	"  smoke boot-menu                look for the systems of this computer again and write the menu\n"
+	"                                 at its start (package limine; done with every new kernel too)\n"
 	"  smoke box                      Alpine's desktop programs that run in a box, and what each sees\n"
 	"  smoke box on|off <program>     (all: every program without a word of its own)\n"
 	"  smoke box share|unshare <program> <path>\n"
@@ -935,12 +937,12 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	                                        : "prebuilt package");
 	print_plan("also installs", name, &order, true);
 	print_plan("only to compile, removed afterwards", name, &order, false);
-
-	/* 3. install? */
 	char *note = info_field(out, "notice");   /* what it changes for the whole system (notice= in its recipe) */
 	if (note && *note)
 		printf("\n  WARNING: %s\n\n", note);
 	free(note);
+
+	/* 3. install? */
 	char *q = xasprintf("Install %s?", name);
 	bool go = yes || ask_yn(q, false);
 	free(q);
@@ -1552,7 +1554,7 @@ int main(int argc, char **argv)
 		cmd = "add";   /* smoke install <pkg>: the same as add */
 	bool check_only = !strcmp(cmd, "update") && n > 0 && (!strcmp(args[0], "--check") || !strcmp(args[0], "-n"));
 	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "rollback", "mark", "seal",
-	                                          "hooks", "audit", "services", "sign" };
+	                                          "hooks", "audit", "services", "sign", "boot-menu" };
 	bool need_root = false;
 	for (size_t i = 0; i < sizeof(privileged) / sizeof(*privileged); i++)
 		need_root |= !strcmp(cmd, privileged[i]);
@@ -1604,8 +1606,11 @@ int main(int argc, char **argv)
 			usage();
 		for (int i = essential_too; i < n; i++)
 			args[i] = installed_name(args[i]);
+		bool menu = inv_get("limine") != NULL;
 		remove_with_depends(args + essential_too, n - essential_too, essential_too);
 		busybox_links();
+		if (menu && !inv_get("limine"))   /* the firmware starts cig's kernel itself again */
+			return boot_menu(false);
 	} else if (!strcmp(cmd, "autoremove")) {
 		size_t before = inv_count();
 		if (pending_update())   /* a file may have moved to a package that only the rest of it needs */
@@ -1654,7 +1659,10 @@ int main(int argc, char **argv)
 		puts("-- libraries");
 		return audit_libraries(NULL) ? 1 : 0;   /* something added after the update may need its libraries */
 	} else if (!strcmp(cmd, "_previous-kernel-entry") && n == 0) {   /* for cig-kernel-install */
-		return previous_kernel_entry();
+		previous_kernel_entry();
+		return boot_menu(false);
+	} else if (!strcmp(cmd, "boot-menu") && n == 0) {
+		return boot_menu(true);
 	} else if (!strcmp(cmd, "box")) {
 		return box_cmd(n, args);
 	} else if (!strcmp(cmd, "list")) {

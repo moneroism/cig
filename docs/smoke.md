@@ -50,6 +50,8 @@ smoke hooks <pkg>... | --all  run a package's setup again               (done)
 smoke libre                   how much of the system is free software   (done; see README,
                               (FSF's definition), with suggestions        "Libre-meter")
 smoke sign --all | <file>...  Layer 3: sign files for the kernel        (done)
+smoke boot-menu               the systems of this computer, found again,  (done; package limine,
+                              and the menu at its start written          docs/dual-boot.md)
 smoke box                     which of Alpine's desktop programs run in  (done; see box.md)
                               a box; on|off <program>, share|unshare
                               <program> <path> change that

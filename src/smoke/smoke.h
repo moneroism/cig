@@ -129,6 +129,8 @@ bool rollback(bool yes);
 
 /* bootentry.c: the previous kernel in the firmware's boot menu */
 int previous_kernel_entry(void);
+/* bootmenu.c: the menu of the package limine, with the other systems of this computer */
+int boot_menu(bool say);
 
 /* box.c: smoke box, which programs run in a box and what they see */
 bool box_args(int n, char **args);

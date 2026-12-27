@@ -12,6 +12,8 @@
 #define EFIVARS "/sys/firmware/efi/efivars"
 #define EFI_MAIN "cig"
 #define EFI_PREVIOUS "cig previous kernel"
+#define EFI_MENU "cig boot menu"         /* the package limine (src/smoke/bootmenu.c) */
+#define EFI_WINDOWS "Windows Boot Manager"
 
 struct efi_part {               /* the EFI partition: start and size in the disk's sectors */
 	unsigned num;

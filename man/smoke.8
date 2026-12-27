@@ -61,6 +61,8 @@
 .Cm sign
 .Fl -all | Ar file ...
 .Nm
+.Cm boot-menu
+.Nm
 .Cm box
 .Op Cm on | off Ar program | Cm share | unshare Ar program path
 .Nm
@@ -250,6 +252,12 @@ How much of the installed system is free software (the libre-meter).
 Sign files for the kernel's IMA appraisal (Layer 3) with the machine's own key.
 .Nm
 signs what it installs; this signs files of your own.
+.It Cm boot-menu
+Look for the boot loaders of other systems on the EFI partitions of the built-in disks, write the menu
+that is shown at the start of the computer, and put it first in the firmware's boot order.
+Needs the package limine; done with every new kernel too, except for the order.
+Its settings are in
+.Pa /boot/EFI/cig/limine.conf .
 .It Cm box
 The desktop programs from Alpine Linux that can run in a box, whether they do, and what each sees
 of your files.

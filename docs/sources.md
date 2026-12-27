@@ -49,7 +49,7 @@ Keys are fetched by ID from public keyservers only, never from the forge that ho
 All checks also run on the host when a source is pinned (`cigbuild pin`, `cigbuild sig`). Every other source is **flagged**: its SHA256 was pinned
 on first download (trust on first use), and `smoke add` warns about it on every install.
 
-`scripts/audit-sources.sh` prints the current table (below, as of 2026-11-29).
+`scripts/audit-sources.sh` prints the current table (below, as of 2026-12-27).
 
 ## Flagged sources and why
 
@@ -67,6 +67,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | fftw, cava, iniparser | releases and tags unsigned (fftw.org: only an MD5 file on the same host); fftw and cava match Void's SHA256 and Alpine's SHA-512; iniparser's GitLab archive holds the same tree as the GitHub mirror's, whose SHA256 is in Arch's PKGBUILD | none upstream |
 | glslang, fastfetch, wl-clipboard, jq, htop, dwl, vulkan-loader, brightnessctl, rofi | lightweight tags (cannot be signed), releases unsigned (jq: Sigstore attestation, htop: a SHA256 file on the same host) | Sigstore verification for jq |
 | go | Go's source releases are not GPG-signed (the pins match go.dev's checksum list, same host); built from source alone, from Go 1.4 (C) up | signed releases |
+| nasm | upstream publishes no signatures (the pin matches Arch's checksum); builds limine only, never on an installed system | none upstream |
 | gn | no releases or signed tags; gn.googlesource.com generates archives per download (never byte-identical): the pin matches cig's cached copy, a fresh download fails | a git source type pinned by commit |
 | nss (+ nspr) | Mozilla publishes only a SHA256SUMS file on the same host (the pin matches it) | signed releases |
 | at-spi2-core, gdk-pixbuf | GNOME does not sign tarballs (its .sha256sum on the same host matches the pin) | signed git tags with a published key |
@@ -106,8 +107,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | cairo | cairographics.org | signed git tag (archive = tag tree) |
 | cava | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | chromium | commondatastorage.googleapis.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| chromium | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | chromium | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| chromium | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | chrony | chrony-project.org | upstream GPG signature |
 | cmake | github.com | signed checksum file |
 | compiler-rt | github.com | upstream GPG signature |
@@ -116,8 +117,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | dosfstools | github.com | upstream GPG signature |
 | dwl | codeberg.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | e2fsprogs | cdn.kernel.org | upstream GPG signature |
-| elfutils | gitlab.alpinelinux.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | elfutils | sourceware.org | upstream GPG signature |
+| elfutils | gitlab.alpinelinux.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | elogind | github.com | signed git tag (archive = tag tree) |
 | esbuild | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | expat | github.com | upstream GPG signature |
@@ -126,8 +127,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | fftw | www.fftw.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | file | astron.com | upstream GPG signature |
 | flex | github.com | upstream GPG signature |
-| font-jetbrains-mono | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | fontconfig | gitlab.freedesktop.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| font-jetbrains-mono | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | foot | codeberg.org | signed git tag (archive = tag tree) |
 | freetype | download.savannah.gnu.org | upstream GPG signature |
 | fribidi | github.com | signed git tag (archive = tag tree) |
@@ -155,9 +156,9 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | iwd | cdn.kernel.org | upstream GPG signature |
 | jq | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | json-c | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| kitty | proxy.golang.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | kitty | github.com | upstream GPG signature |
 | kitty | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| kitty | proxy.golang.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | labwc | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | lcms2 | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | less | www.greenwoodsoftware.com | upstream GPG signature |
@@ -185,26 +186,28 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | libxkbcommon | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | libxml2 | download.gnome.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | libyaml | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| linux | cdn.kernel.org | upstream GPG signature |
-| linux | github.com | upstream GPG signature |
+| limine | github.com | upstream GPG signature |
 | linux-firmware | cdn.kernel.org | upstream GPG signature |
 | linux-headers | cdn.kernel.org | upstream GPG signature |
+| linux | cdn.kernel.org | upstream GPG signature |
+| linux | github.com | upstream GPG signature |
 | llvm | github.com | upstream GPG signature |
 | lua | www.lua.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | m4 | ftp.gnu.org | upstream GPG signature |
 | make | ftp.gnu.org | upstream GPG signature |
 | mako | github.com | upstream GPG signature |
 | mandoc | mandoc.bsd.lv | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| mesa | archive.mesa3d.org | upstream GPG signature |
 | mesa-clc | archive.mesa3d.org | upstream GPG signature |
+| mesa | archive.mesa3d.org | upstream GPG signature |
 | meson | github.com | upstream GPG signature |
 | mpc | ftp.gnu.org | upstream GPG signature |
 | mpfr | www.mpfr.org | upstream GPG signature |
 | mtdev | bitmath.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| musl | musl.libc.org | upstream GPG signature |
 | musl-fts | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | musl-obstack | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| musl | musl.libc.org | upstream GPG signature |
 | nano | www.nano-editor.org | upstream GPG signature |
+| nasm | www.nasm.us | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | ncurses | ftp.gnu.org | upstream GPG signature |
 | nettle | ftp.gnu.org | upstream GPG signature |
 | nftables | www.netfilter.org | upstream GPG signature |
@@ -219,23 +222,23 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | pango | download.gnome.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | pcre2 | github.com | upstream GPG signature |
 | perl | www.cpan.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| pipewire | gitlab.freedesktop.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | pipewire-bluetooth | gitlab.freedesktop.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| pipewire | gitlab.freedesktop.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | pixman | www.x.org | signed checksum file |
 | pkgconf | distfiles.ariadne.space | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| python | www.python.org | upstream GPG signature |
 | python-jinja2 | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | python-mako | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | python-markupsafe | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | python-packaging | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | python-pyyaml | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| python | www.python.org | upstream GPG signature |
 | readline | ftp.gnu.org | upstream GPG signature |
 | rofi | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | rsync | download.samba.org | upstream GPG signature |
-| rust | gitlab.alpinelinux.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| rust | static.rust-lang.org | upstream GPG signature |
-| rust-bindgen | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | rust-bindgen | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| rust-bindgen | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| rust | static.rust-lang.org | upstream GPG signature |
+| rust | gitlab.alpinelinux.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | samurai | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | sbc | cdn.kernel.org | upstream GPG signature |
 | seatd | git.sr.ht | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -246,10 +249,10 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | spirv-llvm-translator | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | spirv-tools | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | strace | github.com | upstream GPG signature |
-| sway | github.com | upstream GPG signature |
 | swaybg | github.com | upstream GPG signature |
 | swayidle | github.com | upstream GPG signature |
 | swaylock | github.com | upstream GPG signature |
+| sway | github.com | upstream GPG signature |
 | tllist | codeberg.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | tmux | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | tor | dist.torproject.org | signed checksum file |
@@ -262,8 +265,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | vim | github.com | signed git tag (archive = tag tree) |
 | vulkan-headers | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | vulkan-loader | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| wayland | gitlab.freedesktop.org | upstream GPG signature |
 | wayland-protocols | gitlab.freedesktop.org | upstream GPG signature |
+| wayland | gitlab.freedesktop.org | upstream GPG signature |
 | wireguard-tools | github.com | signed git tag (archive = tag tree) |
 | wireless-regdb | cdn.kernel.org | upstream GPG signature |
 | wl-clipboard | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
@@ -280,4 +283,4 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | zlib | github.com | upstream GPG signature |
 | zstd | github.com | upstream GPG signature |
 
-115 sources verified, 521 flagged.
+120 sources verified, 912 flagged.
