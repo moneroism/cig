@@ -1,0 +1,3 @@
+#!/bin/sh
+# the computer's power button was pressed. Yours to change; "exit 0" here turns the button off.
+exec /usr/sbin/poweroff

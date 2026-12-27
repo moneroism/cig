@@ -535,6 +535,12 @@ At the first login a terminal opens with these keys by itself; the lists for dwl
 files in `/usr/share/cig/shortcuts`. Ctrl+Alt+F2 is a text console with a login of its own, whatever
 the desktop does.
 
+### The power button
+
+A press shuts the computer down properly. With GNOME or Plasma the desktop decides (their settings); everywhere else
+BusyBox' `acpid` runs `/etc/acpi/power-button`, a script of one line that is yours to change: `exit 0` in it turns
+the button off.
+
 ### No network after booting
 
 The installer sets up a network cable (`eth0`), WiFi (`wlan0`) and USB tethering (`usb0`: an Android

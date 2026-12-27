@@ -1,0 +1,2 @@
+# acpid: event type, code, value and the program in /etc/acpi it runs
+EV_KEY 01 KEY_POWER 116 1 power-button

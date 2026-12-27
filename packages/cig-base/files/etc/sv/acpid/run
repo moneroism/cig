@@ -1,0 +1,9 @@
+#!/bin/sh
+# the power button, without GNOME or Plasma: BusyBox' acpid runs /etc/acpi/power-button.
+# With elogind (GNOME, Plasma) there is nothing to do here: it has the button, and the desktop asks
+[ ! -e /etc/service/elogind ] || { sv down .; exit 0; }
+# it reads every input device, so under pledge: no network, nothing to write but its pid file
+set -- acpid -d -M /etc/acpi/map
+pledge -l 2>/dev/null | grep -q '^vt:' &&
+    set -- pledge -p "stdio rpath wpath cpath proc exec" -v r:/dev/input -v rwc:/run -v rx:/etc/acpi -- "$@"
+exec "$@" > /dev/null 2>&1

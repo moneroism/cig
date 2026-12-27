@@ -582,9 +582,12 @@ tested in VMs: `screens.py`, `live.py`)
 
 **Before 0.7.0 is released** (checked 2026-12-27)
 - [ ] every package at its newest version (LLVM and Node.js are being built)
-- [ ] a decision on Python: 3.13 is the last series with GPG-signed releases, but gets its fixes later than 3.14, and it is no
-  longer only a build tool: kitty runs on it
-- [ ] the pool's index with an expiry date (planned in the same review)
+- [ ] Python 3.14 (developer 2026-12-27): 3.13 is the last series with GPG-signed releases, but gets its fixes later, and Python is no
+  longer only a build tool: kitty runs on it. Listed as unsigned
+- [x] the pool's index: a warning when it was signed more than 60 days ago; publish-packages.sh signs it again on every run
+- [ ] the power button (developer 2026-12-27). It did nothing anywhere: the kernel had two drivers for it and the wrong one won, elogind
+  waited for udev's tags, and elogind 255 refused GNOME 50's suspend. BusyBox' acpid shuts down where no desktop decides. Tested: text
+  login, dwl, Plasma (login screen and session). To test: GNOME with the new elogind, all of it with the new kernel
 - [ ] fuzzing: ten targets, an hour or more each; short runs so far (one harmless finding, fixed)
 - [ ] cig's own programs under AddressSanitizer, box.c first; shellcheck over the scripts
 - [ ] a final ISO, with the live system chosen by the recipes, and all tests on it without a build beside them
