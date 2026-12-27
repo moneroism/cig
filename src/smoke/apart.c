@@ -14,6 +14,8 @@
  *     in strings of two bytes a character, which Qt's programs have (QStringLiteral).
  *     And before "/bin/<name>", a program the package brings itself: Plasma starts its parts so,
  *     and only programs that were asked for have a command in /usr/bin.
+ *   - KDE's portal no longer knows the option "persist_mode": an app that was allowed to see the screen
+ *     once could see it again without a question, as the box for it is ticked in KDE's dialog.
  * Nothing after "/usr" may change: compilers let "lib" be the end of "/usr/lib" (GTK does). */
 #define _GNU_SOURCE   /* memmem */
 #include <dirent.h>
@@ -91,6 +93,19 @@ static void move(char *m, size_t len, const char *what, size_t l, const char *to
 	}
 }
 
+/* every from in m becomes to, of the same length, in Qt's strings (two bytes a character) */
+static void rename_option(char *m, size_t len, const char *from, const char *to)
+{
+	char a[64] = { 0 }, b[64] = { 0 };
+	size_t l = strlen(from);
+	for (size_t i = 0; i < l; i++) {
+		a[2 * i] = from[i];
+		b[2 * i] = to[i];
+	}
+	for (char *p = m; (p = memmem(p, (size_t)(m + len - p), a, 2 * l)); p += 2 * l)
+		memcpy(p, b, 2 * l);
+}
+
 static void one_file(const char *top, const char *path, const char *loader)
 {
 	static const char theirs[] = "/lib/ld-musl-x86_64.so.1";
@@ -136,6 +151,9 @@ static void one_file(const char *top, const char *path, const char *loader)
 		move(m, len, "/usr/lib", 9, NULL, wide);
 		move(m, len, "/usr/libexec", 13, NULL, wide);
 	}
+	const char *base = strrchr(path, '/');   /* lib/alpine.sh looks whether it is done */
+	if (base && !strcmp(base, "/xdg-desktop-portal-kde"))
+		rename_option(m, len, "persist_mode", "persist_none");
 	if (munmap(m, len) != 0)
 		die("cannot write %s: %s", path, strerror(errno));
 	if (!(st.st_mode & S_IWUSR) && chmod(path, st.st_mode & 07777) != 0)

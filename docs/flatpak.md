@@ -65,9 +65,10 @@ under pledge.
   keyboard are not offered to apps at all.
 - **Links** open in your browser, which then has the limits of the portal that started it.
 
-In Plasma its own file dialog appears (a part of Plasma, so not under pledge). Sharing the screen is turned off there: KDE's question has "Allow restoring on future
-sessions" ticked, and an app that was allowed once then sees the screen again without a question. If you accept that, write `kde`
-in the line `ScreenCast` of `/etc/xdg/xdg-desktop-portal/kde-portals.conf` and log in again.
+In Plasma its own dialogs appear (a part of Plasma, so not under pledge). KDE's question before the screen is shared names the app,
+and comes each time here too: its box "Allow restoring on future sessions" does nothing on cig, whether it is ticked or not
+(`src/smoke/apart.c`). While the screen is shared, a red dot is in the panel. To turn sharing off:
+`org.freedesktop.impl.portal.ScreenCast=none` in `/etc/xdg/xdg-desktop-portal/kde-portals.conf`, then log in again.
 
 Elsewhere the folder with the chosen files needs `fusermount3` setuid root. Here nothing is setuid: the folder is mounted
 in a user namespace of its own, which each app joins when it starts (`/usr/lib/cig/portals/bwrap`). So a file is visible there

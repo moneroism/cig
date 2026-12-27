@@ -57,6 +57,14 @@ is "whole strings" "$(strings "$R/bin/prog" | grep -E "^/(usr/lib|usr/libexec|li
 is "a script's interpreter" "$(head -n 1 "$R/share/app/js") $(head -n 1 "$R/bin/py") $(head -n 1 "$R/bin/script")" "#!/usr/lib/alpine/bin/gjs -m #!/usr/lib/alpine/bin/python3 #!/bin/sh"
 is "a script's folders" "$(tail -n 1 "$R/share/app/js")" "f({prefix: '/usr/lib/alpine', libdir: \"/usr/lib/alpine/lib\", x: '/usr/local'})"
 is "its own data in quotes, its helpers" "$(strings "$R/bin/prog" | grep -E "^'|exec/own" | tr '\n' ' ')" "'/lib/share/own' /lib/libexec/own/help "
+# KDE's portal: it never hears that an app wants its answer remembered; a version without that option: no ScreenCast
+kde() { rm -rf "$T/k" "$T/kd"; mkdir -p "$T/k/usr/libexec" "$T/k/usr/share/xdg-desktop-portal/portals"; echo 'Interfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Settings;' > "$T/k/usr/share/xdg-desktop-portal/portals/kde.portal"
+        printf '__attribute__((used)) static const __CHAR16_TYPE__ w[] = u"x\\0%s\\0restore_data"; int main(void) { return 0; }\n' "$1" > "$T/k.c"
+        cc -o "$T/k/usr/libexec/xdg-desktop-portal-kde" "$T/k.c" -Wl,--dynamic-linker=/lib/ld-musl-x86_64.so.1
+        (DEST=$T/kd; warn() { :; }; apart_place "$T/k" /lib/alpine/lib/ld.so); K=$T/kd/usr/lib/alpine
+        strings -el "$K/libexec/xdg-desktop-portal-kde" | grep _ | tr '\n' ' '; grep -c ScreenCast "$K/share/xdg-desktop-portal/portals/kde.portal"; }
+is "KDE's portal: an answer is not remembered" "$(kde persist_mode)" "persist_none restore_data 1"
+is "KDE's portal, another version: no screen for apps, the rest stays" "$(kde persistence) $(grep -c 'FileChooser;org.freedesktop.impl.portal.Settings' "$T/kd/usr/lib/alpine/share/xdg-desktop-portal/portals/kde.portal")" "restore_data 0 1"
 is "previews" "$(cat "$R/share/thumbnailers/t.thumbnailer" | tr '\n' ' ')" "TryExec=/usr/lib/alpine/bin/th Exec=/usr/lib/alpine/bin/th %u "
 is "same size" "$(stat -c %s "$R/bin/prog")" "$size"
 is "/lib and /usr/lib are one" "$(cat "$R/lib/liba.so.1")" lib
