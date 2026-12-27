@@ -71,7 +71,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | nss (+ nspr) | Mozilla publishes only a SHA256SUMS file on the same host (the pin matches it) | signed releases |
 | at-spi2-core, gdk-pixbuf | GNOME does not sign tarballs (its .sha256sum on the same host matches the pin) | signed git tags with a published key |
 | esbuild | tag archives on GitHub, unsigned; golang.org/x/sys at the commit esbuild's go.mod names | none upstream |
-| rust-bindgen, chromium (crates) | crates.io has no signatures; every .crate pin matches the checksum in the Cargo.lock that names it (bindgen 71, crubit + gnrt 336) | crates.io signing (not available) |
+| rust-bindgen, chromium, alacritty (crates) | crates.io has no signatures; every .crate pin matches the checksum in the Cargo.lock that names it (bindgen 71, crubit + gnrt 336, alacritty 288) | crates.io signing (not available) |
 | chromium | Google's official tarball is unsigned (a hashes file on the same host matches the pin); crubit is a GitHub commit archive; the musl patches are Alpine's (aports commit 7628bce8) and copium's (157.1), refreshed for patch without fuzz | signed releases |
 | rust (patches) | Alpine's musl patches from aports at a pinned commit (the compiler and the seed themselves are signed) | signed aports commits |
 | python-mako, -markupsafe, -packaging, -pyyaml | PyPI: no GPG signatures | Sigstore (PEP 740) attestations |
@@ -86,6 +86,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 
 | Package | Source host | Authenticity |
 |---|---|---|
+| alacritty | github.com | signed git tag (archive = tag tree) |
+| alacritty | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | alsa-lib | www.alsa-project.org | upstream GPG signature |
 | alsa-utils | www.alsa-project.org | upstream GPG signature |
 | argp-standalone | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
