@@ -6,14 +6,14 @@
 # Unsigned upstream: flagged in docs/sources.md. The parts below are the commits its tag names as
 # submodules; the ones left out are not needed for slangc.
 name=shader-slang
-version=2026.14.1
+version=2026.24.2
 license="Apache-2.0 WITH LLVM-exception AND MIT AND BSD-2-Clause"
 _parts="cmark=924936d0427cb25a61169739a7660230bffa6ea6
     fast_float=e0b53eaf63c6d00e0725788ef1dbb759aa321d79
     lua=3fe7be956f23385aa1950dc31e2f25127ccfc0ea
     lz4=7f71be01f2c6f6b2c3cddb67eef8c38eab12ffd4
     miniz=6ef6c68f4fcbb8287aa8edf9c6670804932f41c6
-    spirv-headers=29981f65241605e08b0ede4cfeb999fe3b723c6a
+    spirv-headers=127dc5fe0939f6669466a0ccef816f8b1f6c70fd
     unordered_dense=73f3cbb237e84d483afafc743f1f14ec53e12314"
 source="shader-slang-$version.tar.gz::https://github.com/shader-slang/slang/archive/refs/tags/v$version.tar.gz
     slang-cmark-924936d0427c.tar.gz::https://github.com/swiftlang/swift-cmark/archive/924936d0427cb25a61169739a7660230bffa6ea6.tar.gz
@@ -21,9 +21,9 @@ source="shader-slang-$version.tar.gz::https://github.com/shader-slang/slang/arch
     slang-lua-3fe7be956f23.tar.gz::https://github.com/lua/lua/archive/3fe7be956f23385aa1950dc31e2f25127ccfc0ea.tar.gz
     slang-lz4-7f71be01f2c6.tar.gz::https://github.com/lz4/lz4/archive/7f71be01f2c6f6b2c3cddb67eef8c38eab12ffd4.tar.gz
     slang-miniz-6ef6c68f4fcb.tar.gz::https://github.com/richgel999/miniz/archive/6ef6c68f4fcbb8287aa8edf9c6670804932f41c6.tar.gz
-    slang-spirv-headers-29981f652416.tar.gz::https://github.com/KhronosGroup/SPIRV-Headers/archive/29981f65241605e08b0ede4cfeb999fe3b723c6a.tar.gz
+    slang-spirv-headers-127dc5fe0939.tar.gz::https://github.com/KhronosGroup/SPIRV-Headers/archive/127dc5fe0939f6669466a0ccef816f8b1f6c70fd.tar.gz
     slang-unordered_dense-73f3cbb237e8.tar.gz::https://github.com/martinus/unordered_dense/archive/73f3cbb237e84d483afafc743f1f14ec53e12314.tar.gz"
-sha256="2198fa78c65a97118b0b2d4ba63567fa420f02777c3e61a2cc43c4e24268d9e5 1c51659bd47c34df1c8976f893adc43ba039a98f6eac4fa95d53d1e08ba6072a f6259a3543e75ae705ec80835d1568622b444d389922dcc314af7250c26e8643 4776526f89abeea61cce41a056577859180dbb2d4cb6c1dad00955872a1007bb 199498e55cbc1f48cd60617c4e5e911da69759bb3e60f7ff8563b31bcf00db05 d9ef3c09f98b0dba3aa60e520284ed54042b0baa86116312be3f36e26393ae27 232899f1ad4104fb5bc377b94596c7621575eee62ad9a9e8f929b63a7dd8a7ad 16188ed4804a670f6b00637a53e135190668dddc12b10f5233e20b403b9df9e2"
+sha256="d9911a04a817a172d02433c57bef9eef3c02177fd0ed306f5c77b1558f7c867b 1c51659bd47c34df1c8976f893adc43ba039a98f6eac4fa95d53d1e08ba6072a f6259a3543e75ae705ec80835d1568622b444d389922dcc314af7250c26e8643 4776526f89abeea61cce41a056577859180dbb2d4cb6c1dad00955872a1007bb 199498e55cbc1f48cd60617c4e5e911da69759bb3e60f7ff8563b31bcf00db05 d9ef3c09f98b0dba3aa60e520284ed54042b0baa86116312be3f36e26393ae27 19a1b68b4abd7c09bdece08ceefccf99a1a5dedc4914137380324857a3bd95a1 16188ed4804a670f6b00637a53e135190668dddc12b10f5233e20b403b9df9e2"
 signature="-"
 noextract=1
 depends="gcc"
