@@ -57,7 +57,8 @@ pre "$D"; is "a preview" "$? $(cat "$D/gnome-desktop-thumbnailer.png")" "0 pixel
 pre "$T"; is "a preview with another folder as /tmp" $? 1
 # glycin limits its memory before it starts this: no loader, no library, nothing that reserves more
 is "static" "$(LC_ALL=C readelf -lW "$B" | grep -c INTERP)" 0
-# glycin's filter is in force: this one ends the program at its first write
-printf '\040\000\000\000\000\000\000\000\025\000\000\001\001\000\000\000\006\000\000\000\000\000\000\200\006\000\000\000\000\000\377\177' > "$T/kill"
+# glycin's filter is in force: this one ends the program at its first socket (not at a write:
+# musl's printf calls writev, glibc's write)
+printf '\040\000\000\000\000\000\000\000\025\000\000\001\051\000\000\000\006\000\000\000\000\000\000\200\006\000\000\000\000\000\377\177' > "$T/kill"
 run "$T/kill" "$L" "$T" > "$T/out"; is "glycin's filter" "$? $(cat "$T/out")" "159 "
 echo "glycin: $((n - bad)) of $n passed"; [ $bad = 0 ]

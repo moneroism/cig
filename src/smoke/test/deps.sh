@@ -383,7 +383,7 @@ ok "another version for programs: both stay" '[ $st = 0 ] && [ "$(have)" = "alpi
 # an icon theme has 60,000 files: the time grew with the square of their number (s ends it after 10 seconds)
 new; pkg m many=40000; s add -p -y m; st=$?; d=$(echo "$T"/r/usr/pkg/m/*)
 ok "a package with 40,000 files, in time" '[ $st = 0 ] && [ "$(have)" = m ] && [ "$(wc -l < "$d/.meta/SUMS")" = 40001 ]'
-ok "its checksums are right" '( cd "$d" && sha256sum -c --quiet .meta/SUMS )'
+ok "its checksums are right" '( cd "$d" && sha256sum -c .meta/SUMS > /dev/null 2>&1 )'
 
 echo "$((count - fails)) of $count passed"
 [ $fails = 0 ]
