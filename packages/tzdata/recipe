@@ -1,0 +1,19 @@
+# tzdata - the time zones of the world (IANA): local time instead of UTC, with every change to and from summer time.
+# Yours: the link /etc/localtime (the installer asks)
+name=tzdata
+version=2026f
+license="public domain"
+source="https://data.iana.org/time-zones/releases/tzdata$version.tar.gz https://data.iana.org/time-zones/releases/tzcode$version.tar.gz"
+signature="https://data.iana.org/time-zones/releases/tzdata$version.tar.gz.asc https://data.iana.org/time-zones/releases/tzcode$version.tar.gz.asc"
+keys="7E3792A9D8ACF7D633BC1588ED97E90E62AA7E34"
+sha256="01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d 5a18da01393679ef2559214dc687563f7f3d05691f6f58b7fbc0166f3e796cd6"
+style=custom
+group="base"
+link_dirs="usr/share/zoneinfo"   # 600 small files: one link
+do_build() { make CC="${CC:-cc}" zic; }
+do_install() {
+    local z="$DEST/usr/share/zoneinfo"
+    mkdir -p "$z"
+    ./zic -b slim -d "$z" africa antarctica asia australasia europe northamerica southamerica etcetera factory backward
+    install -m 644 iso3166.tab zone.tab zone1970.tab "$z/"
+}

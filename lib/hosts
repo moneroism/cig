@@ -23,6 +23,7 @@ gitlab.alpinelinux.org      forge (Alpine Linux: aports files used by elfutils, 
 # official release sites, by project
 cdn.kernel.org              Linux (kernel.org), libcap
 chrony-project.org          chrony
+data.iana.org               IANA (tzdata: its official release site)
 ftp.gnu.org                 GNU
 download.savannah.gnu.org   GNU Savannah (freetype)
 sourceware.org              sourceware (elfutils)
