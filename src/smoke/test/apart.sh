@@ -84,6 +84,7 @@ is "start script of a program behind a link" "$(tail -n 1 "$DEST/usr/bin/js")" '
 is "no library folder of its own" "$(grep -c LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 0
 mkdir -p "$R/lib/moz"; : > "$R/lib/moz/libxul.so"; mkdir -p "$R/share/applications"; cp "$F/usr/share/applications/p.desktop" "$R/share/applications/"; rm -r "$DEST/usr/share/applications"; apart_programs
 is "Mozilla's own folder" "$(grep LD_LIBRARY_PATH "$DEST/usr/bin/prog")" 'export LD_LIBRARY_PATH=$A/lib/moz'
+is "and no user namespaces, which Flatpak turns on" "$(grep -c '^export MOZ_ASSUME_USER_NS=0$' "$DEST/usr/bin/prog")" 1
 sh -n "$DEST/usr/bin/prog"; is "start script is valid" $? 0
 printf '#!/bin/sh\necho "$QML_IMPORT_PATH $GI_TYPELIB_PATH $XDG_CONFIG_DIRS"\n' > "$R/bin/env"; chmod 755 "$R/bin/env"; apart_programs; sed -i "s,^A=/usr/lib/alpine,A=/A R=$R,; s,exec .* \$A,exec \$R," "$DEST/usr/bin/env"
 is "where Qt's and GNOME's modules are" "$(env -u XDG_CONFIG_DIRS sh "$DEST/usr/bin/env")" "/A/lib/qt6/qml /A/lib/girepository-1.0 /A/etc/xdg:/var/lib/alpine-apps/xdg:/etc/xdg"

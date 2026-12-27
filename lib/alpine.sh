@@ -385,6 +385,10 @@ apart_programs() {
     mkdir -p "$DEST/usr/bin"
     # Mozilla's programs load libraries from a folder of their own
     own=$(cd "$R/lib" 2>/dev/null && for f in */libxul.so; do [ ! -f "$f" ] || echo "export LD_LIBRARY_PATH=\$A/lib/${f%/*}"; done) || own=
+    # with Flatpak installed there are user namespaces, which their sandbox would try and the box refuses: every
+    # page crashed. As without: its other parts stay on
+    [ -z "$own" ] || own="$own
+export MOZ_ASSUME_USER_NS=0"
     for f in "$R"/bin/*; do
         # a link names its place on the system (GNOME's scripts lie in share)
         [ -L "$f" ] || { [ -f "$f" ] && [ -x "$f" ]; } || continue
