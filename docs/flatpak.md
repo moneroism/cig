@@ -56,13 +56,18 @@ smoke add flatpak-portals                             then log in again
 ```
 
 A separate package, as it is large (over 300 MB of Alpine's packages, unless Plasma is there) and opens one more thing to every user:
-`/dev/fuse`. For dwl, sway and labwc. Its programs start when an app asks for something, and run under pledge.
+`/dev/fuse`. For dwl, sway, labwc and Hyprland; Plasma is described below. Its programs start when an app asks for something, and run
+under pledge.
 
 - **Files**: the app gets the file you choose in the dialog, and none beside it. Other apps do not see it.
 - **The screen**: a question appears at the top, each time: which screen or window, or no. Escape and Enter at once mean no. The
   question cannot name the app. No app can have the answer remembered. Pictures of the screen (screenshots) and control of mouse and
   keyboard are not offered to apps at all.
 - **Links** open in your browser, which then has the limits of the portal that started it.
+
+In Plasma its own file dialog appears (a part of Plasma, so not under pledge). Sharing the screen is turned off there: KDE's question has "Allow restoring on future
+sessions" ticked, and an app that was allowed once then sees the screen again without a question. If you accept that, write `kde`
+in the line `ScreenCast` of `/etc/xdg/xdg-desktop-portal/kde-portals.conf` and log in again.
 
 Elsewhere the folder with the chosen files needs `fusermount3` setuid root. Here nothing is setuid: the folder is mounted
 in a user namespace of its own, which each app joins when it starts (`/usr/lib/cig/portals/bwrap`). So a file is visible there
