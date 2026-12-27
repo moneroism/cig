@@ -47,28 +47,34 @@ for name in $(printf '%s\n' "${!dir[@]}" | sort); do
     c=$(closure "$name")
     absent=""
     for p in $c; do [ "$p" = musl ] || [ -n "${dir[$p]:-}" ] || absent="$absent $p"; done
-    while IFS= read -r -d '' f; do
-        while read -r lib; do
-            p=${owner[$lib]:-}
-            if [ -z "$p" ]; then
-                case "$lib" in libc.so|libc.musl-*|ld-musl-*) continue ;; esac
-                # its own, in a folder of its own (RUNPATH: perl)
-                [ -z "$(find "$base/usr" -name "$lib" -print -quit)" ] || continue
-                if [ -n "$absent" ]; then
-                    echo "$name: /${f#"$base"/} links $lib: not checked, packages not given:$absent"
-                    unsure=1
-                else
-                    echo "$name: /${f#"$base"/} links $lib, which no package it depends on has"
-                    bad=1
-                fi
-                continue
+    # one readelf for many files (/dev/null: with two or more it names each: "File: <path>")
+    f=
+    while IFS= read -r line; do
+        case "$line" in
+            "File: "*) f=${line#File: }; continue ;;
+            *"(NEEDED)"*"["*"]") lib=${line##*[}; lib=${lib%]} ;;
+            *) continue ;;
+        esac
+        p=${owner[$lib]:-}
+        if [ -z "$p" ]; then
+            case "$lib" in libc.so|libc.musl-*|ld-musl-*) continue ;; esac
+            # its own, in a folder of its own (RUNPATH: perl)
+            [ -z "$(find "$base/usr" -name "$lib" -print -quit)" ] || continue
+            if [ -n "$absent" ]; then
+                echo "$name: /${f#"$base"/} links $lib: not checked, packages not given:$absent"
+                unsure=1
+            else
+                echo "$name: /${f#"$base"/} links $lib, which no package it depends on has"
+                bad=1
             fi
-            [ "$p" != musl ] || continue      # the C library: under everything
-            case "$c" in *" $p "*) continue ;; esac
-            echo "$name: /${f#"$base"/} links $lib from $p, which $name does not depend on"
-            bad=1
-        done < <(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
-    done < <(find "$base/usr" -type f -size +1k -print0 2>/dev/null)
+            continue
+        fi
+        [ "$p" != musl ] || continue      # the C library: under everything
+        case "$c" in *" $p "*) continue ;; esac
+        echo "$name: /${f#"$base"/} links $lib from $p, which $name does not depend on"
+        bad=1
+    done < <(find "$base/usr" -type f -size +1k -print0 2>/dev/null | xargs -0 readelf -d /dev/null 2>/dev/null |
+        grep -e '^File: ' -e '(NEEDED)' || true)
 done
 [ $bad = 0 ] || exit 1
 [ $unsure = 0 ] || { echo "check-deps: not everything could be checked"; exit 2; }
