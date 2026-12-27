@@ -1060,6 +1060,28 @@ static void recipe_diff(const char *name)
 	free(old); free(newr); free(newd);
 }
 
+/* never in cig's package pool, each computer makes its own: the kernel (its hardware, its root
+ * partition, its keys) and the firmware (only the files it needs). scripts/publish-packages.sh */
+static bool own_make(const char *name)
+{
+	return !strcmp(name, "linux") || !strcmp(name, "linux-firmware");
+}
+
+/* those of going that have no finished package move to here: they are made on this computer,
+ * after the rest is in (a finished one, from a medium for example, is taken first) */
+static void split_own(struct strv *going, struct strv *here, bool fetch)
+{
+	struct strv rest = { 0 };
+	for (size_t i = 0; i < going->n; i++) {
+		const char *n = going->v[i], *f = plan_file(n);
+		if (own_make(n) && f && fetch)
+			prebuilt_get(n, f);
+		sv_push(own_make(n) && f && !is_file(f) ? here : &rest, n);
+	}
+	sv_free(going);
+	*going = rest;
+}
+
 /* the packages an update puts in, in order: changed ones, and ones new to this system */
 static void update_order(const struct strv *todo, bool compile, struct strv *going)
 {
@@ -1212,6 +1234,22 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	if (compile == YES && !*ROOT && !in_path("cc"))
 		die("compiling needs the build tools: smoke add -p build-tools");
 	use_prebuilt(compile == NO);
+	struct strv here = { 0 }, tools = { 0 };
+	bool cc = in_path("cc") || *ROOT;
+	if (compile == NO) {
+		struct strv look = { 0 };
+		for (size_t i = 0; i < going.n; i++)
+			sv_push(&look, going.v[i]);
+		split_own(&look, &here, false);
+		for (size_t i = 0; i < here.n; i++)
+			printf("  %s: made on this computer, there is no finished package of it (%s)\n", here.v[i],
+			       !strcmp(here.v[i], "linux") ? "compiled at the end: that takes a while"
+			                                   : "a download of about 600 MB, only the files for this computer are kept");
+		if (sv_has(&here, "linux") && !cc)
+			puts("  build-tools: only to compile it, removed afterwards");
+		sv_free(&look);
+		sv_free(&here);
+	}
 	char *q = xasprintf("Update %zu package(s)?", todo.n);
 	bool go = yes || ask_yn(q, false);
 	free(q);
@@ -1223,13 +1261,24 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 
 	/* 4. everything fetched, then dependencies first */
 	struct strv left = { 0 }, unneeded = { 0 };
-	if (compile == NO && !fetch_all(&going, yes)) {
-		puts("  nothing changed");
-		return 0;
-	}
-	if (compile == NO) {   /* again, with what the packages themselves say they need */
+	if (compile == NO) {
+		split_own(&going, &here, true);
+		if (sv_has(&here, "linux") && !cc) {   /* had before anything changes, like the rest */
+			struct strv bt = { 0 };
+			sv_push(&bt, "build-tools");
+			plan_more(&bt, false);
+			plan_order(&bt, false, false, &tools);
+			sv_free(&bt);
+		}
+		if (!fetch_all(&going, yes) || (tools.n && !fetch_all(&tools, yes))) {
+			puts("  nothing changed");
+			return 0;
+		}
+		/* again, with what the packages themselves say they need */
 		sv_free(&going);
+		sv_free(&here);
 		update_order(&todo, false, &going);
+		split_own(&going, &here, false);
 		claims_check(&going);
 	}
 	orphans(&left);
@@ -1242,6 +1291,11 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		install_pkg(going.v[i], inv_get(going.v[i]) ? "keep" : "dependency");
 	}
 	claims_coming(NULL, 0, false);
+	/* on the updated system, and last: if one cannot be made the rest is in, and smoke update goes on here */
+	if (here.n && tools.n)
+		install_pkg("build-tools", "build");
+	for (size_t i = 0; i < here.n; i++)
+		install_pkg(here.v[i], "keep");
 	pending_end();
 	alpine_setup(&going);
 	rollback_finished();
@@ -1252,7 +1306,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	for (size_t i = 0; i < unneeded.n; i++)
 		if (!sv_has(&left, unneeded.v[i]))
 			info("%s is no longer needed by anything (smoke autoremove removes it)", unneeded.v[i]);
-	sv_free(&left); sv_free(&unneeded); sv_free(&going);
+	sv_free(&left); sv_free(&unneeded); sv_free(&going); sv_free(&here); sv_free(&tools);
 	sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
 	/* a package that was not rebuilt may still need a library version an update replaced
 	 * (mesa needed libdisplay-info.so.2 after 0.4 brought .so.3): show it here, not at

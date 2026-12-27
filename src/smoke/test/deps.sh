@@ -314,6 +314,21 @@ new; so usr/lib/libh.so libh.so 'void trim(void){}'; cp "$T/r/usr/lib/libh.so" "
 mkdir -p "$T/r/etc"; echo /usr/lib/libe.so > "$T/r/etc/ld-musl-x86_64.preload"; elfp 'void trim(void); void _start(void){trim();}' -fPIE -pie "$T/h.so"
 ok "what is preloaded counts" 'grep -q "installed (explicit)" "$T/out" && ! grep -q "does not" "$T/out"'
 
+# the kernel and the firmware have no finished packages: update -p makes them here, last
+kern() { new; for x in linux linux-firmware zz; do pkg $x; done; s add -p -y linux; s add -p -y linux-firmware; s add -p -y zz
+         pkg linux version=2 nopool=1 "$1"; pkg linux-firmware version=2 nopool=1; pkg zz version=2 "$2"; : > "$T/var/log"; s update -p -y; st=$?; }
+at() { grep "^$1 " "$T/r/usr/pkg/INVENTORY" | cut -d' ' -f2; }
+kern "" ""
+ok "update -p: kernel and firmware are made here, after the rest" '[ $st = 0 ] && [ "$(at linux) $(at linux-firmware) $(at zz)" = "2-1 2-1 2-1" ] && grep "^build" "$T/var/log" | sort | tr "\n" , | grep -qx "build linux,build linux-firmware," && [ "$(grep -o "^==> [a-z-]* .*installed" "$T/out" | head -1 | cut -d" " -f2)" = zz ] && grep -q "linux: made on this computer" "$T/out" && [ ! -e "$T/r/usr/pkg/PENDING" ]'
+kern "" nopool=1
+ok "update -p: another without a finished package still stops, before anything is made" '[ $st = 1 ] && [ "$(at linux) $(at zz)" = "1-1 1-1" ] && ! grep -q "^build" "$T/var/log" && [ ! -e "$T/r/usr/pkg/PENDING" ]'
+kern broken=1 ""
+ok "update -p: the kernel cannot be made: the rest is in, and a note says so" '[ $st = 1 ] && [ "$(at linux) $(at zz)" = "1-1 2-1" ] && [ -e "$T/r/usr/pkg/PENDING" ]'
+pkg linux version=2 nopool=1; s update -p -y; st=$?
+ok "and the next update goes on there" '[ $st = 0 ] && [ "$(at linux) $(at linux-firmware)" = "2-1 2-1" ] && [ ! -e "$T/r/usr/pkg/PENDING" ]'
+kern "" ""; pkg linux version=3; s update -p -y; st=$?
+ok "update -p: a finished kernel is taken when there is one" '[ $st = 0 ] && [ "$(at linux)" = 3-1 ] && ! grep -q "^build linux$" <(tail -1 "$T/var/log")'
+
 new; s update --check; st=$?
 ok "update with nothing installed" '[ $st = 0 ]'
 

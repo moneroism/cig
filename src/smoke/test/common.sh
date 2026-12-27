@@ -9,11 +9,12 @@ fails=0 count=0
 
 cat > "$T/cigbuild" <<'CB'
 #!/bin/bash
-# the few cigbuild commands smoke uses, for recipes made of version, depends, files, broken
+# the few cigbuild commands smoke uses, for recipes made of version, depends, files, broken,
+# nopool (no finished package)
 set -euo pipefail
 cmd=$1 p=${2:-}
 r=$CIG_REPO/packages/$p/recipe
-load() { version=1 rel=1 depends= files="usr/share/$p" broken= pkgdepends= makedepends= linkdirs= copyfiles= nested=; [ -f "$r" ] || { echo "no recipe: $p" >&2; exit 1; }; . "$r"; f=$CIG_VAR/pkgs/$p-$version-$rel.tar.gz; }
+load() { version=1 rel=1 depends= files="usr/share/$p" broken= nopool= pkgdepends= makedepends= linkdirs= copyfiles= nested=; [ -f "$r" ] || { echo "no recipe: $p" >&2; exit 1; }; . "$r"; f=$CIG_VAR/pkgs/$p-$version-$rel.tar.gz; }
 case $cmd in
     pkgfile) load; echo "$f" ;;
     info) load; printf 'name:     %s\nversion:  %s-%s\ndepends:  %s\nsource:   \nsignature: -\n' "$p" "$version" "$rel" "${depends:--}" ;;
@@ -31,6 +32,7 @@ case $cmd in
     build|prebuilt)
         load; [ -f "$f" ] && exit 0
         echo "$cmd $p" >> "$CIG_VAR/log"
+        [ $cmd = build ] || [ -z "$nopool" ] || exit 1
         for x in ${nested:-}; do "$SMOKE_UNDER_TEST" install --as dependency "$x"; done   # like the real one
         [ -z "${powercut:-}" ] || kill -9 $PPID
         [ -z "$broken" ] || exit 1

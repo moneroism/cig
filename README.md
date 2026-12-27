@@ -463,9 +463,10 @@ signature by a key listed in `release-key`, and never when it is older than what
 Coming from 0.6.1 or older to 0.7.0, run `smoke update` twice: the first run updates only smoke, the second
 the rest (it says so; why: docs/smoke.md, "Updates").
 
-With finished packages (`smoke update -p`) smoke stops, before it changes anything, when a new version is made
-for each computer: the kernel, and `linux-firmware` (only the files this computer needs). It names them:
-`smoke add -c linux linux-firmware` makes them here (the kernel takes a while), then `smoke update -p` again.
+With finished packages (`smoke update -p`) two are still made on your computer, because each computer has its own: the kernel,
+which is compiled, and `linux-firmware` (a large download; only the files this computer needs are kept). smoke says so before
+it asks. They come last, after everything else is updated; the build tools for the kernel are removed again. If the kernel cannot
+be made, the rest stays updated, the old kernel goes on starting, and `smoke update -p` continues there.
 
 The developer signs with `CIG_SIGNING_KEY=<fingerprint> scripts/sign-release.sh
 cig-<version>.iso` (the key must be listed in `release-key` with its public half in
