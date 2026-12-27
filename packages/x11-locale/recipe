@@ -1,0 +1,28 @@
+# x11-locale - what dead keys and the Compose key write (´ and e: é), for the desktops' keyboard library (libxkbcommon).
+# Only these tables from X11's library: nothing of X11 is compiled or installed
+name=x11-locale
+version=1.8.14
+license="MIT"
+source="https://www.x.org/releases/individual/lib/libX11-$version.tar.xz"
+signature="https://www.x.org/releases/individual/lib/libX11-$version.tar.xz.sig"
+keys="3AB285232C46AE43D8E192F4DAB0F78EA6E7E2D2"
+sha256="bbc78c46217174655c2b32b138ad119f3ac15f50808b4d0b3a2677a4b1afc950"
+style=custom
+do_build() {   # as nls/Makefile.am does: the C preprocessor, then sed; in .dir and .alias each name with and without its colon
+    local f
+    cd nls
+    for f in compose.dir locale.dir locale.alias *.UTF-8/Compose.pre; do
+        f=${f%.pre}
+        ${CC:-cc} -E -undef -traditional -x c - < "$f.pre" | sed -e '/^# *[0-9][0-9]*  *.*$/d' -e '/^#line  *[0-9]/d' \
+            -e 's/^\([ \t]*\)XCOMM$/\1#/' -e 's/^\([ \t]*\)XCOMM\([^a-zA-Z0-9_]\)/\1#\2/' -e '/^$/d' > "$f"
+    done
+    for f in compose.dir locale.dir locale.alias; do
+        { sed -e '/^[^#][^ \t]*:/s/://' -e '/^[^#].*[ \t].*:/d' "$f"; cat "$f"; } > "$f.both"
+    done
+}
+do_install() {
+    local f d="$DEST/usr/share/X11/locale"
+    cd nls
+    for f in compose.dir locale.dir locale.alias; do install -D -m 644 "$f.both" "$d/$f"; done
+    for f in *.UTF-8/Compose; do install -D -m 644 "$f" "$d/$f"; done
+}
