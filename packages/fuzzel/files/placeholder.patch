@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# fuzzel 1.15.1 crashes with placeholder= when fcft is built without text-run shaping (as cig's is, no HarfBuzz):
+# the glyphs' array was sized for the empty input and read at the placeholder's length. The placeholder takes the
+# input's place before the array is made.
+--- a/render.c
++++ b/render.c
+@@ -851,6 +851,11 @@
+          render->conf->colors.selection.a == 1.)
+         ? render->subpixel : FCFT_SUBPIXEL_NONE;
+ 
++    if (use_placeholder) {
++        ptext = prompt_placeholder(prompt);
++        text_len = c32len(ptext);
++    }
++
+     const struct fcft_glyph *input_glyphs[text_len];
+     long input_kerning[text_len];
+ 
+@@ -867,11 +872,6 @@
+         }
+     }
+ 
+-    if (use_placeholder) {
+-        ptext = prompt_placeholder(prompt);
+-        text_len = c32len(ptext);
+-    }
+-
+     int x = render->border_size + render->x_margin;
+     int y = render->border_size + render->y_margin + render_baseline(render) + render->message_height;
+ 
