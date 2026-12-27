@@ -580,6 +580,18 @@ tested in VMs: `screens.py`, `live.py`)
   tool (NTFS: ntfsresize, ext4: resize2fs, Btrfs; XFS cannot shrink), a check before, and a way through a power
   failure in the middle; BitLocker and LUKS cannot be done from outside. Until then the other system does it.
 
+**Before 0.7.0 is released** (checked 2026-12-27)
+- [ ] every package at its newest version (LLVM and Node.js are being built)
+- [ ] a decision on Python: 3.13 is the last series with GPG-signed releases, but gets its fixes later than 3.14, and it is no
+  longer only a build tool: kitty runs on it
+- [ ] the pool's index with an expiry date (planned in the same review)
+- [ ] fuzzing: ten targets, an hour or more each; short runs so far (one harmless finding, fixed)
+- [ ] cig's own programs under AddressSanitizer, box.c first; shellcheck over the scripts
+- [ ] a final ISO, with the live system chosen by the recipes, and all tests on it without a build beside them
+- [ ] dwl, GNOME and Plasma installed alone from that ISO; the update from 0.6.1 once more
+- [ ] real hardware: graphics card, WiFi, battery, brightness, suspend, a Flatpak call with microphone
+- [ ] the code review (bugs, security, scripts that can go, speed), as the last step before the release
+
 ### Phase 7 – Code quality – begun
 
 After everything is running:
@@ -591,7 +603,9 @@ After everything is running:
 - additional hardening flags where they don't break software
   (`-fstack-clash-protection`, `-fcf-protection`, `-ftrivial-auto-var-init=zero`)
 - static analysis of cig's own code (shellcheck for the scripts)
-- memory leak and fuzz testing of the parts exposed to input (network, file parsers)
+- memory leak and fuzz testing of the parts exposed to input (network, file parsers): `test/fuzz`, since 2026-12-27 ten
+  targets for everything the installer, smoke and pledge read from outside; GCC's analyzer over all C code: 16 reports, read
+  one by one, none a fault
 
 **Exit criteria:** every package has a recorded sanitizer/strict-flags result.
 
