@@ -5,12 +5,22 @@
 # first (Flatpak's puts its apps into the menus). tty2 stays a console. Not when the boot audit found
 # problems: they are shown first (cig-audit.sh), and the desktop is started by typing its command.
 # Remove /etc/cig/session to turn it off. A graphical login (SDDM, with Plasma) has its own choice.
+# When the desktop ended right after the last login (no 3D driver, a mistake in its settings), its messages
+# are shown and this login stays a console: otherwise there would only be the login prompt again.
 # With dbus installed the session has a D-Bus session bus, which ends with it: some desktop programs
 # do not start without one. A program from Alpine may have brought Alpine's D-Bus: then that one.
 if [ -z "${WAYLAND_DISPLAY:-}${XDG_SESSION_DESKTOP:-}" ] && [ -r /etc/cig/session ] && [ ! -f /run/cig/audit-problems ] &&
    [ "$(tty 2>/dev/null)" = /dev/tty1 ]; then
     _s=$(grep -v '^#' /etc/cig/session | head -n 1)
-    if [ -n "$_s" ] && command -v "$_s" >/dev/null; then
+    _d=${XDG_RUNTIME_DIR:-} _t=-1
+    [ -z "$_d" ] || [ ! -e "$_d/session.start" ] || _t=$(($(date +%s) - $(date -r "$_d/session.start" +%s)))
+    if [ "$_t" -ge 0 ] && [ "$_t" -lt 30 ] && [ -s "$_d/session.log" ]; then
+        rm -f "$_d/session.start"
+        printf '\nThe desktop (%s) ended right after it started. Its last messages:\n\n' "$_s"
+        grep -iE 'error|fail|cannot|could not|unable' "$_d/session.log" | tail -n 8 | cut -c 1-300
+        printf '\nAll of them: %s\nThis login is a console. "exit" and log in again to try once more. Which desktop\nstarts is set in /etc/cig/session.\n\n' "$_d/session.log"
+    elif [ -n "$_s" ] && command -v "$_s" >/dev/null; then
+        [ -z "$_d" ] || : > "$_d/session.start"
         set -- "$_s"
         # its keys, in a terminal, at this user's first login only
         _k=${_s#start}; _k=/usr/share/cig/shortcuts/${_k#-} _o=${XDG_STATE_HOME:-$HOME/.local/state}/cig/keys-shown
@@ -26,5 +36,5 @@ if [ -z "${WAYLAND_DISPLAY:-}${XDG_SESSION_DESKTOP:-}" ] && [ -r /etc/cig/sessio
         unset _a
         if [ -n "${XDG_RUNTIME_DIR:-}" ]; then exec "$@" 2> "$XDG_RUNTIME_DIR/session.log"; else exec "$@"; fi
     fi
-    unset _s
+    unset _s _d _t
 fi
