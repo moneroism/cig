@@ -681,7 +681,7 @@ alpine_import() {
     done
     loader=/lib/alpine/lib/ld.so
     if [ -n "$ALPINE_APART" ] && alpine_top "$P"; then
-        while extra=$(alpine_extras | head -n1); [ -n "$extra" ]; do   # one may bring the next
+        while extra=$(alpine_extras | sed -n 1p); [ -n "$extra" ]; do   # one may bring the next
             alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
         done
     fi
@@ -749,7 +749,7 @@ alpine_set() {
     ALPINE_DONE=" " ALPINE_APART=$apart ALPINE_DEPS=()
     [ -z "$apart" ] || apart_loader_recipe
     for p in $list; do alpine_import "$p"; deps="$deps $(alpine_name "$p")"; done
-    while [ -n "$apart" ] && extra=$(alpine_extras | head -n1) && [ -n "$extra" ]; do
+    while [ -n "$apart" ] && extra=$(alpine_extras | sed -n 1p) && [ -n "$extra" ]; do
         alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
     done
     deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')

@@ -202,6 +202,20 @@ set_of() (
     alpine_read set-desk && cd "$CIG_VAR/local/packages" && for r in alpine-*; do echo "$r $(sed -n 's/^depends="\(.*\)"/\1/p' $r/recipe) $(grep -c apart_programs $r/recipe || true);"; done | tr -d '\n'
 )
 is "a set, and a program of it" "$(set_of)" "alpine-app-flib musl alpine-app-loader 0;alpine-app-shell musl alpine-app-loader alpine-files 0;alpine-files musl alpine-app-loader alpine-app-flib 1;alpine-set-desk alpine-app-shell alpine-files 0;"
+# what Alpine adds by itself to a set (install_if): the first of a long list, whose end nobody waits for. head closed
+# the pipe, pipefail made that a failure, and a set lost some of its packages, depending on the moment
+set_extra() (
+    set -euo pipefail; CIG_VAR=$T/xset SMOKE_ROOT=$T/xsetr ALPINE_REPOS=main ALPINE_BRANCH=v0 CIG_REPO=$T/xsetrepo
+    mkdir -p "$CIG_REPO/packages" "$CIG_VAR/sources" "$CIG_VAR/alpine/v0/main" "$SMOKE_ROOT/usr/pkg"
+    echo "bare flib" > "$CIG_REPO/alpine-sets"
+    c="A:x86_64\nC:Q1abcd=\nL:MIT\nT:x"
+    { printf "P:flib\nV:1-r0\n$c\n\nP:first\nV:1-r0\n$c\ni:flib\n\nP:second\nV:1-r0\n$c\ni:first flib\n\n"; seq 1 9000 | sed 's/.*/P:unwanted-&\ni:nothing\n/'; } > "$CIG_VAR/alpine/v0/main/APKINDEX"
+    alpine_index() { ALPINE_IDX=$CIG_VAR/alpine/v0/$1/APKINDEX; }; fetch() { echo "$1" > "$2"; }; alpine_unpack() { :; }; info() { :; }
+    apart_loader_recipe() { :; }; alpine_settle() { :; }
+    eval "real_$(declare -f alpine_extras)"; alpine_extras() { local x; x=$(real_alpine_extras); [ -z "$x" ] || { echo "$x"; seq 1 40000; }; }
+    alpine_read set-bare && sed -n 's/^depends="\(.*\)"/\1/p' "$CIG_VAR/local/packages/alpine-set-bare/recipe"
+)
+is "a set, with what Alpine adds by itself" "$(set_extra)" "alpine-app-flib alpine-app-first alpine-app-second"
 # a "system" set: in the usual places, no loader of its own, no caches for desktops; Flatpak behind pledge
 sys_set() (
     set -euo pipefail; CIG_VAR=$T/sset SMOKE_ROOT=$T/ssetr ALPINE_REPOS=main ALPINE_BRANCH=v0 CIG_REPO=$T/ssetrepo
