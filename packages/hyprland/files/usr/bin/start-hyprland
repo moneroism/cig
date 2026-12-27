@@ -6,6 +6,9 @@ A=/usr/lib/alpine
 [ -n "${XDG_RUNTIME_DIR:-}" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 [ -d "$XDG_RUNTIME_DIR" ] || { echo "no $XDG_RUNTIME_DIR - reboot once so rc.init creates it"; exit 1; }
 export LD_LIBRARY_PATH=/usr/lib/cig/hyprland   # only libudev-zero, which cig's own programs use too
+# without a graphics driver (a virtual machine) Mesa draws in threads that Hyprland does not wait for: parts of
+# the old picture stayed. 0: drawn by the caller. Nothing else reads this
+export LP_NUM_THREADS=${LP_NUM_THREADS:-0}
 # "Hyprland <options>": the program itself (upstream's starter below asks it for its version by this name)
 case "$0:$#" in *start-hyprland:*|*:0) ;; *) exec $A/bin/Hyprland "$@" ;; esac
 # sound for the session when PipeWire is installed; it stops with Hyprland
