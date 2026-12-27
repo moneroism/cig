@@ -16,8 +16,14 @@ pw=
 if command -v pipewire-launcher >/dev/null; then
     pipewire-launcher & pw=$!
 fi
+# a session bus when dbus is installed, unless the login (profile.d/zz-cig-session.sh) already started it
+bus=
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then :
+elif command -v dbus-run-session >/dev/null; then bus="dbus-run-session --"
+elif [ -x $A/bin/dbus-run-session ] && [ -x $A/bin/dbus-daemon ]; then bus="$A/bin/dbus-run-session --dbus-daemon=$A/bin/dbus-daemon --"
+fi
 # upstream's own starter: after a crash it comes back in a safe mode
-$A/bin/start-hyprland --path $A/bin/Hyprland "$@"
+$bus $A/bin/start-hyprland --path $A/bin/Hyprland "$@"
 status=$?
 [ -z "$pw" ] || kill "$pw" 2>/dev/null
 exit $status
