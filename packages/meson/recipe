@@ -1,11 +1,11 @@
 # meson - build system (installed as a plain Python package, no pip)
 name=meson
-version=1.13.0
+version=1.13.1
 license="Apache-2.0"
 source="https://github.com/mesonbuild/meson/releases/download/$version/meson-$version.tar.gz"
 signature="https://github.com/mesonbuild/meson/releases/download/$version/meson-$version.tar.gz.asc"
-keys="19E2D6D9B46D8DAA6288F877C24E631BABB1FE70"
-sha256="9c689a80a73bd51d98868f463f3554a64e4def838a609c2bfd223f048b0c2d02"
+keys="19E2D6D9B46D8DAA6288F877C24E631BABB1FE70 BD27B07A5EF45C2ADAF70E0484818A6819AF4A9B"
+sha256="5d9174368bcbd90902a8283311ac28f8d8a4aca7e0a01a8da4d547917add3cf2"
 depends="python samurai"
 style=custom
 do_build() { :; }
