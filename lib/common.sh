@@ -447,6 +447,8 @@ pkg_build() {   # pkg_build <pkg> [<split package>]: the second one: build for i
         for d in $depends; do
             case " $split " in *" $d "*) continue ;; esac   # comes out of this very build
             case "$d" in alpine-*) continue ;; esac   # programs, only to run: nothing is compiled against them
+            # and so is what cig puts on top of a set of Alpine's (flatpak, which flatpak-portals needs)
+            ! grep -qs '^depends=.*alpine-set-' "$CIG_REPO/packages/$d/recipe" || continue
             SMOKE_ROOT= "$SMOKE" installed "$d" || SMOKE_ROOT= "$SMOKE" install --as dependency "$d"
         done
         for d in $makedepends; do
