@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 moneroism
 # The desktop chosen in the installer starts by itself after logging in on tty1: /etc/cig/session
-# holds its command (startdwl, sway, labwc). zz: it never returns, so the other scripts here come
+# holds its command (startdwl, sway, labwc, start-hyprland). zz: it never returns, so the other scripts here come
 # first (Flatpak's puts its apps into the menus). tty2 stays a console. Not when the boot audit found
 # problems: they are shown first (cig-audit.sh), and the desktop is started by typing its command.
 # Remove /etc/cig/session to turn it off. A graphical login (SDDM, with Plasma) has its own choice.
@@ -11,9 +11,9 @@ if [ -z "${WAYLAND_DISPLAY:-}${XDG_SESSION_DESKTOP:-}" ] && [ -r /etc/cig/sessio
    [ "$(tty 2>/dev/null)" = /dev/tty1 ]; then
     _s=$(grep -v '^#' /etc/cig/session | head -n 1)
     if [ -n "$_s" ] && command -v "$_s" >/dev/null; then
-        # dwl, sway and labwc start empty and say nothing: their keys, in a terminal, at a user's first
+        # dwl, sway, labwc and Hyprland start empty and say nothing: their keys, in a terminal, at a user's first
         # login only. foot can open when the desktop's socket is there
-        _k=/usr/share/doc/cig/keys/${_s#start} _o=${XDG_STATE_HOME:-$HOME/.local/state}/cig/keys-shown
+        _k=${_s#start}; _k=/usr/share/cig/shortcuts/${_k#-} _o=${XDG_STATE_HOME:-$HOME/.local/state}/cig/keys-shown
         if [ -r "$_k" ] && [ ! -e "$_o" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && command -v foot >/dev/null; then
             (
                 for _n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do

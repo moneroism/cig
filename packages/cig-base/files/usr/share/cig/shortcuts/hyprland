@@ -1,0 +1,13 @@
+Hyprland's keys (Super is the Windows key):
+
+  Super+q             open a terminal
+  Super+r             start a program: type its name, Enter (package fuzzel or wmenu)
+  Super+arrow         go to another window
+  Super+left button   move a window (right button: change its size)
+  Super+c             close this window
+  Super+1 ... Super+9 another workspace (with Shift: move the window there)
+  Super+m             leave the desktop
+
+  Ctrl+Alt+F2         a text console, whatever the desktop does (Ctrl+Alt+F1: back)
+
+These are its default keys; your own settings may have changed them.

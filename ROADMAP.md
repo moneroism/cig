@@ -530,6 +530,10 @@ never ticked by default, in a Privacy category of the installer's component scre
 installed. `packages/flatpak-portals`, separate: file dialogs, links and screen sharing (asked each time) without setuid
 root. Open: a real call, Plasma's own portals.
 
+**0.7.0: Hyprland as an option** (developer, 2026-12-26; `packages/hyprland`, [`docs/hyprland.md`](docs/hyprland.md))
+- Alpine's build with Alpine's Mesa, apart from cig's files; its own default settings with cig's terminal and launcher.
+  Open: a real graphics card (tried in a VM, which draws in software).
+
 **0.7.0: KDE Plasma as an option** (developer, 2026-12-25/26; `packages/plasma`, `packages/elogind`,
 `alpine-sets`, [`docs/plasma.md`](docs/plasma.md))
 - Alpine's build, apart from cig's files; elogind built by cig; PAM, polkit and SDDM only with Plasma.

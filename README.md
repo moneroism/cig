@@ -27,7 +27,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 |---|---|
 | **Base** | musl, BusyBox, sinit (PID 1, ~100 lines) + BusyBox runit, mdev, no systemd / udev / logind / X11 |
 | **Kernel** | linux-hardened 6.18 LTS, configured for the machine it runs on, signed modules, lockdown, booted by EFISTUB |
-| **Desktop** | Wayland: dwl + foot by default; sway, labwc, Chromium, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
+| **Desktop** | Wayland: dwl + foot by default; sway, labwc, Hyprland, Chromium, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
@@ -110,7 +110,7 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
 | Admin | doas, for members of `wheel` (the only setuid program; the optional swaylock is one too, to check the password). `/etc/doas.conf` says `persist`: after a password the same terminal is not asked again for five minutes – a choice for usability; remove the word to be asked every time. `poweroff` and `reboot` need no password for `wheel` (two `nopass` rules there). `sudo` (optional component `doas-sudo`) runs doas, translating `-u`, `-n`, `-s`, `-i`, `-k`, `-v` |
 | Packages | `cigbuild` builds, `smoke` installs: every package in its own folder under `/usr/pkg` |
 | TLS | OpenSSL 3.5 LTS |
-| Desktop | Wayland: dwl, foot (sway, labwc optional). GPU drivers from Mesa without LLVM for the detected GPU (AMD: RADV + Zink; Intel: Iris + ANV), otherwise CPU rendering (pixman). No X11. |
+| Desktop | Wayland: dwl, foot (sway, labwc optional; Hyprland with Alpine's Mesa, `docs/hyprland.md`). GPU drivers from Mesa without LLVM for the detected GPU (AMD: RADV + Zink; Intel: Iris + ANV), otherwise CPU rendering (pixman). No X11. |
 | D-Bus | only with optional components that cannot work without it, all off by default: Bluetooth (BlueZ), the iwd WiFi daemon and the mako notification daemon (a session bus; the desktop starts one at login when `dbus`, or a program from Alpine that uses it, is installed); the system bus service runs only with BlueZ or iwd. Without BlueZ the Bluetooth drivers stay unloaded too (`cig-modload`; BlueZ installed later loads them when its service starts). PipeWire's Bluetooth audio is its own optional component (`pipewire-bluetooth`) for the same reason |
 | Sound | ALSA; PipeWire optional (off by default): WirePlumber, PulseAudio and ALSA compatibility, started per desktop session by `pipewire-launcher` (no systemd user units, no D-Bus); with it installed, ALSA programs play through PipeWire, so they need a running session |
 | Time | chrony with NTS (authenticated) to Netnod and PTB; Cloudflare only if neither answers within 60 s. Optional: off, no time server sees the machine |
@@ -522,9 +522,9 @@ That is dwl, the default desktop: it starts empty, and nothing on it says how to
 | Alt+1 … Alt+9 | another workspace (with Shift: move the window there) |
 | Alt+Shift+q | leave the desktop |
 
-These are dwl's own defaults. In sway and labwc Super+Enter opens a terminal (Super is the Windows key).
-At the first login a terminal opens with these keys by itself; the lists for dwl, sway and labwc are text
-files in `/usr/share/doc/cig/keys`. Ctrl+Alt+F2 is a text console with a login of its own, whatever
+These are dwl's own defaults. In sway and labwc Super+Enter opens a terminal, in Hyprland Super+q (Super is the Windows key).
+At the first login a terminal opens with these keys by itself; the lists for dwl, sway, labwc and Hyprland are text
+files in `/usr/share/cig/shortcuts`. Ctrl+Alt+F2 is a text console with a login of its own, whatever
 the desktop does.
 
 ### No network after booting

@@ -11,6 +11,7 @@
 flatpak flatpak system
 flatpak-portals xdg-desktop-portal
 flatpak-portals xdg-desktop-portal-gtk
+hyprland hyprland
 plasma plasma-desktop
 plasma breeze
 plasma kquickcharts

@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# start-hyprland - start a Hyprland session from a tty, as your normal user
+A=/usr/lib/alpine
+[ -n "${XDG_RUNTIME_DIR:-}" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+[ -d "$XDG_RUNTIME_DIR" ] || { echo "no $XDG_RUNTIME_DIR - reboot once so rc.init creates it"; exit 1; }
+export LD_LIBRARY_PATH=/usr/lib/cig/hyprland   # only libudev-zero, which cig's own programs use too
+# "Hyprland <options>": the program itself (upstream's starter below asks it for its version by this name)
+case "$0:$#" in *start-hyprland:*|*:0) ;; *) exec $A/bin/Hyprland "$@" ;; esac
+# sound for the session when PipeWire is installed; it stops with Hyprland
+pw=
+if command -v pipewire-launcher >/dev/null; then
+    pipewire-launcher & pw=$!
+fi
+# upstream's own starter: after a crash it comes back in a safe mode
+$A/bin/start-hyprland --path $A/bin/Hyprland "$@"
+status=$?
+[ -z "$pw" ] || kill "$pw" 2>/dev/null
+exit $status

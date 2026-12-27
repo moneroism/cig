@@ -1,0 +1,30 @@
+# hyprland - tiling Wayland compositor with animations
+# Alpine's build with Alpine's Mesa (alpine-set-hyprland: alpine-sets, docs/alpine.md): it draws only with
+# OpenGL. This package holds what cig adds: how it starts, and its settings where Alpine's cannot work here
+name=hyprland
+version=1
+license="GPL-3.0-or-later"
+source=""
+depends="seatd libudev-zero alpine-set-hyprland"
+group="desktop"
+# the command the installer may start after login on tty1 (/etc/cig/session)
+session=start-hyprland
+config_files="etc/xdg/hypr/hyprland.conf"
+style=custom
+do_build() { :; }
+do_install() {
+    cp -R "$PKGDIR/files/etc" "$PKGDIR/files/usr" "$DEST/"
+    chmod 755 "$DEST/usr/bin/start-hyprland"
+    # the other names it is started by
+    ln -s start-hyprland "$DEST/usr/bin/Hyprland"
+    ln -s start-hyprland "$DEST/usr/bin/hyprland"
+    ln -s /usr/lib/alpine/bin/hyprctl "$DEST/usr/bin/hyprctl"
+    # the one library of cig's it gets: without udev Alpine's finds no screen and no keyboard
+    mkdir -p "$DEST/usr/lib/cig/hyprland"
+    ln -s /usr/lib/libudev.so.1 "$DEST/usr/lib/cig/hyprland/libudev.so.1"
+}
+post_install() {
+    # the seat daemon it needs (/etc/sv/seatd, from cig-base), as dwl and sway do
+    mkdir -p /etc/service
+    [ -e /etc/service/seatd ] || ln -s /etc/sv/seatd /etc/service/seatd
+}
