@@ -194,7 +194,8 @@ void zone_screen(struct state *s)
 	if (*s->zone)
 		snprintf(had, sizeof(had), "%s", utc ? "" : s->zone);
 	else
-		snprintf(had, sizeof(had), "%s", found && zone_ok(found) ? found : "");
+		/* UTC is a line of its own, and what a system has that never asked */
+		snprintf(had, sizeof(had), "%s", found && zone_ok(found) && !strstr(found, "UTC") ? found : "");
 	const char *items[4], *values[4];
 	int n = 0, sel = utc ? 2 : 0, first = !*had;
 	if (*had) {
