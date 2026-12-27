@@ -5,6 +5,7 @@
 # installed. Go's sources are not GPG-signed: pinned (each checksum matches go.dev's list).
 name=go
 version=1.27.5
+rel=2
 _chain="1.17.13 1.20.14 1.22.12 1.24.13"
 license="BSD-3-Clause"
 source="https://dl.google.com/go/go1.4-bootstrap-20171003.tar.gz
@@ -47,6 +48,8 @@ do_install() {
     mkdir -p "$DEST/usr/lib/go" "$DEST/usr/bin"
     cp -a "$g/bin" "$g/pkg" "$g/src" "$g/lib" "$g/misc" "$g/go.env" "$g/VERSION" "$DEST/usr/lib/go/"
     rm -rf "$DEST/usr/lib/go/pkg/obj" "$DEST/usr/lib/go/pkg/bootstrap"
+    # only for Go's own tests, and damaged on purpose: smoke audit took one for a broken library
+    find "$DEST/usr/lib/go/src" -name testdata -type d -prune -exec rm -rf {} +
     ln -s ../lib/go/bin/go "$DEST/usr/bin/go"
     ln -s ../lib/go/bin/gofmt "$DEST/usr/bin/gofmt"
 }
