@@ -534,6 +534,10 @@ root. Open: a real call, Plasma's own portals.
 - Alpine's build with Alpine's Mesa, apart from cig's files; its own default settings with cig's terminal and launcher.
   Open: a real graphics card (tried in a VM, which draws in software).
 
+**0.7.0: Alacritty next to kitty** (developer, 2026-12-26; `packages/alacritty`)
+- Both optional, foot stays the default. They draw with the graphics card, for which cig's Mesa has AMD's and Intel's
+  drivers only: the installer says so. Open: a real graphics card.
+
 **0.7.0: KDE Plasma as an option** (developer, 2026-12-25/26; `packages/plasma`, `packages/elogind`,
 `alpine-sets`, [`docs/plasma.md`](docs/plasma.md))
 - Alpine's build, apart from cig's files; elogind built by cig; PAM, polkit and SDDM only with Plasma.

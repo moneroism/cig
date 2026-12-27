@@ -27,7 +27,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 |---|---|
 | **Base** | musl, BusyBox, sinit (PID 1, ~100 lines) + BusyBox runit, mdev, no systemd / udev / logind / X11 |
 | **Kernel** | linux-hardened 6.18 LTS, configured for the machine it runs on, signed modules, lockdown, booted by EFISTUB |
-| **Desktop** | Wayland: dwl + foot by default; sway, labwc, Hyprland, Chromium, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
+| **Desktop** | Wayland: dwl + foot by default; sway, labwc, Hyprland, Alacritty, kitty, Chromium, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
