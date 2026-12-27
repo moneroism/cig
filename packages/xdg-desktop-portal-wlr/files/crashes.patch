@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# Two crashes of xdg-desktop-portal-wlr 0.9.0.
+# 1. Without a Mesa driver for the graphics card (a virtual machine, cards cig's Mesa does not know)
+#    gbm_create_device() gives nothing, and the formats for the card's memory were still counted with it. Only where
+#    the desktop names the card (Hyprland). Ordinary memory then, as when allocating fails later.
+# 2. At the end of a session whose app was slow to give its pictures back, the timer that waits for one was freed
+#    with all the session's timers, and once more when the stream stopped.
+--- a/src/screencast/ext_image_copy.c
++++ b/src/screencast/ext_image_copy.c
+@@ -134,6 +134,10 @@
+ 	if (xdpw_buffer_constraints_move(&cast->current_constraints, &cast->pending_constraints)) {
+ 		logprint(DEBUG, "ext: buffer constraints changed");
+ 		xdpw_gbm_device_update(cast);
++		if (!cast->ctx->gbm) {
++			logprint(WARN, "ext: no gbm device. Falling back to shm");
++			cast->avoid_dmabufs = true;
++		}
+ 		pwr_update_stream_param(cast);
+ 		return;
+ 	}
+--- a/src/screencast/screencast.c
++++ b/src/screencast/screencast.c
+@@ -93,6 +93,7 @@
+ 			xdpw_destroy_timer(timer);
+ 		}
+ 	}
++	cast->process_retry = NULL; // one of them
+ 	struct xdpw_session *sess, *stmp;
+ 	wl_list_for_each_safe(sess, stmp, &cast->ctx->state->xdpw_sessions, link) {
+ 		if (sess->screencast_data.screencast_instance == cast) {

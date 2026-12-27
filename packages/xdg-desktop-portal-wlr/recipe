@@ -4,6 +4,7 @@
 # asking (VM, 2026-12-27). Fixed in 0.8.5
 name=xdg-desktop-portal-wlr
 version=0.9.0
+rel=2
 _inih=63
 license="MIT AND BSD-3-Clause"
 # inih reads its settings: one file, compiled in
@@ -18,6 +19,7 @@ style=meson
 wrksrc="xdg-desktop-portal-wlr-$version"
 meson_args="-Dsd-bus-provider=basu -Dsystemd=disabled -Dman-pages=disabled"
 pre_build() {
+    patch -p1 < "$PKGDIR/files/crashes.patch"   # two crashes (0.9.0; cig's own fixes)
     mkdir inih && cp "$WORK/src/inih-r$_inih/ini.c" "$WORK/src/inih-r$_inih/ini.h" inih/
     sed -i "s,^iniparser = dependency('inih')\$,iniparser = declare_dependency(sources: 'inih/ini.c'\, include_directories: 'inih')," meson.build
     grep -q "^iniparser = declare_dependency" meson.build || die "xdg-desktop-portal-wlr: meson.build changed: check inih"
