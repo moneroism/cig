@@ -333,7 +333,9 @@ apart_place() {
             *) [ ! -e "${l%/*}/$t" ] && [ ! -L "${l%/*}/$t" ] || continue
                t=$(dirname "${l#"$from"}")/$t ;;
         esac
-        ln -sfn "$(_apart_path "$t")" "$l"
+        t=$(_apart_path "$t")
+        # /sbin/udevadm -> /bin/udevadm: one folder here, and the link would take the program's place
+        if [ "$t" = "$(_apart_path "${l#"$from"}")" ]; then rm "$l"; else ln -sfn "$t" "$l"; fi
     done < <(find "$from" -type l)
     # a package for both Qt 6 and Qt 5: the second half stays out, its libraries are not here
     if grep -rqF libQt6Core.so.6 "$from"; then
