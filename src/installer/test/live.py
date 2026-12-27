@@ -423,6 +423,10 @@ def custom(t, d, way="By hand"):
     t.open("Disk")
     t.pick(d)
     t.pick(way)
+    if way == "By hand":        # not the layout chosen on the way here (Installer.required)
+        t.wait_for("Add a partition", 20)
+        t.pick("Reload from disk")
+        t.see("Add a partition")
 
 
 @case(64, "custom: / tried on another system's partition and moved away: its data stays, as the kept /home")
@@ -866,6 +870,7 @@ def disk_cases(job):
         if r == 0:
             try:
                 sh("rm -f %s*" % LOG)
+                Installer.disk = DISK[size or 40]   # the required disk step, where a case leaves it open
                 f(DISK[size or 40])
             except Exception as e:
                 why = str(e) if isinstance(e, Failed) else traceback.format_exc()

@@ -546,10 +546,10 @@ root. Open: a real call, Plasma's own portals.
   (brightness keys, battery, suspend), sway and labwc started from SDDM.
 
 **0.7.0: the installer forgives accidents** (developer's request 2026-12-24; built, `src/installer/skipped.c`,
-screens tested in demo mode in the dev VM; not yet in a real install)
+tested in VMs: `screens.py`, `live.py`)
 - Leaving an important step unfinished asks once: what was skipped, what follows from it,
   `[ Go back ] [ Continue anyway ]`. Going back keeps everything entered.
-- Three kinds of steps: required (disk, user and password: Install refuses without them, as today),
+- Three kinds of steps: required (disk, user and password, time zone: they cannot be skipped; developer 2026-12-27),
   important (asked about once; decided 2026-12-24: no WiFi network on a computer with a WiFi card and no
   cable, firmware of a detected device unticked, no desktop chosen, a section left with Esc),
   optional (never asked about: Alpine packages, libre-meter, the build choices).

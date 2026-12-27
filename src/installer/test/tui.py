@@ -142,6 +142,8 @@ class Screen:
 class Installer:
     """cig-install on its pseudo terminal; every method leaves the screen settled"""
 
+    disk = None   # the disk a case gets that does not choose one itself
+
     def __init__(self, program, rows=40, cols=200, args=(), env=None):
         self.s, self.log, self.code = Screen(rows, cols), [], None
         self.pid, self.fd = pty.fork()
@@ -262,15 +264,38 @@ class Installer:
         self.key("enter")
 
     def menu(self):
-        """Esc to the main menu, "Continue anyway" on the way"""
-        for _ in range(30):
+        """Esc to the main menu: the required steps done on the way, "Continue anyway" at the others"""
+        for _ in range(40):
             if "choose a section, Install" in self.text():
                 return
-            if "Continue anyway" in self.text():
+            if "This step is required" in self.text():
+                self.required()
+            elif "Continue anyway" in self.text():
                 self.pick("Continue anyway")
             else:
                 self.key("esc")
         self.fail("the main menu does not come")
+
+    def required(self):
+        """a required step a case left open, with ordinary answers"""
+        t = self.text()
+        self.pick("Go back to it")
+        if "without a disk" in t:
+            self.pick(self.disk)
+            self.pick("Erase the disk")
+            self.pick("Yes")
+            self.enter("20")
+            self.pick("None")
+            self.pick("Use this layout")
+            if "Which system starts" in self.text():   # another disk has one
+                self.pick("cig")
+                self.pick("Yes")
+        elif "a user name" in t:
+            for x in ("cig", "ann", "secret-1", "secret-1"):
+                self.enter(x)
+            self.pick("locked")
+        else:
+            self.pick("UTC")
 
     def open(self, section):
         self.menu()

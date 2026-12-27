@@ -225,14 +225,97 @@ def _(t):
     in_menu_shows(t, "Identity", "host other", "user ann")
 
 
-@case("Install without a user name says what is missing")
+# ---------------- the required steps ----------------
+
+@case("disk, user and time zone cannot be skipped")
 def _(t):
-    auto(t)
-    t.menu()
-    t.pick("Install ")
-    t.see("user name and password")
-    t.key("enter")
+    t.see("Choose the disk")
+    for _i in range(3):
+        t.key("esc")
+        t.see("This step is required", "Quit the installer")
+        t.no("Continue anyway", "The step before")
+        t.key("esc")   # no way around it
+        t.see("Choose the disk")
+    t.key("esc")
+    t.pick("Quit the installer")
+    t.pick("No")
+    t.see("Choose the disk")
+    t.key("esc")
+    t.required()
+    t.see("Hostname")
+    t.enter("cig")
+    t.enter("ann")
+    t.key("esc")
+    t.see("This step is required", "nobody could log in")
+    t.pick("The step before")
+    t.see("Choose the disk")
+    t.key("esc")           # the disk is done: on to what is missing
+    t.see("Hostname")
+    t.key("esc")
+    t.required()
+    t.see("Time zone", "Detect it over the network")
+    t.key("esc")
+    t.see("This step is required", "UTC is one of the choices")
+    t.pick("Go back to it")
+    t.pick("UTC")
+    t.see("Components")
+    in_menu_shows(t, "Time zone", "UTC")
     in_menu_shows(t, "Disk", DISK[40])
+
+
+@case("quitting at a required step leaves with nothing changed")
+def _(t):
+    t.key("esc")
+    t.pick("Quit the installer")
+    t.pick("Yes")
+    if t.code != 0:
+        t.fail("exit %s" % t.code)
+    t.see("Nothing was changed")
+
+
+# ---------------- Time zone ----------------
+
+@case("a time zone by city, by country, and wrong words")
+def _(t):
+    t.open("Time zone")
+    t.pick("Choose it by city")
+    t.enter("atlantis")
+    t.see("No city or country")
+    t.key("enter")
+    t.enter("kyiv")
+    t.see("Europe/Kyiv", "Ukraine")
+    t.pick("Europe/Kyiv")
+    t.see("there now. Is that right?")
+    t.pick("No")
+    t.enter("new york")
+    t.pick("America/New_York")
+    t.pick("Yes")
+    in_menu_shows(t, "Time zone", "America/New_York")
+    t.open("Time zone")
+    t.see("as chosen")
+    t.pick("Choose it by city")
+    t.enter("")            # the whole list
+    t.key("end")
+    t.see("Pacific/Wallis")
+    t.key("esc", "esc", "esc")
+    in_menu_shows(t, "Time zone", "America/New_York")
+
+
+@case("the time zone of a system that is there is suggested")
+def _(t):
+    t.pick(DISK[64])
+    t.pick("Erase the disk")
+    t.pick("Yes")
+    t.enter("20")
+    t.pick("None")
+    use(t)
+    t.key("esc")
+    t.required()
+    t.see("Europe/Paris", "as Void Linux on this computer has it")
+    t.key("enter")
+    t.see("Europe/Paris", "Is that right?")
+    t.key("enter")
+    in_menu_shows(t, "Time zone", "Europe/Paris")
 
 
 # ---------------- Disk ----------------
@@ -378,8 +461,8 @@ def custom(t, size=40, empty=True):
     t.open("Disk")
     t.pick(DISK[size])
     t.pick("By hand")
-    t.wait_for(r"\bpartitions\b", 20)
-    if empty and "keep" in t.text():   # an earlier install on this disk, or its other systems
+    t.wait_for("Add a partition", 20)
+    if empty and any(w in t.text() for w in (" keep ", " create ")):   # an earlier install, or the layout chosen before
         t.pick("Erase all")
         t.pick("Yes")
 
@@ -516,35 +599,30 @@ def _(t):
 @case("every section opened and left with Esc, three times over")
 def _(t):
     for _i in range(3):
-        for s in ("Disk", "Identity", "Components", "Hardware", "Security", "Build", "Libre-meter"):
+        for s in ("Disk", "Identity", "Time zone", "Components", "Hardware", "Security", "Build", "Libre-meter"):
             t.open(s)
             t.key("esc")
-    t.menu()
-    in_menu_shows(t, "Disk", "not chosen")
-    in_menu_shows(t, "Identity", "not set")
+    in_menu_shows(t, "Disk", DISK[40], "/ 20G")
+    in_menu_shows(t, "Identity", "user ann")
 
 
 @case("settings survive walking through everything twice")
 def _(t):
     auto(t, root="25", swap="3")
     identity(t, "box", "zoe")
-    first = [t.value(s) for s in ("Disk", "Identity", "Components", "Hardware", "Security", "Build")]
+    first = [t.value(s) for s in ("Disk", "Identity", "Time zone", "Components", "Hardware", "Security", "Build")]
     for _i in range(2):
         for s in ("Disk", "Identity", "Components", "Hardware", "Security", "Build", "Libre-meter"):
             t.open(s)
             t.key("esc")
     t.menu()
-    last = [t.value(s) for s in ("Disk", "Identity", "Components", "Hardware", "Security", "Build")]
+    last = [t.value(s) for s in ("Disk", "Identity", "Time zone", "Components", "Hardware", "Security", "Build")]
     if first != last:
         t.fail("before %r\nafter %r" % (first, last))
 
 
-@case("Install asks for the disk, and a wrong confirmation changes nothing")
+@case("a wrong confirmation changes nothing")
 def _(t):
-    t.menu()
-    t.pick("Install ")
-    t.see("Choose the disk")
-    t.key("enter")
     auto(t)
     identity(t)
     for wrong in ("", "yes", DISK[64], "/dev/" + DISK[40], DISK[40].upper()):
@@ -634,6 +712,20 @@ def _(t):
     t.open("Components")   # chosen: not asked again
     t.key("enter")
     t.no("user namespaces")
+
+
+@case("components: SwayFX takes sway's place: never both")
+def _(t):
+    t.open("Components")
+    for x in ("] sway ", "] swayfx "):
+        t.tick(x)
+    t.key("enter")
+    t.see("Components: one of two", "swayfx is installed instead of sway")
+    t.pick("swayfx")
+    t.menu()
+    in_menu_shows(t, "Components", " swayfx")
+    if " sway " in t.value("Components") + " ":
+        t.fail("both are chosen: " + t.value("Components"))
 
 
 @case("components: a search without a match, and back")
@@ -1047,18 +1139,19 @@ def _(t):
     t.see("needs 28G: 20G, and 8G for the swap file")
 
 
-@case("others: Esc at every question of the new ways leaves nothing chosen", rows=24, cols=80)
+@case("others: Esc at every question of the new ways changes nothing", rows=24, cols=80)
 def _(t):
     for steps in (("Install alongside",), ("Install alongside", "No"), ("Install alongside", "No", "None"),
                   ("Use existing partitions",), ("Use existing partitions", "Void Linux"),
                   ("Use existing partitions", "Void Linux", "starts Windows")):
+        before = t.value("Disk")
         t.open("Disk")
         t.pick(DISK[64])
         for x in steps:
             t.pick(x)
         t.key("esc")
-        if "not chosen" not in t.value("Disk"):
-            t.fail("Disk shows " + t.value("Disk"))
+        if t.value("Disk") != before:
+            t.fail("Disk shows %s, before %s" % (t.value("Disk"), before))
 
 
 # ---------------- the answers file ----------------
@@ -1125,6 +1218,9 @@ for n, a in {
     "a line without =": dict(expect="key = value", extra=["hostname cig"]),
     "an unknown component": dict(expect="component", extra=["components = +nothing"]),
     "a component without + or -": dict(expect="component", extra=["components = labwc"]),
+    "two components with the same files": dict(expect="only one of them", extra=["components = +sway +swayfx"]),
+    "a time zone that does not exist": dict(expect="/usr/share/zoneinfo", extra=["timezone = Europe/Atlantis"]),
+    "a path as the time zone": dict(expect="/usr/share/zoneinfo", extra=["timezone = ../../../etc/passwd"]),
     "a session that is not chosen": dict(expect="session", extra=["session = labwc"]),
     "a service to start that is not chosen": dict(expect="start", extra=["start = tor"]),
     "yes and no in other words": dict(expect="yes or no", extra=["home = true"]),
@@ -1157,6 +1253,7 @@ for n, a in {
     "a 22 G disk without /home": dict(change={"disk": 22, "erase": 22, "home": "no"}),
     "alongside with a swap file": dict(change={"disk": 64, "erase": None}, extra=[
         "layout = alongside", "root_size = 24", "swap = 4", "swap_file = yes", "boot_default = other"]),
+    "a time zone": dict(extra=["timezone = Europe/Kyiv"]),
     "names at their limits": dict(change={"hostname": "h" * 63, "user": "u" * 32}),
     "a password with colons, quotes and a dollar": dict(change={"password": "a:b'c\"$HOME `x`"}),
     "components in two lines": dict(extra=["components = +labwc", "components = +tor", "start = tor", "session = labwc"]),
@@ -1190,7 +1287,8 @@ def others():
         sleep 1; mdev -s; mkfs.vfat -F 32 %(p)s1 >/dev/null; mkfs.ext4 -q -F %(p)s2; mkdir -p /tmp/o
         mount -t vfat %(p)s1 /tmp/o; mkdir -p /tmp/o/EFI/Microsoft/Boot /tmp/o/EFI/BOOT
         echo x > /tmp/o/EFI/Microsoft/Boot/bootmgfw.efi; echo x > /tmp/o/EFI/BOOT/BOOTX64.EFI; umount /tmp/o
-        mount -t ext4 %(p)s2 /tmp/o; mkdir -p /tmp/o/etc; echo 'PRETTY_NAME="Void Linux"' > /tmp/o/etc/os-release; umount /tmp/o
+        mount -t ext4 %(p)s2 /tmp/o; mkdir -p /tmp/o/etc; echo 'PRETTY_NAME="Void Linux"' > /tmp/o/etc/os-release
+        ln -sf ../usr/share/zoneinfo/Europe/Paris /tmp/o/etc/localtime; umount /tmp/o
         """ % dict(d=d, p=p)
     subprocess.run(["sh", "-c", script], check=True, stdin=subprocess.DEVNULL)
 
@@ -1208,6 +1306,7 @@ def main():
             sys.exit("no disk of %d GiB" % g)
     todo = [c for c in CASES if not args or any(a in c[0] for a in args)]
     others()
+    Installer.disk = DISK[40]
     before, bad, t0 = tables(), 0, time.time()
     # most of a case is waiting for the screen: several at a time
     with multiprocessing.Pool(6, initializer=apart) as pool:

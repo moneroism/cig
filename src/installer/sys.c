@@ -387,6 +387,7 @@ int load_components(const char *share, struct comp **out, char **base)
 			c[n].on = !strcmp(def, "on");
 			recipe_value(text, "session", c[n].session, sizeof(c[n].session));
 			recipe_value(text, "notice", c[n].notice, sizeof(c[n].notice));
+			recipe_value(text, "instead", c[n].instead, sizeof(c[n].instead));
 			char start[8];
 			recipe_value(text, "autostart", start, sizeof(start));
 			c[n].ask_start = !strcmp(start, "ask");

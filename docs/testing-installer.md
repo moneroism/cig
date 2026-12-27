@@ -46,7 +46,8 @@ mount it over the one of the medium. `/tmp` is noexec, so it has to lie on a tmp
 `tui.py` is the driver: a pseudo terminal and as much of `TERM=linux` as ncurses uses. A case is a
 function with `@case("what is expected")`; it presses keys (`t.key`, `t.enter`, `t.pick`) and looks
 at the screen's text (`t.see`, `t.no`, `t.value`). A failed case prints the screen and its last
-keys. Every bug found in the installer gets one: here if it needs a screen or a disk, in
+keys. `t.menu()` and `t.open()` do the required steps (disk, identity, time zone) with ordinary answers when
+the case left them open. Every bug found in the installer gets one: here if it needs a screen or a disk, in
 `disk_test.c` / `scenarios.txt` if the logic alone shows it.
 
 What a case should check: the input is refused or taken as meant, the message says what is wrong,

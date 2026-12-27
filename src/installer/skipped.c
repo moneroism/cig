@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
-/* skipped.c - which important steps were skipped, and what follows from it (skipped.h). Only what
- * matters on this computer; Alpine packages, build choices and the libre-meter are optional and
+/* skipped.c - which steps were skipped, and what follows from it (skipped.h). Only what matters on this computer; Alpine packages, build choices and the libre-meter are optional and
  * never asked about */
 #include <stdlib.h>
 #include <string.h>
@@ -39,8 +38,6 @@ static bool cut_off(const struct state *s, enum section sec)
 {
 	return (s->sec_left & ~s->sec_done) >> sec & 1;
 }
-static bool cut_disk(const struct state *s) { return cut_off(s, SEC_DISK); }
-static bool cut_identity(const struct state *s) { return cut_off(s, SEC_IDENTITY); }
 static bool cut_components(const struct state *s) { return cut_off(s, SEC_COMPONENTS); }
 static bool cut_hardware(const struct state *s) { return cut_off(s, SEC_HARDWARE); }
 static bool cut_security(const struct state *s) { return cut_off(s, SEC_SECURITY); }
@@ -53,9 +50,6 @@ static const struct check {
 	{ SEC_WIFI, no_wifi, "No WiFi network is set.",
 	  "This computer has a WiFi card and no network cable: the new system starts without a network until "
 	  "you add one by hand." },
-	{ SEC_DISK, cut_disk, "Disk was left before its last question.", "Install needs a disk and its layout." },
-	{ SEC_IDENTITY, cut_identity, "Identity was left before its last question.",
-	  "Install needs a user name and a password; the rest keeps its default." },
 	{ SEC_COMPONENTS, cut_components, "Components was left before its last question.",
 	  "What was not answered keeps its default." },
 	{ SEC_COMPONENTS, no_desktop, "No desktop is chosen.", "The new system starts to a text console only." },
@@ -67,6 +61,20 @@ static const struct check {
 	  "What was not answered keeps its default." },
 };
 #define N (sizeof(checks) / sizeof(*checks))
+
+const char *skipped_required(const struct state *s, enum section sec)
+{
+	switch (sec) {
+	case SEC_DISK:
+		return *s->disk && s->layout_ok ? NULL : "cig cannot be installed without a disk and its finished layout.";
+	case SEC_IDENTITY:
+		return *s->user && *s->userpass ? NULL : "Without a user name and a password nobody could log in.";
+	case SEC_TIME:
+		return *s->zone ? NULL : "Clocks would be wrong without a time zone. UTC is one of the choices.";
+	default:
+		return NULL;
+	}
+}
 
 /* open now? Done in between: the earlier "continue anyway" no longer counts */
 static bool is_open(struct state *s, size_t i)

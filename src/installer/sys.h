@@ -41,6 +41,7 @@ struct comp {
 	bool start;         /* the user wants it at every boot */
 	char set[32];       /* Alpine packages it is made of (depends= alpine-set-<name>): Plasma, Flatpak */
 	char notice[400];   /* what it changes for the whole system: asked about when chosen (notice=) */
+	char instead[64];   /* the component whose place it takes: the same files, so never both (instead=) */
 	bool on;
 };
 /* a desktop of Alpine's packages without a command to start it brings a graphical login (Plasma; not Hyprland) */

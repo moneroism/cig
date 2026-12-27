@@ -20,6 +20,8 @@ It runs as root on the install medium's live system, on a machine booted in UEFI
 It walks through its sections in order: finishing one opens the next.
 Esc goes to the main menu, which shows every section and its current value.
 Install is at the bottom and never starts by itself.
+Disk, Identity and Time zone are required: without them the walk does not go on.
+At other important sections it asks once whether to go back or continue anyway.
 .Bl -tag -width Ds
 .It Disk
 The target disk.
@@ -36,6 +38,11 @@ The hostname; a user (in
 not in
 .Sy input ,
 whose members can read every key typed); root locked or with a password.
+.It Time zone
+The one of a system already on the disk is suggested; otherwise by city, by country, or UTC.
+Only when
+.Dq Detect it over the network
+is chosen, www.cloudflare.com is asked which country this internet address is in.
 .It Components
 Optional packages by category, with their installed size and whether their upstream
 signs releases; then the desktop that starts after logging in on tty1.
@@ -131,6 +138,10 @@ Swap in G (default 0).
 .It Sy hostname
 The machine's name (default
 .Sy cig ) .
+.It Sy timezone
+A name in
+.Pa /usr/share/zoneinfo ,
+as Europe/Paris (default UTC).
 .It Sy user , password
 Required.
 A password in this file cannot begin or end with a blank: one after the

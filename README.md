@@ -27,7 +27,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 |---|---|
 | **Base** | musl, BusyBox, sinit (PID 1, ~100 lines) + BusyBox runit, mdev, no systemd / udev / logind / X11 |
 | **Kernel** | linux-hardened 6.18 LTS, configured for the machine it runs on, signed modules, lockdown, booted by EFISTUB |
-| **Desktop** | Wayland: dwl + foot by default; sway, labwc, Hyprland, Alacritty, kitty, Chromium, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
+| **Desktop** | Wayland: dwl + foot by default; sway, SwayFX, labwc, Hyprland, Alacritty, kitty, Chromium, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
@@ -110,10 +110,10 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
 | Admin | doas, for members of `wheel` (the only setuid program; the optional swaylock is one too, to check the password). `/etc/doas.conf` says `persist`: after a password the same terminal is not asked again for five minutes – a choice for usability; remove the word to be asked every time. `poweroff` and `reboot` need no password for `wheel` (two `nopass` rules there). `sudo` (optional component `doas-sudo`) runs doas, translating `-u`, `-n`, `-s`, `-i`, `-k`, `-v` |
 | Packages | `cigbuild` builds, `smoke` installs: every package in its own folder under `/usr/pkg` |
 | TLS | OpenSSL 3.5 LTS |
-| Desktop | Wayland: dwl, foot (sway, labwc optional; Hyprland with Alpine's Mesa, `docs/hyprland.md`). GPU drivers from Mesa without LLVM for the detected GPU (AMD: RADV + Zink; Intel: Iris + ANV), otherwise CPU rendering (pixman). No X11. |
+| Desktop | Wayland: dwl, foot (sway or SwayFX, its version with blur, shadows and rounded corners, and labwc optional; Hyprland with Alpine's Mesa, `docs/hyprland.md`). GPU drivers from Mesa without LLVM for the detected GPU (AMD: RADV + Zink; Intel: Iris + ANV), otherwise CPU rendering (pixman). No X11. |
 | D-Bus | only with optional components that cannot work without it, all off by default: Bluetooth (BlueZ), the iwd WiFi daemon and the mako notification daemon (a session bus; the desktop starts one at login when `dbus`, or a program from Alpine that uses it, is installed); the system bus service runs only with BlueZ or iwd. Without BlueZ the Bluetooth drivers stay unloaded too (`cig-modload`; BlueZ installed later loads them when its service starts). PipeWire's Bluetooth audio is its own optional component (`pipewire-bluetooth`) for the same reason |
 | Sound | ALSA; PipeWire optional (off by default): WirePlumber, PulseAudio and ALSA compatibility, started per desktop session by `pipewire-launcher` (no systemd user units, no D-Bus); with it installed, ALSA programs play through PipeWire, so they need a running session |
-| Time | chrony with NTS (authenticated) to Netnod and PTB; Cloudflare only if neither answers within 60 s. Optional: off, no time server sees the machine |
+| Time | chrony with NTS (authenticated) to Netnod and PTB; Cloudflare only if neither answers within 60 s. Optional: off, no time server sees the machine. The clock runs in UTC; the time zone it is shown in is asked by the installer. Later: `doas ln -sf /usr/share/zoneinfo/Europe/Paris /etc/localtime` (the lists of names: `/usr/share/zoneinfo/zone.tab`); programs already running keep the old one until they start again. The names and rules are on the disk, from IANA's signed data (`tzdata`) |
 
 ### Hardening
 
@@ -241,7 +241,8 @@ Optional: `rel`, `configure_args`, `meson_args`, `make_args`, `wrksrc`,
 `keep_static` (keep `*.a`, e.g. gcc's libgcc.a, musl's stubs), `nostrip`,
 `noextract` (the recipe unpacks its sources itself, e.g. linux-firmware),
 `config_files`, `link_dirs` (link a whole directory, e.g. kernel modules),
-`notice` (what the package changes for the whole system: shown before it is installed),
+`notice` (what the package changes for the whole system: shown before it is installed), `instead` (a package with
+the same files: the installer lets you choose only one of the two),
 `copy_files` (install as a real copy, e.g. python), `split` (one build, several
 packages: gcc and gcc-libs; the other recipe has `split_from` and `split_files`), and the functions
 `pre_build`, `do_build`, `do_install`, `post_install`. Sources may be written as
@@ -350,6 +351,7 @@ there), Install is at the bottom and never starts by itself.
 |---|---|
 | Disk | target disk, with the systems found on it (the running system's disk is not offered); **erase** (ESP 512M, system, optional swap and `/home`), **alongside** (the same into free space, everything else stays), **existing partitions** (choose what each is for) or **by hand** (keep, delete, add, format, mount points, folders for data); swap as a partition or a file; the disk before and after; which system starts by itself, with a menu (Limine) or without. [`docs/dual-boot.md`](docs/dual-boot.md) |
 | Identity | hostname, user (in `wheel`, `audio`, `video`, `users`; not in `input`, whose members can read every key typed on the machine: the compositors get their input through seatd. A program that opens `/dev/input` itself needs `addgroup <user> input`), root locked or with password |
+| Time zone | the one of a system already on the disk is suggested; otherwise by city, by country, or UTC. "Detect it over the network" is a line of its own: only then `www.cloudflare.com` is asked which country this internet address is in. It is asked for whichever way is chosen: this step, Disk and Identity cannot be skipped |
 | Components | from the recipes' `group=` / `default=`, under category headings (Privacy: Tor and I2P first, never ticked by default; whether they start at every boot is asked; `docs/privacy.md`), `/` searches; each with its installed size (itself and the dependencies the base does not have; `size=` in each package's `.PKGINFO`, collected by build-media into `/var/cig/pkgs/sizes`) and whether its upstream signs releases; the selection's total in the main menu; base packages always. Then the desktop that starts by itself after logging in on tty1 (the first chosen by default, or the console; `/etc/cig/session`, `profile.d/zz-cig-session.sh`; tty2 stays a console) |
 | Alpine packages | programs cig has no recipe for, built by Alpine Linux: a word searches Alpine's signed index, the matches are ticked; imported and installed after cig's own packages (needs Alpine's key on the medium and a network; `docs/alpine.md`) |
 | Hardware, network | detected GPU and network, firmware per driver (toggle; only the files each driver loaded on the medium, not its whole `firmware=` list: amdgpu names every GPU generation's; a driver that loaded none is unchecked, and checking it installs its whole list), optional WiFi network (picked from a scan, or typed for a hidden one; WPA2/WPA3-Personal, the password typed once); DNS: **encrypted** (DNS over TLS to Quad9 and Cloudflare through unbound, default), unbound as its **own resolver** (no third party), or the **network's** DHCP DNS |

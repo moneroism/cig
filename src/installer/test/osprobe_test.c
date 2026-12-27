@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "../osprobe.h"
 #include "../sys.h"
@@ -33,6 +34,19 @@ static void release(const char *text, const char *want)
 		bad = 1, printf("FAIL os-release: got \"%s\", not \"%s\"\n", out, want);
 }
 
+static void localtime_is(const char *top, const char *to, const char *want)
+{
+	char at[512], got[48];
+	snprintf(at, sizeof(at), "%s/localtime", top);
+	unlink(at);
+	if (to && symlink(to, at))
+		bad = 1, perror(at);
+	probe_localtime(top, "localtime", got, sizeof(got));
+	if (strcmp(got, want))
+		bad = 1, printf("FAIL localtime -> %s: \"%s\"\n", to ? to : "(none)", got);
+	unlink(at);
+}
+
 static void esp(const char *top, const char *name, const char *files, const char *os, bool other, bool lone)
 {
 	char *dir = xasprintf("%s/%s", top, name), *list = xstrdup(files), *save = NULL;
@@ -58,6 +72,10 @@ int main(int argc, char **argv)
 {
 	if (argc < 2)
 		return 1;
+	localtime_is(argv[1], "/usr/share/zoneinfo/Europe/Kyiv", "Europe/Kyiv");
+	localtime_is(argv[1], "../usr/share/zoneinfo/America/New_York", "America/New_York");
+	localtime_is(argv[1], "/etc/passwd", "");
+	localtime_is(argv[1], NULL, "");
 	release("NAME=Void\nID=void\nPRETTY_NAME=\"Void Linux\"\n", "Void Linux");
 	release("NAME='Alpine Linux'\nID=alpine\n", "Alpine Linux");
 	release("ID=x\nPRETTY_NAME=\"\"\n", "");

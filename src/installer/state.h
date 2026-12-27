@@ -29,6 +29,7 @@ struct state {
 
 	char host[64], user[33];
 	char userpass[256], rootpass[256];
+	char zone[48];            /* the time zone, "Europe/Kyiv" ("" = not chosen yet) */
 	bool root_lock;
 
 	struct comp *comps;
@@ -80,6 +81,7 @@ char *other_cig(const struct state *s, bool *here);   /* a cig-root partition th
 const char *disk_busy(const char *disk);   /* why it can't be written to now, or NULL */
 bool needs_network(void);           /* a netinstall medium on the live system */
 bool cable_network(void);           /* a DHCP lease on a cable or a phone's USB tethering */
+bool live_online(const struct state *s);   /* that, or the WiFi network that was chosen */
 void disk_screen(struct state *s);
 char *disk_auto(struct state *s);   /* --answers: auto layout, NULL or why not */
 char *disk_review(const struct state *s);   /* now, afterwards and every partition (caller frees) */

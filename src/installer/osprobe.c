@@ -79,6 +79,19 @@ bool probe_release(const char *text, char *out, size_t n)
 	return false;
 }
 
+/* the zone a system's /etc/localtime names: the link's own text, nothing is followed */
+void probe_localtime(const char *dir, const char *path, char *out, size_t n)
+{
+	char to[128];
+	int fd = open_in(dir, path, O_PATH | O_NOFOLLOW);
+	ssize_t r = fd >= 0 ? readlinkat(fd, "", to, sizeof(to) - 1) : -1;
+	if (fd >= 0)
+		close(fd);
+	to[r > 0 ? r : 0] = '\0';
+	const char *z = strstr(to, "zoneinfo/");
+	snprintf(out, n, "%s", z && strlen(z) - 9 < n ? z + 9 : "");
+}
+
 static bool is_efi_file(const char *name)
 {
 	size_t n = strlen(name);
@@ -200,8 +213,11 @@ static void probe_part(const char *disk, struct part *p, const char *dir)
 		static const char *const rel[] = { "usr/lib/os-release", "etc/os-release", "@/usr/lib/os-release",
 		                                   "@/etc/os-release", "root/usr/lib/os-release" };
 		for (size_t i = 0; i < sizeof(rel) / sizeof(*rel) && !*p->os; i++)
-			if (read_in(dir, rel[i], text, sizeof(text)))
-				probe_release(text, p->os, sizeof(p->os));
+			if (read_in(dir, rel[i], text, sizeof(text)) && probe_release(text, p->os, sizeof(p->os))) {
+				char *lt = xasprintf("%.*setc/localtime", (int)(strstr(rel[i], strstr(rel[i], "usr/") ? "usr/" : "etc/") - rel[i]), rel[i]);
+				probe_localtime(dir, lt, p->zone, sizeof(p->zone));
+				free(lt);
+			}
 	}
 	umount2(dir, MNT_DETACH);
 }
@@ -235,6 +251,17 @@ char *probe_summary(const struct layout *l)
 			out = t;
 		}
 	return out;
+}
+
+const char *probe_zone(const struct layout *l, char *os, size_t n)
+{
+	*os = '\0';
+	for (int i = 0; i < l->norig; i++)
+		if (*l->orig[i].zone) {
+			snprintf(os, n, "%s", l->orig[i].os);
+			return l->orig[i].zone;
+		}
+	return NULL;
 }
 
 bool probe_others(const struct layout *l)

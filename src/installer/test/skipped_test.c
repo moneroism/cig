@@ -46,6 +46,14 @@ int main(void)
 	static struct drv d[2] = { { .name = "iwlwifi", .on = true, .suggested = true }, { .name = "i915" } };
 	s.comps = c, s.ncomp = 2, s.drvs = d, s.ndrv = 2;
 
+	is("required: disk, user and time zone", skipped_required(&s, SEC_DISK) && skipped_required(&s, SEC_IDENTITY) &&
+	                                          skipped_required(&s, SEC_TIME));
+	is("nothing else is", !skipped_required(&s, SEC_COMPONENTS) && !skipped_required(&s, SEC_SECURITY) && !skipped_required(&s, SEC_WIFI));
+	strcpy(s.disk, "sda"), strcpy(s.user, "ann"), strcpy(s.zone, "UTC");
+	is("a disk without a finished layout, a user without a password: still", skipped_required(&s, SEC_DISK) && skipped_required(&s, SEC_IDENTITY));
+	s.layout_ok = true, strcpy(s.userpass, "x");
+	is("done", !skipped_required(&s, SEC_DISK) && !skipped_required(&s, SEC_IDENTITY) && !skipped_required(&s, SEC_TIME));
+
 	is("no WiFi card: not asked", !asks(&s, SEC_WIFI, NULL));
 	s.wifi_card = true;
 	is("a card and no network: asked", asks(&s, SEC_WIFI, "No WiFi network"));

@@ -24,6 +24,7 @@
 #include "alpineui.h"
 #include "libreui.h"
 #include "skipped.h"
+#include "zone.h"
 #include "state.h"
 #include "ui.h"
 #include "wifi.h"
@@ -117,6 +118,20 @@ static void identity_screen(struct state *s)
 		s->root_lock = true;
 }
 
+/* two that hold the same files (SwayFX and sway: instead= in a recipe) cannot both be installed; the pair's
+ * components in *a and *b, *a the one that takes the other's place */
+static bool both_chosen(const struct state *s, struct comp **a, struct comp **b)
+{
+	for (int i = 0; i < s->ncomp; i++)
+		for (int j = 0; j < s->ncomp; j++)
+			if (s->comps[i].on && s->comps[j].on && !strcmp(s->comps[i].instead, s->comps[j].name)) {
+				*a = &s->comps[i];
+				*b = &s->comps[j];
+				return true;
+			}
+	return false;
+}
+
 static void components_screen(struct state *s)
 {
 	/* cig's own, and in the same categories the featured packages from Alpine (alpine-featured) */
@@ -163,6 +178,13 @@ static void components_screen(struct state *s)
 		}
 	}
 	free(comp);
+	for (struct comp *x, *y; both_chosen(s, &x, &y);) {
+		const char *two[] = { x->name, y->name }, *what[] = { x->desc, y->desc };
+		int k = 0;
+		char *t = xasprintf("%s is installed instead of %s: they are the same files, so there can be only one. Which?", x->name, y->name);
+		(ui_menu("Components: one of two", t, two, what, 2, &k) == 1 ? x : y)->on = false;
+		free(t);
+	}
 	/* chosen services that do not start by themselves: at every boot? */
 	int nask = 0;
 	for (int i = 0; i < s->ncomp; i++)
@@ -792,6 +814,7 @@ static void preflight(struct state *s)
  *   boot_default = cig | other   which system starts by itself (other: those there before; default cig)
  *                         with layout = alongside a menu asks at every start; without: components = -limine
  *   hostname = cig
+ *   timezone = Europe/Kyiv   a name in /usr/share/zoneinfo (default UTC)
  *   user = name           required; password = ... (required); root_password = ... (none: locked)
  *   components = -openssh +labwc   changes to the default selection
  *   session = dwl | none  the desktop started after login on tty1 (default: the first chosen)
@@ -906,6 +929,10 @@ static void read_answers(struct state *s, const char *path)
 			if (why)
 				bad_answer(path, ln, why);
 			snprintf(s->host, sizeof(s->host), "%s", v);
+		} else if (!strcmp(k, "timezone")) {
+			if (!zone_ok(v))
+				bad_answer(path, ln, "timezone: a name in /usr/share/zoneinfo, e.g. Europe/Kyiv or UTC");
+			snprintf(s->zone, sizeof(s->zone), "%s", v);
 		} else if (!strcmp(k, "user")) {
 			char *why = name_problem(v, true);
 			if (why)
@@ -1011,6 +1038,11 @@ static void read_answers(struct state *s, const char *path)
 	free(text);
 	free(seen);
 	ln = 0;
+	if (!*s->zone)
+		snprintf(s->zone, sizeof(s->zone), "UTC");
+	struct comp *x, *y;
+	if (both_chosen(s, &x, &y))
+		bad_answer(path, ln, xasprintf("components: %s is installed instead of %s: only one of them", x->name, y->name));
 	const struct comp *sc = session_comp(s);
 	if (*s->session && strcmp(s->session, "none") && (!sc || strcmp(sc->name, s->session)))
 		bad_answer(path, ln, "session: not a chosen desktop component (or none)");
@@ -1138,10 +1170,10 @@ static int install_answers(struct state *s, const char *path, bool check)
 	}
 	char *pk = selected(s);
 	char *lv = libre_value(s), *al = alpine_value(s);
-	printf("cig %s: installing on /dev/%s (%s), host %s, user %s, root %s\ncomponents: %s\nAlpine: %s\n"
+	printf("cig %s: installing on /dev/%s (%s), host %s, user %s, root %s, time zone %s\ncomponents: %s\nAlpine: %s\n"
 	       "libre-meter: %s\n"
 	       "security: Layer 1 %s, Layer 2 %s, Layer 3 %s, module lock %s\nold versions kept at updates (smoke rollback): %s\n",
-	       s->version, s->disk, s->alongside ? "in its free space" : "ERASED", s->host, s->user, s->root_lock ? "locked" : "with password", pk, al, lv,
+	       s->version, s->disk, s->alongside ? "in its free space" : "ERASED", s->host, s->user, s->root_lock ? "locked" : "with password", s->zone, pk, al, lv,
 	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->layer3 ? "on" : "off",
 	       s->lock_modules ? "on" : "off", s->rollback ? "yes" : "no");
 	free(lv);
@@ -1171,6 +1203,7 @@ static void run_section(struct state *s, enum section i)
 	switch (i) {
 	case SEC_DISK: disk_screen(s); break;
 	case SEC_IDENTITY: identity_screen(s); break;
+	case SEC_TIME: zone_screen(s); break;
 	case SEC_COMPONENTS: components_screen(s); break;
 	case SEC_ALPINE: alpine_screen(s); break;
 	case SEC_HARDWARE: hardware_screen(s); break;
@@ -1196,16 +1229,50 @@ static bool go_back(struct state *s, enum section i)
 	return back;
 }
 
-/* a section, again for as long as the user goes back to it. False: left with Esc */
-static bool do_section(struct state *s, enum section i)
+enum left { DONE, TO_MENU, STEP_BEFORE, QUIT };
+
+/* a required step was left undone: back to it, or somewhere else, but not past it */
+static enum left required(const char *why, enum section i)
 {
-	bool esc;
-	do {
+	const char *items[3] = { "Go back to it" };
+	int n = 1, sel = 0;
+	if (i > SEC_DISK)
+		items[n++] = "The step before";
+	items[n++] = "Quit the installer";
+	char *text = xasprintf("This step is required. %s", why);
+	int c = ui_menu("Required", text, items, NULL, n, &sel);
+	free(text);
+	return c < 1 ? DONE : c == n - 1 ? QUIT : STEP_BEFORE;
+}
+
+/* a section, again for as long as the user goes back to it or a required one is not done. DONE:
+ * finished; TO_MENU: left with Esc */
+static enum left do_section(struct state *s, enum section i)
+{
+	for (;;) {
 		run_section(s, i);
-		esc = ui_escaped();
+		bool esc = ui_escaped();
 		skipped_left(s, i, esc);
-	} while (go_back(s, i));
-	return !esc;
+		const char *why = skipped_required(s, i);
+		if (why) {
+			enum left to = required(why, i);
+			if (to != DONE)
+				return to;
+		} else if (!go_back(s, i)) {
+			return esc ? TO_MENU : DONE;
+		}
+	}
+}
+
+/* Quit: asked, then said what is on the disk */
+static bool quit(bool changed)
+{
+	if (!ui_yesno("Quit", changed ? "Quit? The disk was changed, but no working system is on it."
+	                              : "Quit without changes?", true))
+		return false;
+	ui_end();
+	puts(changed ? "cig is not installed." : "Nothing was changed.");
+	return true;
 }
 
 /* a wired interface with a cable in it (known only for one that is up) */
@@ -1301,19 +1368,26 @@ int main(int argc, char **argv)
 		do_section(&s, SEC_WIFI);
 
 	/* the sections one after the other, from the first: finishing one opens the next, up to
-	 * Install (never started by itself); Esc goes to the main menu, which lists them all */
+	 * Install (never started by itself); Esc goes to the main menu, which lists them all, once
+	 * the required ones are done */
 	int sel = 0;
 	bool walk = true, changed = false;
 	for (;;) {
-		if (walk && sel < 8) {
-			if (do_section(&s, (enum section)sel))
-				sel++;
-			else
-				walk = false;
+		for (int i = SEC_DISK; i <= SEC_TIME && !(walk && sel < i); i++)
+			if (skipped_required(&s, (enum section)i)) {
+				sel = i;
+				walk = true;
+			}
+		if (walk && sel < SEC_WIFI) {
+			enum left to = do_section(&s, (enum section)sel);
+			if (to == QUIT && quit(changed))
+				return changed;
+			walk = to != TO_MENU;
+			sel += to == DONE ? 1 : to == STEP_BEFORE ? -1 : 0;
 			continue;
 		}
 		walk = false;
-		char *v[11];
+		char *v[12];
 		/* asked once before the sections; here to change it (a mistyped password) */
 		int wifi = file_exists("/sys/class/net/wlan0");
 		char *pk = selected(&s), *fw = xstrdup("");
@@ -1326,50 +1400,42 @@ int main(int argc, char **argv)
 		v[0] = disk_value(&s);
 		v[1] = *s.user ? xasprintf("host %s, user %s, root %s", s.host, s.user, s.root_lock ? "locked" : "with password")
 		               : xstrdup("not set");
-		v[2] = pk;
-		v[3] = alpine_value(&s);
-		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
+		v[2] = xstrdup(s.zone);
+		v[3] = pk;
+		v[4] = alpine_value(&s);
+		v[5] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
-		v[5] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
+		v[6] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
 		                 "Layer 3 (only signed files run) %s, module lock %s", s.noexec ? "on" : "off",
 		                 s.listed_services ? "on" : "off", s.layer3 ? "on" : "off", s.lock_modules ? "on" : "off");
-		v[6] = xasprintf("packages %s, kernel %s%s", s.compile_pkgs ? "compiled here" : "prebuilt",
+		v[7] = xasprintf("packages %s, kernel %s%s", s.compile_pkgs ? "compiled here" : "prebuilt",
 		                 s.generic_kernel ? "generic" : "compiled for this machine",
 		                 s.rollback ? ", updates keep the old versions" : "");
-		v[7] = libre_value(&s);
-		v[8] = xstrdup(wifi ? *s.ssid ? s.ssid : "not set" : "");
-		v[9] = xstrdup("");
+		v[8] = libre_value(&s);
+		v[9] = xstrdup(wifi ? *s.ssid ? s.ssid : "not set" : "");
 		v[10] = xstrdup("");
-		const char *items[11] = { "Disk", "Identity", "Components", "Alpine packages",
+		v[11] = xstrdup("");
+		const char *items[12] = { "Disk", "Identity", "Time zone", "Components", "Alpine packages",
 		                          "Hardware, network", "Security", "Build", "Libre-meter", "WiFi network" };
-		items[8 + wifi] = "Install";
-		items[9 + wifi] = changed ? "Quit" : "Quit without changes";
+		items[9 + wifi] = "Install";
+		items[10 + wifi] = changed ? "Quit" : "Quit without changes";
 		char *title = xasprintf("cig %s - choose a section, Install when everything is set", s.version);
-		int c = ui_menu(title, NULL, items, (const char *const *)v, 10 + wifi, &sel);
+		int c = ui_menu(title, NULL, items, (const char *const *)v, 11 + wifi, &sel);
 		free(title);
-		for (int i = 0; i < 11; i++)
+		for (int i = 0; i < 12; i++)
 			free(v[i]);
 		free(fw);
-		if (wifi && c == 8) {
+		if (wifi && c == SEC_WIFI) {
 			do_section(&s, SEC_WIFI);
 			continue;
 		}
-		switch (c > 8 ? c - wifi : c) {
-		case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7:
-			if (do_section(&s, (enum section)c)) {   /* then on to the next, unless left with Esc */
-				sel = c + 1;
-				walk = true;
-			}
-			break;
-		case 8:
-			if (!*s.disk || !s.layout_ok) {
-				ui_msg("Install", "Choose the disk and finish its layout first.");
-				break;
-			}
-			if (!*s.user || !*s.userpass) {
-				ui_msg("Install", "Set your user name and password first (Identity).");
-				break;
-			}
+		if (c >= 0 && c < SEC_WIFI) {   /* then on to the next, unless left with Esc */
+			sel = c;
+			walk = true;
+			continue;
+		}
+		switch (c - wifi) {
+		case 9:   /* the required steps are done: the menu does not come before */
 			if (!confirm(&s))
 				break;
 			if (getenv("CIG_INSTALL_DEMO")) {
@@ -1383,14 +1449,9 @@ int main(int argc, char **argv)
 			}
 			changed |= *s.disk_changed;   /* and back to the menu, to try again */
 			break;
-		case 9: case -1:
-			if (ui_yesno("Quit", changed ? "Quit? The disk was changed, but no working system is on it."
-			                             : "Quit without changes?", true)) {
-				ui_end();
-				puts(changed ? "cig is not installed." : "Nothing was changed.");
+		default:   /* Quit, or Esc */
+			if (quit(changed))
 				return changed;
-			}
-			break;
 		}
 	}
 }

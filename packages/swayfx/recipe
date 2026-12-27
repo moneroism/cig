@@ -9,6 +9,7 @@ depends="scenefx wlroots json-c pcre2 pango cairo libinput libevdev wayland libx
 makedepends="meson pkgconf wayland-protocols"
 style=meson
 group="desktop"
+instead="sway"
 session=sway
 meson_args="-Dwerror=false -Dman-pages=disabled -Dtray=disabled -Dgdk-pixbuf=disabled -Ddefault-wallpaper=false
     -Dfish-completions=false -Dzsh-completions=false -Dbash-completions=false"

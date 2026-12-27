@@ -38,6 +38,7 @@ struct part {
 	char name[80];         /* existing GPT name */
 	char type[40];         /* existing: its type (a GUID, or MBR's number) */
 	char os[64];           /* existing: what was found on it, for people (osprobe.c) */
+	char zone[48];         /* existing: the time zone set in the system on it, "" = none found */
 	bool lone_loader;      /* existing ESP: another system's only boot loader is EFI/BOOT/BOOTX64.EFI */
 	bool other_loader;     /* existing ESP: another system's boot loader is on it */
 	char *line;            /* existing: the partition's line of `sfdisk -d` */

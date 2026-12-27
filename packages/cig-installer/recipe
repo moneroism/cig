@@ -3,11 +3,11 @@
 # The installer is C with ncurses (src/installer), compiled in the build folder.
 name=cig-installer
 version=$(cat "$CIG_REPO/VERSION")
-rel=27
+rel=28
 license="GPL-3.0-or-later"
 source=""
 sha256=""
-depends="cig-tools util-linux e2fsprogs ncurses"
+depends="cig-tools util-linux e2fsprogs ncurses tzdata"
 makedepends="make ncurses"
 style=custom
 keep_man=1   # cig-install(8)

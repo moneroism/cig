@@ -587,11 +587,11 @@ static const char *wifi_later(bool iwd)
 /* the wpa_supplicant network block for the WiFi network chosen at the start, or NULL. The
  * passphrase goes to wpa_passphrase through stdin: never in a command line or the log; in_target:
  * the new system's wpa_passphrase. The caller wipes and frees it */
-static char *wifi_block(struct state *s, bool in_target)
+static char *wifi_block(const struct state *s, bool in_target)
 {
 	char *in = xasprintf("%s\n", s->psk);
-	char *chr[] = { "chroot", TARGET, "wpa_passphrase", s->ssid, NULL };
-	char *live[] = { "wpa_passphrase", s->ssid, NULL };
+	char *chr[] = { "chroot", TARGET, "wpa_passphrase", (char *)s->ssid, NULL };
+	char *live[] = { "wpa_passphrase", (char *)s->ssid, NULL };
 	char *net = capture_input(in_target ? chr : live, in);
 	memset(in, 0, strlen(in));
 	free(in);
@@ -696,44 +696,57 @@ bool cable_network(void)
 	return wired_dhcp(NULL, "2", &lease);
 }
 
+/* the WiFi network chosen for the new system, on the live one: an address on it? */
+static bool wifi_network(const struct state *s)
+{
+	bool lease = false;
+	if (!*s->ssid || !file_exists("/sys/class/net/wlan0"))
+		return false;
+	const char *conf = "/run/cig-install-wpa.conf";
+	char *net = wifi_block(s, false);
+	FILE *f = net ? fopen(conf, "w") : NULL;
+	bool ok = f && chmod(conf, 0600) == 0;
+	if (f) {
+		fprintf(f, "ctrl_interface=/run/wpa_supplicant\n%s", net);
+		ok = fclose(f) == 0 && ok;
+	}
+	if (net) {
+		memset(net, 0, strlen(net));
+		free(net);
+	}
+	char *rf[] = { "rfkill", "unblock", "wifi", NULL };
+	char *ws[] = { "wpa_supplicant", "-B", "-i", "wlan0", "-c", (char *)conf, NULL };
+	/* one left running by an earlier attempt (another network, or the install failed
+	 * after connecting) holds the control socket: a second one refuses to start */
+	char *term[] = { "wpa_cli", "-p", "/run/wpa_supplicant", "-i", "wlan0", "terminate", NULL };
+	if (file_exists("/run/wpa_supplicant/wlan0")) {
+		run(term);
+		sleep(1);
+	}
+	run(rf);   /* optional: not every system has rfkill or a block */
+	if (ok) {
+		char *up_[] = { "ip", "link", "set", "wlan0", "up", NULL };
+		run(up_);
+		lease = run(ws) == 0 && dhcp("wlan0", "10");
+	}
+	unlink(conf);   /* wpa_supplicant has read it */
+	return lease;
+}
+
+bool live_online(const struct state *s)
+{
+	return cable_network() || wifi_network(s);
+}
+
 /* the live system online: a network cable (or a phone's USB tethering) first, then the WiFi network chosen for the new
  * system, until the packages can be reached. Before anything on the disk changes */
 static void live_network(struct state *s)
 {
 	step("Connecting to the network");
 	bool lease = false, up = wired_dhcp(s, "4", &lease);
-	if (!up && *s->ssid && file_exists("/sys/class/net/wlan0")) {
-		const char *conf = "/run/cig-install-wpa.conf";
-		char *net = wifi_block(s, false);
-		FILE *f = net ? fopen(conf, "w") : NULL;
-		bool ok = f && chmod(conf, 0600) == 0;
-		if (f) {
-			fprintf(f, "ctrl_interface=/run/wpa_supplicant\n%s", net);
-			ok = fclose(f) == 0 && ok;
-		}
-		if (net) {
-			memset(net, 0, strlen(net));
-			free(net);
-		}
-		char *rf[] = { "rfkill", "unblock", "wifi", NULL };
-		char *ws[] = { "wpa_supplicant", "-B", "-i", "wlan0", "-c", (char *)conf, NULL };
-		/* one left running by an earlier attempt (another network, or the install failed
-		 * after connecting) holds the control socket: a second one refuses to start */
-		char *term[] = { "wpa_cli", "-p", "/run/wpa_supplicant", "-i", "wlan0", "terminate", NULL };
-		if (file_exists("/run/wpa_supplicant/wlan0")) {
-			run(term);
-			sleep(1);
-		}
-		run(rf);   /* optional: not every system has rfkill or a block */
-		if (ok) {
-			char *up_[] = { "ip", "link", "set", "wlan0", "up", NULL };
-			run(up_);
-			if (run(ws) == 0 && dhcp("wlan0", "10")) {
-				lease = true;
-				up = sources_answer(s);
-			}
-		}
-		unlink(conf);   /* wpa_supplicant has read it */
+	if (!up && wifi_network(s)) {
+		lease = true;
+		up = sources_answer(s);
 	}
 	if (!up && lease)
 		fail(s->compile_pkgs ? "the network gave an address, but the sources' sites do not answer (see the log).\n"
@@ -996,6 +1009,10 @@ void do_install(struct state *s)
 		put_file(TARGET "/etc/hosts", t, 0644);
 		free(t);
 		put_file(TARGET "/etc/resolv.conf", "", 0644);
+		t = xasprintf("/usr/share/zoneinfo/%s", s->zone);   /* package tzdata */
+		if (symlink(t, TARGET "/etc/localtime"))
+			fail("cannot set the time zone");
+		free(t);
 
 		char *fstab = xasprintf(
 			"# device                                   mount  type   options                                dump pass\n"
