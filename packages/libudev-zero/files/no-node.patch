@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: ISC
-# cig has no udev, so nothing set SOUND_INITIALIZED, and a card, which has no device node, was not listed.
+# libudev-zero lists what has a file in /dev. Sound cards, network cards, batteries, brightness, LEDs and flight mode
+# have none: PipeWire, NetworkManager, UPower and the desktops did not see them. A card also gets SOUND_INITIALIZED,
+# which udev's own rules would set.
 --- a/udev_device.c
 +++ b/udev_device.c
 @@ -517,6 +517,17 @@
@@ -38,7 +40,15 @@
  
 --- a/udev_enumerate.c
 +++ b/udev_enumerate.c
-@@ -291,6 +291,13 @@
+@@ -279,6 +279,7 @@
+ int udev_enumerate_scan_devices(struct udev_enumerate *udev_enumerate)
+ {
+     const char *path[] = { "/sys/dev/block", "/sys/dev/char", NULL };
++    const char *class[] = { "/sys/class/net", "/sys/class/power_supply", "/sys/class/backlight", "/sys/class/leds", "/sys/class/rfkill", NULL };
+     int i;
+ 
+     if (!udev_enumerate) {
+@@ -291,6 +292,18 @@
          }
      }
  
@@ -47,6 +57,11 @@
 +        char card[64];
 +        snprintf(card, sizeof(card), "/sys/class/sound/card%d", i);
 +        add_device(udev_enumerate, card);
++    }
++
++    /* nor are these: network cards (NetworkManager), batteries (UPower), brightness, flight mode */
++    for (i = 0; class[i]; i++) {
++        scan_devices(udev_enumerate, class[i]);
 +    }
 +
      return 0;
