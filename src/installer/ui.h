@@ -25,9 +25,11 @@ int ui_menu(const char *title, const char *text, const char *const *items,
 void ui_checklist(const char *title, const char *text, const char *const *items, bool *on, int n);
 
 /* a catalog: items under category headings, [x]/[ ] toggled with Space, "/" searches
- * (name, description and category; Enter keeps the filter, Esc clears it); Enter is done. */
+ * (name, description and category; Enter keeps the filter, Esc clears it); Enter is done.
+ * needs[i * n + j]: item i brings j along, shown as [+] while i is on and j itself is not;
+ * on[] holds only what the user ticked. NULL: no item brings another. */
 void ui_catalog(const char *title, const char *text, const char *const *groups,
-                const char *const *names, const char *const *descs, bool *on, int n);
+                const char *const *names, const char *const *descs, bool *on, const bool *needs, int n);
 
 /* a line of text; hidden for passwords. false on Esc (buf unchanged). Characters that do not
  * fit or can't be typed here are said to be left out, and Enter then does not take the line

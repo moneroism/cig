@@ -305,8 +305,29 @@ static bool has_text(const char *s, const char *needle)
 	return !nl;
 }
 
+/* a line about item i of a catalog: which ticked ones bring it along, or what it brings along */
+static void catalog_note(int y, const char *const *names, const bool *on, const bool *needs, int n, int i, bool along)
+{
+	char line[512];
+	int len = 0, count = 0;
+	for (int j = 0; j < n; j++)
+		if (along ? on[j] && needs[j * n + i] : needs[i * n + j]) {
+			if (len < (int)sizeof(line) - 1)
+				len += snprintf(line + len, sizeof(line) - (size_t)len, "%s%s", count ? ", " : "", names[j]);
+			count++;
+		}
+	char all[640];
+	if (along)
+		snprintf(all, sizeof(all), "%s comes along: needed by %s", names[i], line);
+	else if (count)
+		snprintf(all, sizeof(all), "%s brings along: %s", names[i], line);
+	else
+		snprintf(all, sizeof(all), "%s: nothing else here has to be chosen for it", names[i]);
+	mvprintw(y, 2, "%.*s", COLS - 4, all);
+}
+
 void ui_catalog(const char *title, const char *text, const char *const *groups,
-                const char *const *names, const char *const *descs, bool *on, int n)
+                const char *const *names, const char *const *descs, bool *on, const bool *needs, int n)
 {
 	char filter[48] = "";
 	bool typing = false;
@@ -345,7 +366,7 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 			mvprintw(y, 2, "Search: %s%s", filter, typing ? "_" : "");
 			y += 2;
 		}
-		height = LINES - 3 - y;
+		height = LINES - (needs ? 5 : 3) - y;   /* a line about the item below the list */
 		if (height < 1)
 			height = 1;
 		if (pos >= 0 && pos - 1 < top)   /* keep the item's heading in view when possible */
@@ -362,12 +383,18 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 				continue;
 			}
 			int i = rows[r], w = COLS - wname - 14;
+			bool along = false;
+			for (int j = 0; needs && j < n && !on[i] && !along; j++)
+				along = on[j] && needs[j * n + i];
 			if (r == pos)
 				lit(true);
-			mvprintw(y + r - top, 3, " [%c] %-*s  %-*.*s", on[i] ? 'x' : ' ', wname, names[i],
+			mvprintw(y + r - top, 3, " [%c] %-*s  %-*.*s", on[i] ? 'x' : along ? '+' : ' ', wname, names[i],
 			         w > 0 ? w : 0, w > 0 ? w : 0, descs[i]);
-			if (r == pos)
+			if (r == pos) {
 				lit(false);
+				if (needs)
+					catalog_note(LINES - 4, names, on, needs, n, i, along);
+			}
 		}
 		footer(typing ? "Type to search   Enter keep   Esc clear"
 		              : "Up/Down move   Space toggle   / search   Enter done");

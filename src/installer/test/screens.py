@@ -717,6 +717,58 @@ def _(t):
     t.no("user namespaces")
 
 
+@case("components: what one needs is chosen with it, and goes with it")
+def _(t):
+    t.open("Components")
+    t.goto("] gnome ")
+    t.see("gnome: nothing else here has to be chosen for it")
+    t.tick("flatpak-portals")
+    t.see("flatpak-portals brings along: ", "[x] flatpak-portals", "[+] flatpak ")
+    t.key("up")   # flatpak: the line above
+    t.see("flatpak comes along: needed by flatpak-portals")
+    t.key("space")   # chosen itself, then not: still needed
+    t.see("[x] flatpak ", "flatpak brings along: pipewire")
+    t.key("space")
+    t.see("[+] flatpak ")
+    t.tick("[x] flatpak-portals")
+    t.see("[ ] flatpak-portals", "[ ] flatpak ")
+    t.key("enter")
+    for _i in range(3):
+        if "choose a section" not in t.text():
+            t.key("enter")
+    if "flatpak" in t.value("Components"):
+        t.fail("still chosen: " + t.value("Components"))
+
+
+@case("components: the warning of one that comes along, No, then Yes")
+def _(t):
+    for answer in ("No", "Yes"):
+        t.open("Components")
+        t.tick("flatpak-portals")
+        t.key("enter")
+        for _i in range(3):   # its own question, then Flatpak's
+            if "user namespaces" in t.text():
+                break
+            t.pick("Yes")
+        t.see("flatpak-portals needs flatpak", "for the whole system")
+        t.pick(answer)
+        for _i in range(3):
+            if "choose a section" not in t.text():
+                t.key("enter")
+        got = t.value("Components")
+        if ("flatpak" in got) != (answer == "Yes"):
+            t.fail("after %s: %s" % (answer, got))
+
+
+@case("components: Tor comes along with torsocks: started at boot is asked")
+def _(t):
+    t.open("Components")
+    t.tick("torsocks")
+    t.see("[+] tor ")
+    t.key("enter")
+    t.see("start at boot", "[ ] tor")
+
+
 @case("components: SwayFX takes sway's place: never both")
 def _(t):
     t.open("Components")

@@ -561,6 +561,8 @@ tested in VMs: `screens.py`, `live.py`)
   cable, firmware of a detected device unticked, no desktop chosen, a section left with Esc),
   optional (never asked about: Alpine packages, libre-meter, the build choices).
 - The confirmation before installing lists what was skipped or is incomplete, with its consequence.
+- The component screen chooses what a component needs along with it (`[+]`, with the reason), including the question or
+  warning that belongs to it: Flatpak's with flatpak-portals, Tor's start at boot with torsocks (developer 2026-12-27).
 - The last screen names the packages whose setup failed and the command to run it again (2026-12-25; before, only the log did).
 - In the code: one table of checks (section, whether it applies on this computer, whether
   it is done, the text), used by the walk through the sections, the main menu and the last confirmation; one

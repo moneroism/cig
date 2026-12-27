@@ -274,7 +274,7 @@ void alpine_screen(struct state *s)
 			free(t);
 		} else {
 			char *t = xasprintf("Matches for \"%s\" (cig's own packages are under Components)", word);
-			ui_catalog("Alpine packages", t, groups, names, descs, on, m);
+			ui_catalog("Alpine packages", t, groups, names, descs, on, NULL, m);
 			free(t);
 			char *list = xstrdup("");
 			for (int i = 0; i < m; i++)   /* chosen ones always matched: the list is complete */

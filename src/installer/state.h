@@ -65,6 +65,8 @@ struct state {
 
 /* the DNS choice as a short value for the menu */
 const char *dns_value(const struct state *s);
+/* installed: component i is chosen, or a chosen one needs it; the same by name */
+bool comp_in(const struct state *s, int i);
 bool comp_on(const struct state *s, const char *name);
 void comp_set(struct state *s, const char *name, bool on);
 /* the component whose session starts after login on tty1, NULL for none */

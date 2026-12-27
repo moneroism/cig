@@ -431,6 +431,12 @@ int load_components(const char *share, struct comp **out, char **base)
 	char *bl = pkg_closure(share, b);
 	for (int i = 0; i < n; i++) {
 		char *cl = pkg_closure(share, c[i].name), *add = xstrdup("\n");
+		c[i].needs = xmalloc((size_t)n * sizeof(bool));
+		for (int j = 0; j < n; j++) {
+			char *needle = xasprintf("\n%s\n", c[j].name);
+			c[i].needs[j] = j != i && strstr(cl, needle);
+			free(needle);
+		}
 		int count = 0, unknown;
 		for (char *p = cl + 1; *p;) {
 			size_t l = strcspn(p, "\n");

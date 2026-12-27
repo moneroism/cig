@@ -132,6 +132,18 @@ static bool both_chosen(const struct state *s, struct comp **a, struct comp **b)
 	return false;
 }
 
+/* the notice of a component that would now be installed, chosen or needed by another; asked once: false = no */
+static bool notice_ok(const struct comp *c, const char *with)
+{
+	if (!*c->notice)
+		return true;
+	char *t = with ? xasprintf("%s needs %s.\n\n%s\n\nInstall %s and %s?", with, c->name, c->notice, with, c->name)
+	               : xasprintf("%s\n\nInstall %s?", c->notice, c->name);
+	bool ok = ui_yesno(c->name, t, false);
+	free(t);
+	return ok;
+}
+
 static void components_screen(struct state *s)
 {
 	/* cig's own, and in the same categories the featured packages from Alpine (alpine-featured) */
@@ -143,7 +155,9 @@ static void components_screen(struct state *s)
 	int *comp = xmalloc(m * sizeof(int)), nrow = 0;   /* >= 0 a component, < 0 a featured package */
 	const char **groups = xmalloc(m * sizeof(char *)), **names = xmalloc(m * sizeof(char *));
 	const char **descs = xmalloc(m * sizeof(char *));
-	bool *on = xmalloc(m * sizeof(bool));
+	bool *on = xmalloc(m * sizeof(bool)), *had = xmalloc(m * sizeof(bool));
+	for (int i = 0; i < s->ncomp; i++)   /* installed as things were */
+		had[i] = comp_in(s, i);
 	for (int i = 0; i < s->ncomp; i++) {
 		groups[nrow] = s->comps[i].group;
 		names[nrow] = s->comps[i].name;
@@ -161,23 +175,31 @@ static void components_screen(struct state *s)
 				comp[nrow++] = -1 - f;
 			}
 	}
-	char *text = xasprintf("Always installed: %s\nSizes: installed, with what a component needs beyond these", s->base);
-	ui_catalog("Components", text, groups, names, descs, on, nrow);
+	/* what a row brings along, by rows (a featured package's needs are Alpine's: added when it is installed) */
+	bool *needs = xmalloc(m * m * sizeof(bool));
+	for (int i = 0; i < nrow; i++)
+		for (int j = 0; j < nrow; j++)
+			needs[i * nrow + j] = comp[i] >= 0 && comp[j] >= 0 && s->comps[comp[i]].needs[comp[j]];
+	char *text = xasprintf("Always installed: %s\nSizes: installed, with what a component needs beyond these. "
+	                       "What it needs is chosen with it: [+]", s->base);
+	ui_catalog("Components", text, groups, names, descs, on, needs, nrow);
+	free(needs);
 	for (int i = 0; i < nrow; i++) {
 		if (comp[i] >= 0) {
 			struct comp *c = &s->comps[comp[i]];
-			/* one that changes something for the whole system says so (notice= in its recipe) */
-			if (on[i] && !c->on && *c->notice) {
-				char *t = xasprintf("%s\n\nInstall %s?", c->notice, c->name);
-				on[i] = ui_yesno(c->name, t, false);
-				free(t);
-			}
-			c->on = on[i];
+			/* one that changes something for the whole system says so (notice= in its recipe), and
+			 * so does one that comes along: without it, not the one that needs it either */
+			bool ok = !on[i] || c->on || comp_in(s, comp[i]) || notice_ok(c, NULL);
+			for (int j = 0; ok && on[i] && !c->on && j < s->ncomp; j++)
+				if (c->needs[j] && !had[j] && !comp_in(s, j))
+					ok = notice_ok(&s->comps[j], c->name);
+			c->on = on[i] && ok;
 		} else {
 			alpine_choose(s, names[i], on[i]);
 		}
 	}
 	free(comp);
+	free(had);
 	for (struct comp *x, *y; both_chosen(s, &x, &y);) {
 		const char *two[] = { x->name, y->name }, *what[] = { x->desc, y->desc };
 		int k = 0;
@@ -188,7 +210,7 @@ static void components_screen(struct state *s)
 	/* chosen services that do not start by themselves: at every boot? */
 	int nask = 0;
 	for (int i = 0; i < s->ncomp; i++)
-		if (s->comps[i].on && s->comps[i].ask_start) {
+		if (comp_in(s, i) && s->comps[i].ask_start) {
 			names[nask] = s->comps[i].name;
 			on[nask++] = s->comps[i].start;
 		}
@@ -199,7 +221,7 @@ static void components_screen(struct state *s)
 		             "Later: ln -s /etc/sv/<name> /etc/service/ starts one now and at every boot.", names, on, nask);
 		nask = 0;
 		for (int i = 0; i < s->ncomp; i++)
-			if (s->comps[i].on && s->comps[i].ask_start)
+			if (comp_in(s, i) && s->comps[i].ask_start)
 				s->comps[i].start = on[nask++];
 	}
 	/* which desktop starts by itself after logging in on tty1 */
@@ -232,11 +254,19 @@ static void components_screen(struct state *s)
 	free(text);
 }
 
+bool comp_in(const struct state *s, int i)
+{
+	bool in = s->comps[i].on;
+	for (int j = 0; j < s->ncomp && !in; j++)
+		in = s->comps[j].on && s->comps[j].needs[i];
+	return in;
+}
+
 bool comp_on(const struct state *s, const char *name)
 {
 	for (int i = 0; i < s->ncomp; i++)
 		if (!strcmp(s->comps[i].name, name))
-			return s->comps[i].on;
+			return comp_in(s, i);
 	return false;
 }
 
@@ -516,7 +546,7 @@ static char *selected(const struct state *s)
 	int n = 0;
 	char *out = xstrdup("");
 	for (int i = 0; i < s->ncomp; i++)
-		if (s->comps[i].on) {
+		if (comp_in(s, i)) {
 			char *t = xasprintf("%s %s", out, s->comps[i].name);
 			free(out);
 			out = t;
@@ -1047,7 +1077,7 @@ static void read_answers(struct state *s, const char *path)
 	if (*s->session && strcmp(s->session, "none") && (!sc || strcmp(sc->name, s->session)))
 		bad_answer(path, ln, "session: not a chosen desktop component (or none)");
 	for (int i = 0; i < s->ncomp; i++)
-		if (s->comps[i].start && !s->comps[i].on)
+		if (s->comps[i].start && !comp_in(s, i))
 			bad_answer(path, ln, xasprintf("start: %s is not among the chosen components", s->comps[i].name));
 	if (s->alongside && *erase)
 		bad_answer(path, ln, "erase does not go with layout = alongside: nothing on the disk is erased");
@@ -1183,7 +1213,7 @@ static int install_answers(struct state *s, const char *path, bool check)
 	fputs(open, stdout);
 	free(open);
 	for (int i = 0; i < s->ncomp; i++)   /* the screens ask about these */
-		if (s->comps[i].on && *s->comps[i].notice)
+		if (comp_in(s, i) && *s->comps[i].notice)
 			printf("note: %s\n", s->comps[i].notice);
 	fflush(stdout);
 	if (check) {

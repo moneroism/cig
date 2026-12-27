@@ -160,7 +160,7 @@ class Installer:
         """read until nothing came for a moment"""
         end, got = time.time() + limit, False
         while time.time() < end:
-            r, _, _ = select.select([self.fd], [], [], quiet if got else 0.25)
+            r, _, _ = select.select([self.fd], [], [], quiet if got else 1.0)   # the first answer: a busy computer may need long
             if not r:
                 return
             try:

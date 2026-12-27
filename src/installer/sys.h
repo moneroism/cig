@@ -42,7 +42,8 @@ struct comp {
 	char set[32];       /* Alpine packages it is made of (depends= alpine-set-<name>): Plasma, Flatpak */
 	char notice[400];   /* what it changes for the whole system: asked about when chosen (notice=) */
 	char instead[64];   /* the component whose place it takes: the same files, so never both (instead=) */
-	bool on;
+	bool on;            /* chosen by the user */
+	bool *needs;        /* [i]: component i is installed with this one (depends=, all the way down) */
 };
 /* a desktop of Alpine's packages without a command to start it brings a graphical login (Plasma; not Hyprland) */
 static inline bool comp_login(const struct comp *c)
