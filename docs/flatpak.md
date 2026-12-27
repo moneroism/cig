@@ -69,7 +69,8 @@ in a user namespace of its own, which each app joins when it starts (`/usr/lib/c
 for the apps only, not in `/run/user/<id>/doc` outside.
 
 The part for the screen is built by cig (`xdg-desktop-portal-wlr` 0.9.0): Alpine's 0.8.2 has a mistake that lets an app which was
-allowed once see the screen again without a question.
+allowed once see the screen again without a question. It also carries cig's fixes for two crashes of 0.9.0
+(`files/crashes.patch`); sharing is tested in dwl and Hyprland.
 
 ## Limits
 
