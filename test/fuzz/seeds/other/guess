@@ -1,0 +1,16 @@
+timeout: 5
+default_entry: cig
+
+/cig
+    protocol: efi
+    path: boot():/EFI/BOOT/BOOTX64.EFI
+/Windows
+    protocol: efi_boot_entry
+    entry: Windows Boot Manager
+/Ubuntu
+    protocol: efi
+    path: guid(0fc63daf-8483-4772-8e79-3d69d8477de4):/EFI/ubuntu/shimx64.efi
+
+%%
+label: gpt
+/dev/sda1 : start=2048, uuid=0FC63DAF-8483-4772-8E79-3D69D8477DE4

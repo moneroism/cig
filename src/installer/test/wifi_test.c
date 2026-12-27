@@ -57,6 +57,9 @@ int main(void)
 		CHECK(!strcmp(n[5].ssid, "Last"));
 	}
 	CHECK(wifi_parse(res, n, 2) == 2 && !strcmp(n[0].ssid, "Home"));
+	/* a driver's nonsense (test/fuzz): the strongest is still the first */
+	CHECK(wifi_parse("h\na\t1\t-50\t[WPA2-PSK]\tA\nb\t1\t2147483647\t[WPA2-PSK]\tB\nc\t1\t-2147483647\t[WPA2-PSK]\tC", n, WIFI_MAX) == 3 &&
+	      !strcmp(n[0].ssid, "B") && !strcmp(n[1].ssid, "A") && !strcmp(n[2].ssid, "C"));
 	CHECK(wifi_parse("", n, WIFI_MAX) == 0);
 	CHECK(wifi_parse("header only\n", n, WIFI_MAX) == 0);
 	CHECK(wifi_parse(NULL, n, WIFI_MAX) == 0);

@@ -1,0 +1,3 @@
+bssid / frequency / signal level / flags / ssid
+00:11:22:33:44:55	2412	-50	[WPA2-PSK-CCMP][ESS]	Home
+00:11:22:33:44:56	5180	-70	[RSN-PSK+SAE-CCMP][ESS]	\xd0\x94\"x\\

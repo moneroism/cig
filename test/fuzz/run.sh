@@ -3,7 +3,7 @@
 # Copyright (C) 2026 moneroism
 # run.sh - build and run the fuzz targets for cig's own C code (see fuzz.c). Builds outside
 # the checkout; corpus and findings in $FUZZ_OUT (default ~/.cache/cig/fuzz). Normal user only.
-#   test/fuzz/run.sh build                      build every target
+#   test/fuzz/run.sh build                      build every target: what each reads is said at the top of its t_*.c
 #   test/fuzz/run.sh <target> [seconds]         fuzz one target (default 600 s)
 #   test/fuzz/run.sh all [seconds]              every target, one after another
 #   test/fuzz/run.sh repro <target> <file>...   run saved inputs once (no fork)
@@ -13,7 +13,7 @@ repo=$(readlink -f "$here/../..")
 out=${FUZZ_OUT:-$HOME/.cache/cig/fuzz}
 bin=$out/bin
 src=$repo/src
-targets="answers pkginfo elf license disk"
+targets="answers pkginfo elf license disk wifi other symbols menu profile"
 
 [ "$(id -u)" != 0 ] || { echo "run.sh: not as root" >&2; exit 2; }
 
@@ -23,25 +23,41 @@ CFLAGS="-std=gnu17 -D_DEFAULT_SOURCE -O1 -g -fno-omit-frame-pointer -Wall -Wextr
 LDFLAGS="-Wl,--wrap=exit"
 
 build_one() {
-    local t=$1 objs=() f
+    local t=$1 f skip=
+    # every source file of the program but its main.c and the one the target includes itself: a
+    # new file must not stop the fuzzing (it did, twice)
+    local objs=("$src/libre/libre.c" "$src/efi/efi.c") dir=
     case $t in
-        answers) objs=("$src"/installer/{ui,diskui,disk,install,sys,libreui,wifi,fwlog,alpineui,skipped,osprobe}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
-        pkginfo) objs=("$src"/smoke/{util,sha256,inventory,remove,audit,ima,rollback,claims,pending,plan,services,apart,symbols,bootentry}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
-        elf)     objs=("$src"/smoke/{util,sha256,inventory,install,remove,ima,rollback,claims,pending,plan,services,apart,symbols,bootentry}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
+        answers|other) dir=installer ;;
+        wifi)    dir=installer skip=wifi ;;
+        pkginfo) dir=smoke skip=install ;;
+        elf)     dir=smoke skip=audit ;;
+        symbols) dir=smoke skip=symbols ;;
+        menu)    dir=smoke skip=bootmenu ;;
         license) objs=() ;;
         disk)    objs=("$src/installer/disk.c") ;;
+        profile) objs=("$src/pledge/learn.c") ;;
         *) echo "run.sh: unknown target $t (one of: $targets)" >&2; exit 2 ;;
     esac
+    for f in ${dir:+"$src/$dir"/*.c}; do
+        case ${f##*/} in main.c|"$skip.c") ;; *) objs+=("$f") ;; esac
+    done
     local d=$bin/$t.o
     rm -rf "$d"; mkdir -p "$d"
     # shellcheck disable=SC2086
     cc -std=gnu17 -O2 -g -Wall -Wextra -c -o "$d/driver.o" "$here/fuzz.c"   # the driver: no coverage, no sanitizers (its allocator works outside object bounds on purpose)
     cc $CFLAGS -I"$here" -c -o "$d/target.o" "$here/t_$t.c"
+    # the screens call back into main.c; the fuzzer has a main of its own
+    # the profile target's unveil() shuts nothing in: the real one goes by another name
+    case $t in
+        other|wifi) cc $CFLAGS -Dmain=program_main -c -o "$d/main.o" "$src/installer/main.c" ;;
+        profile)    cc $CFLAGS -Dunveil=real_unveil -Dpledge_errmsg=real_errmsg -c -o "$d/pledge.o" "$src/pledge/pledge.c" ;;
+    esac
     for f in "${objs[@]}"; do
         cc $CFLAGS -c -o "$d/$(basename "$(dirname "$f")")-$(basename "$f" .c).o" "$f"
     done
     local libs=()
-    case $t in answers) libs=(-lncursesw) ;; pkginfo|elf) libs=(-lcrypto) ;; esac
+    case $t in answers|other|wifi) libs=(-lncursesw) ;; pkginfo|elf|symbols|menu) libs=(-lcrypto) ;; esac
     cc $CFLAGS $LDFLAGS -o "$bin/fuzz-$t" "$d"/*.o "${libs[@]}"
     echo "built $bin/fuzz-$t"
 }
@@ -52,11 +68,13 @@ seed() {   # starting inputs for an empty corpus
     [ -z "$(ls -A "$c")" ] || return 0
     [ ! -d "$here/seeds/$t" ] || cp "$here/seeds/$t"/* "$c/"
     case $t in
-        elf)   # small real programs: DT_NEEDED and RUNPATH
+        elf|symbols)   # small real programs: DT_NEEDED, RUNPATH, a copy relocation (stdout)
             printf 'int main(void){return 0;}\n' > "$out/seed.c"
             cc -Os -s -o "$c/plain" "$out/seed.c"
             cc -Os -s -Wl,-rpath,/usr/lib/a:/opt/b -Wl,--enable-new-dtags -o "$c/runpath" "$out/seed.c" -lm
             cc -Os -s -Wl,-rpath,/x -Wl,--disable-new-dtags -o "$c/rpath" "$out/seed.c" -lm
+            printf '#include <stdio.h>\nint main(void){return fputs("x", stdout);}\n' > "$out/seed.c"
+            cc -Os -s -no-pie -fno-pie -o "$c/copy" "$out/seed.c"
             rm -f "$out/seed.c" ;;
         disk)
             { cat "$src/installer/test/fixture.dump"; printf '\n%%%%\n1G rest 512M 40G\n%%%%\n'

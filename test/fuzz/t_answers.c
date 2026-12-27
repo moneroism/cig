@@ -18,7 +18,7 @@ static struct comp comps[3] = { { "labwc", "desktop", "", false }, { "wmenu", "d
 void fuzz_one(const uint8_t *data, size_t len)
 {
 	static struct state s;
-	struct drv drvs[1] = { { "iwlwifi", NULL, 1, -1, true } };
+	struct drv drvs[1] = { { .name = "iwlwifi", .nreq = 1, .loaded = -1, .on = true } };
 	memset(&s, 0, sizeof(s));
 	comps[0].on = false;
 	comps[1].on = true;

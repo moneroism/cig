@@ -8,7 +8,9 @@ Three layers, from quick to thorough. All of them exit with 0 only when everythi
 | every screen, with wrong and unusual input | VM, install medium | ~1 min | `screens.py` |
 | real installs that go wrong, and right ones after them | VM, install medium | ~35 min | `live.py` |
 
-The parsers have fuzz targets: `test/fuzz/run.sh answers 600`, `test/fuzz/run.sh disk 600`.
+What the installer reads has fuzz targets, `test/fuzz/run.sh <target> 600`: `answers` (the answers file), `disk` (partition
+tables), `wifi` (names of networks in range), `other` (other systems' files, the firmware's boot entries, the kernel's log,
+time zones). `test/fuzz/run.sh all` runs these and smoke's and pledge's.
 
 ## The virtual machine
 

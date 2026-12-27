@@ -52,7 +52,7 @@ static bool decode(const char *s, size_t len, char *out, size_t n)
 static int by_signal(const void *a, const void *b)
 {
 	const struct wifi_net *x = a, *y = b;
-	return x->signal != y->signal ? y->signal - x->signal : strcmp(x->shown, y->shown);
+	return x->signal != y->signal ? (y->signal > x->signal ? 1 : -1) : strcmp(x->shown, y->shown);
 }
 
 /* lines: bssid TAB frequency TAB signal TAB flags TAB ssid (the first line is a header) */

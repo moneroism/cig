@@ -1,0 +1,3 @@
+on
+unveil rwc ~/Shared
+unveil r /srv
