@@ -25,7 +25,7 @@ LDFLAGS="-Wl,--wrap=exit"
 build_one() {
     local t=$1 objs=() f
     case $t in
-        answers) objs=("$src"/installer/{ui,diskui,disk,install,sys,libreui,wifi,fwlog,alpineui,skipped}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
+        answers) objs=("$src"/installer/{ui,diskui,disk,install,sys,libreui,wifi,fwlog,alpineui,skipped,osprobe}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
         pkginfo) objs=("$src"/smoke/{util,sha256,inventory,remove,audit,ima,rollback,claims,pending,plan,services,apart,symbols,bootentry}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
         elf)     objs=("$src"/smoke/{util,sha256,inventory,install,remove,ima,rollback,claims,pending,plan,services,apart,symbols,bootentry}.c "$src/libre/libre.c" "$src/efi/efi.c") ;;
         license) objs=() ;;

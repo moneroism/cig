@@ -15,6 +15,7 @@
 
 #include "state.h"
 #include "../efi/efi.h"
+#include "started.h"
 #include "ui.h"
 #include "fwlog.h"
 #include "wifi.h"
@@ -51,6 +52,41 @@ static bool mounted(const char *path)
 	return yes;
 }
 
+/* another system's EFI/BOOT/BOOTX64.EFI on an ESP that cig shares: the firmware falls back to that
+ * file, cig's kernel has to be there, and the other system starts through its own entry and folder.
+ * It is kept next to it. The note in WORKDIR: this install did it, and has not finished */
+#define ESP_DIR TARGET "/boot/EFI"
+#define LOADER ESP_DIR "/BOOT/BOOTX64.EFI"
+#define LOADER_KEPT ESP_DIR "/BOOT/BOOTX64.before-cig.EFI"
+#define LOADER_NOTE WORKDIR "/loader-kept"
+static bool keep_loader(void)
+{
+	if (!file_exists(LOADER) || file_exists(ESP_DIR "/cig"))   /* none, or it is cig's own */
+		return true;
+	int fd = open(LOADER_NOTE, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+	if (fd >= 0)
+		close(fd);
+	if (fd < 0 || rename(LOADER, LOADER_KEPT) != 0) {
+		unlink(LOADER_NOTE);
+		return false;
+	}
+	logf_("the other system's EFI/BOOT/BOOTX64.EFI is kept as BOOTX64.before-cig.EFI\n");
+	return true;
+}
+
+/* the install did not finish: the other system's file is the one the firmware finds again */
+static void loader_back(void)
+{
+	if (!file_exists(LOADER_NOTE) || !mounted(TARGET "/boot"))
+		return;
+	if (file_exists(LOADER_KEPT) && rename(LOADER_KEPT, LOADER) == 0) {
+		char *argv[] = { "rm", "-rf", ESP_DIR "/cig", NULL };   /* not there before (keep_loader) */
+		run(argv);
+		logf_("the other system's EFI/BOOT/BOOTX64.EFI is back in its place\n");
+	}
+	unlink(LOADER_NOTE);
+}
+
 static void cleanup_mounts(void)
 {
 	static const char *sub[] = { "/dev/pts", "/dev", "/proc", "/sys", "/run", "/boot", "/home", "" };
@@ -68,6 +104,7 @@ static void cleanup_mounts(void)
 
 void install_cleanup(void)
 {
+	loader_back();
 	cleanup_mounts();
 }
 
@@ -147,10 +184,12 @@ static _Noreturn void fail(const char *why)
 		if (run(argv) == 0)
 			chmod(dst, 0600);
 	}
+	loader_back();
 	cleanup_mounts();
 	bool saved = log_to_medium();
 	/* the reason first: a small screen shows only the start */
-	char *state = xasprintf(*S->disk_changed ? "/dev/%s is NOT bootable." : "Nothing on /dev/%s was changed.", S->disk);
+	char *state = xasprintf(!*S->disk_changed ? "Nothing on /dev/%s was changed." : S->lay.wipe ? "/dev/%s is NOT bootable."
+	                        : "cig is not installed. The files on the partitions of /dev/%s that stay are still there.", S->disk);
 	msg = xasprintf("!! INSTALLATION FAILED at: %s\n\n%s\n\n%s Full log: %s%s\nAll settings are kept: change "
 	                "what is needed and install again.\n\nLast lines of the log:\n%s", step_name, why, state, LOG,
 	                saved ? "\nA copy is on the medium's CIG-DATA partition: cig-install.log" : "",
@@ -262,7 +301,7 @@ const char *disk_busy(const char *disk)
 			return NULL;
 		usleep(100000);
 	}
-	return "another program or mount holds it";
+	return "another program or mount holds it (the stick this medium started from?)";
 }
 
 static void mkdirs(const char *p)
@@ -406,9 +445,10 @@ static void drop_old_entries(const struct state *s, const unsigned char esp_guid
 		unsigned char buf[512], guid[16];
 		snprintf(name, sizeof(name), "Boot%04X", i);
 		size_t n = efi_read(name, buf, sizeof(buf));
-		if (efi_is_entry(buf, n, EFI_MAIN, guid) || efi_is_entry(buf, n, EFI_PREVIOUS, guid)) {
+		bool menu = efi_is_entry(buf, n, EFI_MENU, guid);
+		if (menu || efi_is_entry(buf, n, EFI_MAIN, guid) || efi_is_entry(buf, n, EFI_PREVIOUS, guid)) {
 			efi_guid_text(guid, g);
-			bool mine = !memcmp(guid, esp_guid, 16);
+			bool mine = !memcmp(guid, esp_guid, 16) && !(menu && comp_on(s, "limine"));   /* the new menu's */
 			bool gone = old_table && now && strstr(old_table, g) && !strstr(now, g);
 			if ((mine || gone) && unlink(v) == 0) {
 				dropped[(*ndropped)++] = i;
@@ -420,12 +460,20 @@ static void drop_old_entries(const struct state *s, const unsigned char esp_guid
 	free(now);
 }
 
+static char *part_uuid(const char *disk, int num)   /* NULL: not readable (caller frees) */
+{
+	char *d = xasprintf("/dev/%s", disk), *n = xasprintf("%d", num);
+	char *argv[] = { "sfdisk", "--part-uuid", d, n, NULL }, *u = capture(argv);
+	free(d);
+	free(n);
+	return u;
+}
+
 static void efi_boot_entry(struct state *s, const struct part *esp)
 {
 	struct efi_part part = { .num = (unsigned)esp->num, .start = esp->pstart, .size = esp->psize };
 	unsigned char buf[512], order[256];
-	char *d = xasprintf("/dev/%s", s->disk), *n = xasprintf("%d", esp->num), *uuid, name[16];
-	char *argv[] = { "sfdisk", "--part-uuid", d, n, NULL };
+	char *uuid, name[16];
 	int num;
 
 	if (!file_exists(EFIVARS "/BootOrder-" EFI_GLOBAL) && !file_exists(EFIVARS)) {
@@ -436,9 +484,7 @@ static void efi_boot_entry(struct state *s, const struct part *esp)
 		char *m[] = { "mount", "-t", "efivarfs", "efivarfs", EFIVARS, NULL };
 		run(m);
 	}
-	uuid = capture(argv);
-	free(d);
-	free(n);
+	uuid = part_uuid(s->disk, esp->num);
 	if (!uuid || !efi_guid_bytes(uuid, part.guid)) {
 		logf_("    ! cannot read the ESP's partition GUID: no boot entry\n");
 		free(uuid);
@@ -458,20 +504,74 @@ static void efi_boot_entry(struct state *s, const struct part *esp)
 	}
 	/* only now that the new entry exists: a failed write leaves the old ones */
 	drop_old_entries(s, part.guid, num, dropped, &ndropped);
-	/* first in BootOrder (attributes, then 16-bit entry numbers) */
+	/* first in BootOrder (attributes, then 16-bit entry numbers), or last: the other system goes
+	 * on starting by itself */
 	size_t olen = efi_read("BootOrder", order, sizeof(order));
-	unsigned char nb[260], *q = nb;
-	const unsigned char head[] = { 7, 0, 0, 0, num & 0xff, (num >> 8) & 0xff };
-	memcpy(q, head, sizeof(head));
-	q += sizeof(head);
-	for (size_t i = 4; i + 1 < olen && q - nb < (long)sizeof(nb) - 2; i += 2)
+	unsigned char nb[264], *q = nb;
+	const unsigned char attr[] = { 7, 0, 0, 0 }, own[] = { num & 0xff, (num >> 8) & 0xff };
+	memcpy(q, attr, sizeof(attr));
+	q += sizeof(attr);
+	if (!s->boot_last) {
+		memcpy(q, own, sizeof(own));
+		q += sizeof(own);
+	}
+	for (size_t i = 4; i + 1 < olen && q - nb < (long)sizeof(nb) - 4; i += 2)
 		if ((order[i] | order[i + 1] << 8) != num && !was_dropped(order[i] | order[i + 1] << 8, dropped, ndropped)) {
 			*q++ = order[i];
 			*q++ = order[i + 1];
 		}
+	if (s->boot_last) {
+		memcpy(q, own, sizeof(own));
+		q += sizeof(own);
+	}
 	if (!efi_write("BootOrder", nb, (size_t)(q - nb)))
 		logf_("    ! could not put the boot entry first in BootOrder\n");
 	logf_("boot entry %s \"cig\" -> \\EFI\\BOOT\\BOOTX64.EFI on partition %d\n", name, esp->num);
+}
+
+/* the menu's name of the system that the firmware starts, the first in its order that the menu has (NULL:
+ * the menu has no other). An entry without a partition (the disk as a whole) says nothing */
+static char *starts_now(const struct state *s, const char *conf)
+{
+	unsigned char order[256], buf[1024];
+	size_t n = efi_read("BootOrder", order, sizeof(order));
+	char *own = NULL, *found = NULL;
+	for (int i = 0; i < s->lay.n && !own; i++)
+		if (!strcmp(s->lay.p[i].mount, "/boot"))
+			own = part_uuid(s->disk, s->lay.p[i].num);
+	for (size_t i = 4; own && !found && i + 1 < n; i += 2) {
+		char name[16];
+		snprintf(name, sizeof(name), "Boot%04X", (unsigned)(order[i] | order[i + 1] << 8));
+		found = started_entry(conf, buf, efi_read(name, buf, sizeof(buf)), own);
+	}
+	free(own);
+	return found ? found : started_guess(conf, old_table);
+}
+
+/* the menu at the start (limine): smoke finds the systems and writes it, now and later; here only which
+ * one starts by itself. Without it everything starts from the firmware's menu: a warning */
+static void boot_menu(struct state *s)
+{
+	static const char conf[] = TARGET "/boot/EFI/cig/limine.conf", def[] = "\ndefault_entry: cig\n";
+	char *argv[] = { "chroot", TARGET, "env", "-u", "SMOKE_ROOT", "smoke", "boot-menu", NULL };
+	step("Boot menu");
+	unlink(MENU_MADE);
+	char *t = run(argv) == 0 && file_exists(TARGET "/boot/EFI/cig/limine.efi") ? read_text(conf) : NULL;
+	if (!t) {
+		snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
+		         "The boot menu could not be set up (see /var/log/cig-install.log).\n");
+		return;
+	}
+	char *at = strstr(t, def), *other = s->boot_last && at ? starts_now(s, t) : NULL;
+	if (other) {
+		char *n = xasprintf("%.*s\ndefault_entry: %s\n%s", (int)(at - t), t, other, at + strlen(def));
+		put_file(conf, n, 0600);
+		free(n);
+		logf_("the menu starts %s by itself\n", other);
+	}
+	free(other);
+	free(t);
+	put_file(MENU_MADE, "", 0600);
 }
 
 /* ---------------- the network ---------------- */
@@ -647,6 +747,122 @@ static void live_network(struct state *s)
 		                "choose a WiFi network (restart cig-install). Packages come from the network (this medium carries none).");
 }
 
+/* ---------------- next to other systems ---------------- */
+
+/* the device of a partition named cig-root that stays and is not the new system's, NULL: none. The
+ * first on the disk itself (*here), else one on another disk (caller frees) */
+char *other_cig(const struct state *s, bool *here)
+{
+	char dev[96];
+	*here = false;
+	for (int i = 0; i < s->lay.n; i++) {
+		const struct part *p = &s->lay.p[i];
+		if (!p->isnew && !strcmp(p->name, "cig-root") && strcmp(p->mount, "/")) {
+			part_dev(s->disk, p->num, dev, sizeof(dev));
+			*here = true;
+			return xstrdup(dev);
+		}
+	}
+	DIR *d = opendir("/sys/class/block");
+	struct dirent *e;
+	char *found = NULL;
+	while (d && !found && (e = readdir(d))) {
+		char *f = xasprintf("/sys/class/block/%s/uevent", e->d_name), *t = read_text(f);
+		snprintf(dev, sizeof(dev), "/dev/%.80s", e->d_name);
+		if (t && strstr(t, "PARTNAME=cig-root\n") && !on_disk(dev, s->disk))
+			found = xstrdup(dev);
+		free(t);
+		free(f);
+	}
+	if (d)
+		closedir(d);
+	return found;
+}
+
+/* the partition table as it is, when the layout only adds partitions to it (nothing deleted or
+ * formatted): such an install can be taken back. NULL otherwise */
+char *install_table(const struct state *s)
+{
+	int kept = 0;
+	for (int i = 0; i < s->lay.n; i++) {
+		if (!s->lay.p[i].isnew && s->lay.p[i].format)
+			return NULL;
+		kept += !s->lay.p[i].isnew;
+	}
+	if (s->lay.wipe || !kept || kept != s->lay.norig)
+		return NULL;
+	char *d = xasprintf("/dev/%s", s->disk), *argv[] = { "sfdisk", "-d", d, NULL }, *t = capture(argv);
+	free(d);
+	return t;
+}
+
+/* that table is written again: cig's partitions are free space as before, so that the next try
+ * finds it. The others are the same lines in both tables: they never move */
+bool install_undo(struct state *s, const char *before)
+{
+	if (disk_busy(s->disk)) {
+		logf_("    ! the disk is still in use: the new partitions stay\n");
+		return false;
+	}
+	char *d = xasprintf("/dev/%s", s->disk);
+	char *argv[] = { "sfdisk", "--wipe", "never", "--wipe-partitions", "never", d, NULL };
+	free(old_table);
+	old_table = disk_table(s->disk);   /* with cig's partitions: their boot entries go too */
+	logf_("==> Taking the new partitions back\n");
+	bool ok = run_input(argv, before) == 0;
+	free(d);
+	if (!ok) {
+		logf_("    ! the new partitions could not be removed\n");
+		return false;
+	}
+	static const unsigned char none[16];
+	unsigned char order[256], nb[256];
+	int dropped[64], n = 0;
+	drop_old_entries(s, none, -1, dropped, &n);
+	size_t olen = n ? efi_read("BootOrder", order, sizeof(order)) : 0, o = 4;
+	if (olen > 4) {
+		memcpy(nb, order, 4);
+		for (size_t i = 4; i + 1 < olen; i += 2)
+			if (!was_dropped(order[i] | order[i + 1] << 8, dropped, n)) {
+				nb[o++] = order[i];
+				nb[o++] = order[i + 1];
+			}
+		if (o > 4)
+			efi_write("BootOrder", nb, o);
+	}
+	return true;
+}
+
+static int by_path(const void *a, const void *b)
+{
+	return strcmp((*(const struct part *const *)a)->mount, (*(const struct part *const *)b)->mount);
+}
+
+/* the partitions mounted at folders of the user's choice, a folder before those in it */
+static int data_parts(const struct state *s, const struct part **out)
+{
+	int n = 0;
+	for (int i = 0; i < s->lay.n; i++)
+		if (mount_ok(s->lay.p[i].mount))
+			out[n++] = &s->lay.p[i];
+	qsort(out, (size_t)n, sizeof(*out), by_path);
+	return n;
+}
+
+/* the swap file: real blocks from the start (one with holes is refused), root's alone */
+static void make_swap_file(const struct state *s)
+{
+	const char *path = TARGET "/swapfile";
+	step("Swap file (%uG)", s->swap_g);
+	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+	int err = fd < 0 ? errno : posix_fallocate(fd, 0, (off_t)s->swap_g << 30);
+	if (fd >= 0)
+		close(fd);
+	if (err)
+		fail(xasprintf("the swap file cannot be made: %s", strerror(err)));
+	RUN("mkswap", (char *)path);
+}
+
 /* ---------------- the install ---------------- */
 
 void do_install(struct state *s)
@@ -733,14 +949,7 @@ void do_install(struct state *s)
 	/* unique IDs: labels are not unique when several cig disks are attached */
 	char *U_ESP = fs_uuid(DEV_ESP), *U_ROOT = fs_uuid(DEV_ROOT);
 	char *U_HOME = DEV_HOME ? fs_uuid(DEV_HOME) : NULL, *U_SWAP = DEV_SWAP ? fs_uuid(DEV_SWAP) : NULL;
-	char *PU_ROOT;
-	{
-		char *d = xasprintf("/dev/%s", s->disk), *n = xasprintf("%d", N_ROOT);
-		char *argv[] = { "sfdisk", "--part-uuid", d, n, NULL };
-		PU_ROOT = capture(argv);
-		free(d);
-		free(n);
-	}
+	char *PU_ROOT = part_uuid(s->disk, N_ROOT);
 	logf_("+ ids: esp=%s root=%s home=%s swap=%s root-partuuid=%s\n", U_ESP ? U_ESP : "",
 	      U_ROOT ? U_ROOT : "", U_HOME ? U_HOME : "", U_SWAP ? U_SWAP : "", PU_ROOT ? PU_ROOT : "");
 	if (!U_ESP || !U_ROOT || !PU_ROOT || !*PU_ROOT || (DEV_HOME && !U_HOME) || (DEV_SWAP && !U_SWAP))
@@ -755,6 +964,10 @@ void do_install(struct state *s)
 	RUN("mount", "-t", "vfat", DEV_ESP, TARGET "/boot");
 	if (DEV_HOME)
 		RUN("mount", "-t", (char *)FS_HOME, DEV_HOME, TARGET "/home");
+	if (!keep_loader())
+		fail("the other system's EFI/BOOT/BOOTX64.EFI on the shared ESP cannot be kept (is the ESP damaged or read-only?)");
+	if (s->swap_file)
+		make_swap_file(s);
 
 	step("Base layout");
 	{
@@ -795,6 +1008,20 @@ void do_install(struct state *s)
 		if (DEV_SWAP)
 			fstab = xasprintf("%s%-42s %-6s %-6s %-38s 0    0\n", fstab, xasprintf("UUID=%s", U_SWAP),
 			                  "none", "swap", "sw");
+		if (s->swap_file)
+			fstab = xasprintf("%s%-42s %-6s %-6s %-38s 0    0\n", fstab, "/swapfile", "none", "swap", "sw");
+		const struct part *data[MAX_PARTS];
+		for (int i = 0, n = data_parts(s, data); i < n; i++) {   /* for files, not for programs (Layer 1) */
+			part_dev(s->disk, data[i]->num, dev, sizeof(dev));
+			char *u = fs_uuid(dev), *at = xasprintf(TARGET "%s", data[i]->mount);
+			if (!u)
+				fail(xasprintf("could not read the ID of %s", dev));
+			mkdirs(at);
+			fstab = xasprintf("%s%-42s %-6s %-6s %-38s 0    2\n", fstab, xasprintf("UUID=%s", u), data[i]->mount,
+			                  eff_fs(data[i]), "defaults,noatime,nodev,nosuid,noexec");
+			free(u);
+			free(at);
+		}
 		fstab = xasprintf("%stmpfs                                      /tmp   tmpfs  "
 		                  "nosuid,nodev,noexec,mode=1777          0    0\n", fstab);
 		put_file(TARGET "/etc/fstab", fstab, 0644);
@@ -954,9 +1181,12 @@ void do_install(struct state *s)
 	setenv("SMOKE_ROOT", TARGET, 1);
 	{
 		char *all = xstrdup(s->base);
-		for (int i = 0; i < s->ncomp; i++)
-			if (s->comps[i].on)
-				all = xasprintf("%s %s", all, s->comps[i].name);
+		/* what is made of Alpine's packages last: a library that cig has (curl) is there by then and is
+		 * used; the other way round Alpine's came first and what only that needed stayed */
+		for (int set = 0; set < 2; set++)
+			for (int i = 0; i < s->ncomp; i++)
+				if (s->comps[i].on && !*s->comps[i].set == !set)
+					all = xasprintf("%s %s", all, s->comps[i].name);
 		char *sv = NULL, *skipped = xstrdup("");
 		size_t nbase = strlen(s->base);
 		for (char *p = strtok_r(all, " ", &sv); p; p = strtok_r(NULL, " ", &sv)) {
@@ -1117,6 +1347,9 @@ void do_install(struct state *s)
 		if (!strcmp(s->lay.p[i].mount, "/boot"))
 			efi_boot_entry(s, &s->lay.p[i]);
 
+	if (comp_on(s, "limine"))
+		boot_menu(s);
+
 	/* the new system must contain exactly what its inventory says, nothing more */
 	step("Checking the new system (smoke audit)");
 	RUN("env", "SMOKE_ROOT=" TARGET, s->smoke, "audit", "--quick");
@@ -1163,6 +1396,18 @@ void do_install(struct state *s)
 		char *home = xasprintf("%s/home/%s", TARGET, s->user), *own = xasprintf("%s:%s", uid, gid);
 		RUN("chown", "-R", own, home);
 		chmod(home, 0700);
+		/* a data partition that was just made belongs to the user; one that was there keeps its owners */
+		const struct part *data[MAX_PARTS];
+		for (int i = 0, n = data_parts(s, data); i < n; i++) {
+			if (!data[i]->format)
+				continue;
+			char *at = xasprintf(TARGET "%s", data[i]->mount);
+			part_dev(s->disk, data[i]->num, dev, sizeof(dev));
+			RUN("mount", "-t", (char *)eff_fs(data[i]), dev, at);
+			RUN("chown", own, at);
+			RUN("umount", at);
+			free(at);
+		}
 	}
 
 	step("Network");
@@ -1256,6 +1501,7 @@ void do_install(struct state *s)
 	}
 
 	step("Finishing");
+	unlink(LOADER_NOTE);   /* it stays kept: cig's kernel is in its place */
 	RUN("cp", (char *)LOG, TARGET "/var/log/cig-install.log");
 	chmod(TARGET "/var/log/cig-install.log", 0600);
 	sync();

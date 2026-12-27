@@ -3,7 +3,8 @@
 # run.sh - the partition scenarios through the layout code; the results (problems found,
 # sfdisk tables) must match expected.txt, which matched the shell installer exactly when
 # that was retired (2026-10-05). Then the WiFi scan parser (wifi_test.c) and the choice of each
-# driver's firmware (fwlog_test.c), and the questions about skipped steps (skipped_test.c).
+# driver's firmware (fwlog_test.c), and the questions about skipped steps (skipped_test.c),
+# and which system the firmware starts (started_test.c).
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 t=$(mktemp -d)
@@ -25,6 +26,9 @@ cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic
 cc -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
    -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/osprobe_test" osprobe_test.c ../osprobe.c ../disk.c
 mkdir "$t/esp" && "$t/osprobe_test" "$t/esp"
+cc -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
+   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/started_test" started_test.c ../started.c ../../efi/efi.c
+"$t/started_test"
 # every account a package creates is refused as the user's name: adduser would fail at the end
 names=$(sed -n '/taken\[\] = {/,/};/p' ../main.c)
 for a in $(sed -n -E 's/^ *(addgroup|adduser) .*-S .* ?([a-z_][a-z0-9_-]*)$/\2/p; s/^ *addgroup -S ([a-z_0-9-]+).*/\1/p' ../../../packages/*/recipe | sort -u); do

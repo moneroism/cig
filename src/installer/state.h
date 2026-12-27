@@ -20,7 +20,11 @@ struct state {
 	struct layout lay;
 	bool layout_ok;
 	bool sep_home;
-	unsigned root_g, swap_g;  /* auto layout */
+	unsigned root_g, swap_g;  /* auto layout; swap_g also the swap file's size */
+	bool swap_file;           /* swap is a file on /, not a partition */
+	bool alongside;           /* the partitions on the disk stay, cig goes into the free space */
+	bool others;              /* another system is on one of the disks */
+	bool boot_last;           /* ... and goes on starting by itself: cig from the firmware's menu */
 	bool root_given;          /* root_size in an answers file: never shrunk to fit */
 
 	char host[64], user[33];
@@ -61,17 +65,24 @@ struct state {
 /* the DNS choice as a short value for the menu */
 const char *dns_value(const struct state *s);
 bool comp_on(const struct state *s, const char *name);
+void comp_set(struct state *s, const char *name, bool on);
 /* the component whose session starts after login on tty1, NULL for none */
 const struct comp *session_comp(const struct state *s);
+
+#define MENU_MADE "/run/cig-install.menu"   /* the boot menu was set up */
 
 /* returns only on success; a failure is shown and ends the process (exit 1) */
 void do_install(struct state *s);
 void install_cleanup(void);         /* unmounts what an ended install left mounted */
+char *install_table(const struct state *s);   /* for install_undo; NULL: it can't be taken back */
+bool install_undo(struct state *s, const char *before);
+char *other_cig(const struct state *s, bool *here);   /* a cig-root partition that stays, or NULL */
 const char *disk_busy(const char *disk);   /* why it can't be written to now, or NULL */
 bool needs_network(void);           /* a netinstall medium on the live system */
 bool cable_network(void);           /* a DHCP lease on a cable or a phone's USB tethering */
 void disk_screen(struct state *s);
 char *disk_auto(struct state *s);   /* --answers: auto layout, NULL or why not */
+char *disk_review(const struct state *s);   /* now, afterwards and every partition (caller frees) */
 char *size_h(unsigned long long bytes);   /* 512M / 40G / 39.5G / 1.8T */
 
 #endif

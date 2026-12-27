@@ -560,6 +560,17 @@ screens tested in demo mode in the dev VM; not yet in a real install)
   "continue anyway" mark per check in `struct state`, cleared when the step is done after all.
   An answers file asks nothing: the same checks are printed as notes.
 
+**0.7.0: next to Windows and other systems** (developer's request 2026-12-26; built, `src/installer/diskui.c`, `disk.c`,
+`osprobe.c`, [`docs/dual-boot.md`](docs/dual-boot.md))
+- Erase, alongside (existing free space), existing partitions, by hand. sfdisk stays the tool: it can check a
+  table without writing it, and writes the whole table in one step.
+- cig gets an ESP of its own next to others, so their boot files are never touched.
+- The menu is Limine (developer's choice 2026-12-26: a real boot manager, not a command of cig's), only where another
+  system stays; `smoke` finds the systems, at the install and with every new kernel. The kernel stays `BOOTX64.EFI`.
+- Not in 0.7.0, a milestone of its own: **making partitions smaller** from the installer. Each filesystem needs its own
+  tool (NTFS: ntfsresize, ext4: resize2fs, Btrfs; XFS cannot shrink), a check before, and a way through a power
+  failure in the middle; BitLocker and LUKS cannot be done from outside. Until then the other system does it.
+
 ### Phase 7 – Code quality – begun
 
 After everything is running:

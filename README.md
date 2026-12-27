@@ -348,7 +348,7 @@ there), Install is at the bottom and never starts by itself.
 
 | Section | |
 |---|---|
-| Disk | target disk (the running system's disk is not offered); **auto** (erase, default layout: ESP 512M, system, optional swap and `/home`) or **custom** (partition editor: keep, delete, add, format, mount points) |
+| Disk | target disk, with the systems found on it (the running system's disk is not offered); **erase** (ESP 512M, system, optional swap and `/home`), **alongside** (the same into free space, everything else stays), **existing partitions** (choose what each is for) or **by hand** (keep, delete, add, format, mount points, folders for data); swap as a partition or a file; the disk before and after; which system starts by itself, with a menu (Limine) or without. [`docs/dual-boot.md`](docs/dual-boot.md) |
 | Identity | hostname, user (in `wheel`, `audio`, `video`, `users`; not in `input`, whose members can read every key typed on the machine: the compositors get their input through seatd. A program that opens `/dev/input` itself needs `addgroup <user> input`), root locked or with password |
 | Components | from the recipes' `group=` / `default=`, under category headings (Privacy: Tor and I2P first, never ticked by default; whether they start at every boot is asked; `docs/privacy.md`), `/` searches; each with its installed size (itself and the dependencies the base does not have; `size=` in each package's `.PKGINFO`, collected by build-media into `/var/cig/pkgs/sizes`) and whether its upstream signs releases; the selection's total in the main menu; base packages always. Then the desktop that starts by itself after logging in on tty1 (the first chosen by default, or the console; `/etc/cig/session`, `profile.d/zz-cig-session.sh`; tty2 stays a console) |
 | Alpine packages | programs cig has no recipe for, built by Alpine Linux: a word searches Alpine's signed index, the matches are ticked; imported and installed after cig's own packages (needs Alpine's key on the medium and a network; `docs/alpine.md`) |
@@ -357,7 +357,7 @@ there), Install is at the bottom and never starts by itself.
 | Build | packages compiled here or prebuilt; kernel compiled for this machine (default) or the medium's generic kernel (with a warning) |
 
 Nothing is written before the summary and typing the disk name; the summary
-lists every partition that is deleted or formatted. The installer writes the
+lists every partition and what happens to it. The installer writes the
 partition table in one step (GPT: ESP, `cig-root`, optional `cig-swap` and
 `cig-home`; kept partitions keep their place and IDs, so an existing `/home` or
 another system's ESP can stay), formats, writes fstab by UUID,

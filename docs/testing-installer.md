@@ -6,7 +6,7 @@ Three layers, from quick to thorough. All of them exit with 0 only when everythi
 |---|---|---|---|
 | partition logic, sizes, answers, account names | host | seconds | `make -C src/installer test` |
 | every screen, with wrong and unusual input | VM, install medium | ~1 min | `screens.py` |
-| real installs that go wrong, and right ones after them | VM, install medium | ~10 min | `live.py` |
+| real installs that go wrong, and right ones after them | VM, install medium | ~35 min | `live.py` |
 
 The parsers have fuzz targets: `test/fuzz/run.sh answers 600`, `test/fuzz/run.sh disk 600`.
 
@@ -18,7 +18,7 @@ that VM's disks is erased.** It needs
 
 - the ISO as a CD, UEFI firmware, 3 GB of RAM, a network card (user networking is enough);
 - empty disks (sparse files made with `truncate -s`): 10, 20, 22, 40 and 64 GiB for `screens.py`;
-  `live.py` uses those of 22, 40 and 64 GiB. The 22 GiB one is best an NVMe disk with sectors of
+  `live.py` uses those of 22, 40 and 64 GiB. `screens.py` puts stand-ins of other systems on the 64 GiB one first. The 22 GiB one is best an NVMe disk with sectors of
   4096 bytes (`-device nvme,logical_block_size=4096,physical_block_size=4096`): BusyBox's
   mkfs.vfat made an ESP on such disks that had no UUID, found this way;
 - packages that are not released yet: an image with the package files, mounted on `/var/cig/pkgs`.

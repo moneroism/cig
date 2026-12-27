@@ -193,6 +193,9 @@ class Installer:
         self.log.append(name or repr(data))
         os.write(self.fd, data.encode() if isinstance(data, str) else data)
         self.pump()
+        end = time.time() + 30   # it is looking at the disks: the next screen comes by itself
+        while "(nothing is changed)..." in self.text() and self.code is None and time.time() < end:
+            self.pump(limit=0.5)
 
     def key(self, *names):
         for n in names:

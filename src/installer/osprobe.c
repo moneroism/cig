@@ -11,6 +11,7 @@
 #endif
 #include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/openat2.h>
 #include <stdio.h>
@@ -183,7 +184,11 @@ static void probe_part(const char *disk, struct part *p, const char *dir)
 	char *mod[] = { "modprobe", "-q", (char *)known[k].type, NULL };
 	if (strcmp(known[k].type, "vfat") && strcmp(known[k].type, "ext4"))
 		run(mod);
-	if (mount(dev, dir, known[k].type, MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, known[k].opt) != 0)
+	int r;   /* busy for a moment (just being unmounted, or read by something else): tried again */
+	for (int i = 0; (r = mount(dev, dir, known[k].type, MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, known[k].opt)) != 0 &&
+	                errno == EBUSY && i < 5; i++)
+		usleep(80000);
+	if (r != 0)
 		return;
 	if (p->kind == K_ESP) {
 		probe_esp(dir, p);

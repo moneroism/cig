@@ -218,6 +218,13 @@ bool comp_on(const struct state *s, const char *name)
 	return false;
 }
 
+void comp_set(struct state *s, const char *name, bool on)
+{
+	for (int i = 0; i < s->ncomp; i++)
+		if (!strcmp(s->comps[i].name, name))
+			s->comps[i].on = on;
+}
+
 const struct comp *session_comp(const struct state *s)
 {
 	if (!strcmp(s->session, "none"))
@@ -516,6 +523,7 @@ static char *selected(const struct state *s)
 	char *t = st ? xasprintf("%d of %d + base, %s%s, at login %s:%s", n, s->ncomp, st, set, login, out)
 	             : xasprintf("%d of %d + base, at login %s:%s", n, s->ncomp, login, out);
 	free(st);
+	free(set);
 	free(cl);
 	free(names);
 	free(out);
@@ -524,12 +532,13 @@ static char *selected(const struct state *s)
 
 static char *disk_value(struct state *s)
 {
-	free(set);
 	if (!*s->disk)
 		return xstrdup("not chosen");
 	if (!s->layout_ok)
 		return xasprintf("/dev/%s: layout not finished", s->disk);
 	char *out = xasprintf("/dev/%s: %s", s->disk, s->lay.wipe ? "erase disk; " : "");
+	if (s->others)
+		out = xasprintf("%sstarts by itself: %s%s; ", out, s->boot_last ? "the other system" : "cig", comp_on(s, "limine") ? " (boot menu)" : "");
 	layout_place(&s->lay);
 	for (int i = 0; i < s->lay.n; i++) {
 		struct part *p = &s->lay.p[i];
@@ -542,36 +551,73 @@ static char *disk_value(struct state *s)
 		free(sz);
 		out = n;
 	}
+	if (s->swap_file)
+		out = xasprintf("%sswap file %uG, ", out, s->swap_g);
 	size_t l = strlen(out);
 	if (l > 2 && !strcmp(out + l - 2, ", "))
 		out[l - 2] = '\0';
 	return out;
 }
 
+/* in one sentence what is lost, then what happens to every partition, one per line (caller frees) */
+static char *changes(const struct state *s)
+{
+	int lost = s->lay.norig;
+	bool shared = false, locked = false;
+	for (int i = 0; i < s->lay.n; i++) {
+		const struct part *p = &s->lay.p[i];
+		if (p->isnew)
+			continue;
+		lost -= !p->format;
+		shared |= !p->format && !strcmp(p->mount, "/boot") && p->other_loader && !strstr(p->os, "cig");
+		locked |= strstr(p->os, "BitLocker") != NULL;
+	}
+	char *plan = layout_plan(&s->lay), *what = s->lay.wipe
+		? xasprintf("ALL DATA ON /dev/%s WILL BE ERASED.", s->disk)
+		: lost ? xasprintf("THE DATA ON %d PARTITION%s OF /dev/%s WILL BE LOST. The others stay.", lost, lost == 1 ? "" : "S", s->disk)
+		       : xasprintf("Nothing on /dev/%s is deleted or formatted: every partition there stays.", s->disk);
+	char *t = xasprintf("%s\n\n%s", what, plan);
+	free(plan);
+	free(what);
+	if (s->swap_file)
+		t = xasprintf("%s%-10s %6uG  swap    created: a file on /\n", t, "swapfile", s->swap_g);
+	if (shared)
+		t = xasprintf("%s\nEFI/BOOT/BOOTX64.EFI on the ESP becomes cig's kernel; the file there now stays as BOOTX64.before-cig.EFI.\n", t);
+	if (locked)
+		t = xasprintf("%s\nWindows is encrypted: have its BitLocker recovery key at hand, it may ask for it once.\n", t);
+	t[strlen(t) - 1] = '\0';
+	return t;
+}
+
+/* another cig that stays, and a kernel that finds its system by the name cig-root: on this disk
+ * that is refused, on another one said (*stop). NULL: there is none (caller frees) */
+static char *two_cigs(const struct state *s, bool *stop)
+{
+	char *dev = s->generic_kernel ? other_cig(s, stop) : NULL, *t;
+	if (!dev)
+		return NULL;
+	t = xasprintf("There is another cig on %s. The generic kernel finds its system by the partition name cig-root, which both "
+	              "have, and could start the wrong one. %s", dev, *stop
+	              ? "Choose the kernel compiled for this machine (Build), or let cig use that partition."
+	              : "With the kernel compiled for this machine (Build) that cannot happen.");
+	free(dev);
+	return t;
+}
+
 /* what will be lost, then type the disk name */
 static bool confirm(struct state *s)
 {
-	char *text = s->lay.wipe ? xasprintf("ALL DATA ON /dev/%s WILL BE ERASED.", s->disk)
-	                         : xasprintf("The partition table of /dev/%s will be rewritten.", s->disk);
-	for (int o = 0; o < s->lay.norig; o++) {
-		bool kept = false;
-		for (int i = 0; i < s->lay.n; i++)
-			kept |= !s->lay.p[i].isnew && s->lay.p[i].num == s->lay.orig[o].num;
-		if (!kept)
-			text = xasprintf("%s\n  DELETED (data lost):   partition %d %s \"%s\"", text, s->lay.orig[o].num,
-			                 s->lay.orig[o].fs, s->lay.orig[o].name);
+	bool stop = false;
+	char *text = changes(s), *two = two_cigs(s, &stop);
+	if (stop) {
+		ui_msg("Install", two);
+		return false;
 	}
-	for (int i = 0; i < s->lay.n; i++) {
-		struct part *p = &s->lay.p[i];
-		if (p->isnew)
-			continue;
-		if (p->format)
-			text = xasprintf("%s\n  FORMATTED (data lost): partition %d %s \"%s\"", text, p->num, p->fs, p->name);
-		else if (*p->mount)
-			text = xasprintf("%s\n  kept as %s: partition %d %s", text, p->mount, p->num, p->fs);
-		if (!strcmp(p->mount, "/boot"))
-			text = xasprintf("%s\n  note: EFI/BOOT/BOOTX64.EFI on the kept ESP will be replaced by cig's kernel", text);
-	}
+	if (s->others)
+		text = xasprintf("%s\n\nStarts by itself: %s%s.", text, s->boot_last ? "the other system" : "cig",
+		                 comp_on(s, "limine") ? ", after 5 seconds in a menu with both" : ". The other one: the firmware's boot menu");
+	if (two)
+		text = xasprintf("%s\n\n%s", text, two);
 	char *open = skipped_list(s, "  - ");
 	if (*open)
 		text = xasprintf("%s\n\nSkipped:\n%.*s", text, (int)strlen(open) - 1, open);
@@ -737,11 +783,14 @@ static void preflight(struct state *s)
 /* ---------------- cig-install --answers <file> (--check <file>: only look at it) ---------------- */
 
 /* every answer the menus would ask, as "key = value" lines (# starts a comment line):
- *   disk = sda            required; ERASED (auto layout)
- *   erase = sda           required: the same disk again, so a wrong file can't erase another
+ *   disk = sda            required
+ *   layout = erase | alongside   the whole disk (default), or its largest free space: everything on it stays
+ *   erase = sda           required with layout = erase: the same disk again, so a wrong file can't erase another
  *   home = yes            separate /home (default yes); root_size = 40 (G, with home; default
  *                         40, or half the disk when 40 leaves no room for /home, as the menu)
- *   swap = 0              G
+ *   swap = 0              G; swap_file = yes: a file on / instead of a partition
+ *   boot_default = cig | other   which system starts by itself (other: those there before; default cig)
+ *                         with layout = alongside a menu asks at every start; without: components = -limine
  *   hostname = cig
  *   user = name           required; password = ... (required); root_password = ... (none: locked)
  *   components = -openssh +labwc   changes to the default selection
@@ -769,6 +818,8 @@ static _Noreturn void bad_answer(const char *path, int line, const char *msg)
 		fprintf(stderr, "cig-install: %s: %s\n", path, msg);
 	exit(1);
 }
+
+static bool menu_said;   /* the answers name the boot menu's component (limine) */
 
 static bool yes_no(const char *v, const char *path, int line)
 {
@@ -837,6 +888,13 @@ static void read_answers(struct state *s, const char *path)
 			if (!*v || strchr(v, '/') || vn >= sizeof(s->disk))
 				bad_answer(path, ln, "a disk name as in /sys/block, e.g. sda");
 			snprintf(!strcmp(k, "disk") ? s->disk : erase, sizeof(erase), "%s", v);
+		} else if (!strcmp(k, "layout") || !strcmp(k, "boot_default")) {
+			bool lay = *k == 'l', second = !strcmp(v, lay ? "alongside" : "other");
+			if (!second && strcmp(v, lay ? "erase" : "cig"))
+				bad_answer(path, ln, lay ? "layout: erase or alongside" : "boot_default: cig or other");
+			*(lay ? &s->alongside : &s->boot_last) = second;
+		} else if (!strcmp(k, "swap_file")) {
+			s->swap_file = yes_no(v, path, ln);
 		} else if (!strcmp(k, "home")) {
 			s->sep_home = yes_no(v, path, ln);
 		} else if (!strcmp(k, "root_size") || !strcmp(k, "swap")) {
@@ -869,6 +927,7 @@ static void read_answers(struct state *s, const char *path)
 				if ((*w != '+' && *w != '-') || i == s->ncomp)
 					bad_answer(path, ln, "components: +name or -name of a component the installer offers");
 				s->comps[i].on = *w == '+';
+				menu_said |= !strcmp(w + 1, "limine");
 			}
 		} else if (!strcmp(k, "session")) {
 			if (!*v || vn >= sizeof(s->session))
@@ -958,12 +1017,18 @@ static void read_answers(struct state *s, const char *path)
 	for (int i = 0; i < s->ncomp; i++)
 		if (s->comps[i].start && !s->comps[i].on)
 			bad_answer(path, ln, xasprintf("start: %s is not among the chosen components", s->comps[i].name));
-	if (!*s->disk || strcmp(s->disk, erase))
+	if (s->alongside && *erase)
+		bad_answer(path, ln, "erase does not go with layout = alongside: nothing on the disk is erased");
+	if (s->alongside && !*s->disk)
+		bad_answer(path, ln, "disk = <name> is required");
+	if (!s->alongside && (!*s->disk || strcmp(s->disk, erase)))
 		bad_answer(path, ln, "disk = <name> and erase = <the same name> are both required");
+	if (s->swap_file && !s->swap_g)
+		bad_answer(path, ln, "swap_file = yes needs its size: swap = <G>");
 	if (!*s->user || !*s->userpass)
 		bad_answer(path, ln, "user and password are required");
 	if (s->root_given && !s->sep_home)
-		bad_answer(path, ln, "root_size is for home = yes only: without /home the system gets the whole disk");
+		bad_answer(path, ln, "root_size is for home = yes only: without /home the system gets all of it");
 	if (!!*s->ssid != !!*s->psk)
 		bad_answer(path, ln, "wifi_ssid and wifi_psk go together");
 	if (s->layer3 && s->generic_kernel)
@@ -972,12 +1037,21 @@ static void read_answers(struct state *s, const char *path)
 		bad_answer(path, ln, "layer3: layer3_passphrase, or layer3_key = none");
 }
 
+/* said at the end when another system stays */
+#define FIRMWARE_MENU "\n\nThe other system is still there: choose it in the firmware's boot menu (a key right after " \
+	"switching on, often F12, F11, F9, F8 or Esc)."
+#define BOOT_MENU "\n\nThe other system is still there: a menu asks at every start (its settings: EFI/cig/limine.conf on the " \
+	"EFI partition; a system added later: smoke boot-menu)."
+#define OTHERS " Windows may ask for its BitLocker recovery key once. " \
+	"If its clock is wrong after cig ran: docs/dual-boot.md in cig's repository."
+
 /* the install, in a process of its own: whatever ends it (a failure, Ctrl-C, a crash), this one
  * unmounts the disk and goes on with every setting as it was. Returns its exit status */
 static int install_apart(struct state *s, bool screens)
 {
 	fflush(NULL);
 	*s->disk_changed = false;
+	char *before = install_table(s);   /* to put back, when partitions are only added */
 	/* Ctrl-C reaches every process on the terminal: only the install ends */
 	struct sigaction ign = { .sa_handler = SIG_IGN }, dfl = { .sa_handler = SIG_DFL }, was[2];
 	sigaction(SIGINT, &ign, &was[0]);
@@ -989,8 +1063,8 @@ static int install_apart(struct state *s, bool screens)
 		do_install(s);
 		if (screens) {
 			char *m = xasprintf("cig %s is installed on /dev/%s.\n\n%s%sPower off, remove the install "
-			                    "media, and boot from that disk.", s->version, s->disk, s->warnings,
-			                    *s->warnings ? "\n" : "");
+			                    "media, and boot from that disk.%s%s", s->version, s->disk, s->warnings, *s->warnings ? "\n" : "",
+			                    !s->others ? "" : file_exists(MENU_MADE) ? BOOT_MENU : FIRMWARE_MENU, s->others ? OTHERS : "");
 			ui_text("Installed", m);
 		} else {
 			printf("\ncig %s is installed on /dev/%s.\n%s", s->version, s->disk, s->warnings);
@@ -1001,20 +1075,31 @@ static int install_apart(struct state *s, bool screens)
 	if (pid > 0)
 		while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
 			;
-	sigaction(SIGINT, &was[0], NULL);
-	sigaction(SIGQUIT, &was[1], NULL);
 	ui_resume();
-	if (st)
+	bool back = false;
+	if (st) {
 		install_cleanup();
+		back = *s->disk_changed && before && install_undo(s, before);
+	}
+	free(before);
+	sigaction(SIGINT, &was[0], NULL);   /* only now: nothing stops the cleaning up halfway */
+	sigaction(SIGQUIT, &was[1], NULL);
+	static const char undone[] = "The partitions made for cig were removed again; everything else on the disk is as before.";
+	if (back)
+		*s->disk_changed = false;
 	if (pid < 0 || WIFSIGNALED(st)) {
 		char *m = xasprintf("%s\n\n%s", pid > 0 && WTERMSIG(st) == SIGINT ? "Stopped with Ctrl-C."
 		                    : "The installation ended unexpectedly (see the install log).",
-		                    *s->disk_changed ? "The disk was already being written to: it has no working system now."
-		                                     : "Nothing on the disk was changed.");
+		                    back ? undone : !*s->disk_changed ? "Nothing on the disk was changed."
+		                    : s->lay.wipe ? "The disk was already being written to: it has no working system now."
+		                                  : "The disk was already being written to: cig is not installed. The files on "
+		                                    "the partitions that stay are still there.");
 		ui_msg("INSTALLATION STOPPED", m);
 		free(m);
 		return 1;
 	}
+	if (back)
+		ui_msg("INSTALLATION FAILED", undone);
 	return WEXITSTATUS(st);
 }
 
@@ -1034,16 +1119,29 @@ static int install_answers(struct state *s, const char *path, bool check)
 		fprintf(stderr, "cig-install: %s\n", err);
 		return 1;
 	}
+	if (s->others && !menu_said)
+		comp_set(s, "limine", true);
 	if (s->alpine && *s->alpine && !alpine_keys(s)) {
 		fputs("cig-install: alpine: no Alpine key is trusted on this medium (keys/alpine, docs/alpine.md)\n", stderr);
 		return 1;
 	}
+	if (!getenv("CIG_INSTALL_DEMO")) {
+		bool stop = false;
+		char *t = changes(s), *two = two_cigs(s, &stop);
+		if (stop) {
+			fprintf(stderr, "cig-install: %s\n", two);
+			return 1;
+		}
+		printf("%s\n%s%s\n", t, two ? two : "", two ? "\n" : "");
+		free(t);
+		free(two);
+	}
 	char *pk = selected(s);
 	char *lv = libre_value(s), *al = alpine_value(s);
-	printf("cig %s: installing on /dev/%s (ERASED), host %s, user %s, root %s\ncomponents: %s\nAlpine: %s\n"
+	printf("cig %s: installing on /dev/%s (%s), host %s, user %s, root %s\ncomponents: %s\nAlpine: %s\n"
 	       "libre-meter: %s\n"
 	       "security: Layer 1 %s, Layer 2 %s, Layer 3 %s, module lock %s\nold versions kept at updates (smoke rollback): %s\n",
-	       s->version, s->disk, s->host, s->user, s->root_lock ? "locked" : "with password", pk, al, lv,
+	       s->version, s->disk, s->alongside ? "in its free space" : "ERASED", s->host, s->user, s->root_lock ? "locked" : "with password", pk, al, lv,
 	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->layer3 ? "on" : "off",
 	       s->lock_modules ? "on" : "off", s->rollback ? "yes" : "no");
 	free(lv);

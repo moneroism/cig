@@ -6,7 +6,7 @@
 confirmation. As root on the install medium in a QEMU VM with empty disks of 10, 20, 22, 40 and
 64 GiB (docs/testing-installer.md):
     screens.py [-p <cig-install>] [text in a case's name]..."""
-import multiprocessing, os, pty, signal, subprocess, sys, tempfile, time, traceback
+import multiprocessing, os, pty, re, signal, subprocess, sys, tempfile, time, traceback
 
 from tui import Failed, Installer, only_in_a_vm
 
@@ -38,14 +38,36 @@ def identity(t, host="cig", user="ann", pw="secret-1"):
     t.pick("locked")
 
 
-def auto(t, size=40, home=True, root="20", swap="0"):
+def swap_of(t, size, kind="A partition"):
+    """the swap question: none ("0"), or a kind and its size"""
+    if size == "0" and "Afterwards" in t.text():   # no room for swap: not asked
+        return
+    if size == "0":
+        t.pick("None")
+    else:
+        t.pick(kind)
+        t.enter(size)
+
+
+def use(t, starts="cig", menu="Yes"):
+    """the review, then which system starts and whether a menu asks (while the 64 G disk's others stay)"""
+    t.see("Now:", "Afterwards")
+    t.pick("Use this layout")
+    if "Which system starts" in t.text():
+        t.pick(starts)
+        t.see("Show a menu with both systems")
+        t.pick(menu)
+
+
+def auto(t, size=40, home=True, root="20", swap="0", kind="A partition", way="Erase the disk"):
     t.open("Disk")
     t.pick(DISK[size])
-    t.pick("Auto")
+    t.pick(way)
     t.pick("Yes" if home else "No")
     if home:
         t.enter(root)
-    t.enter(swap)
+    swap_of(t, swap, kind)
+    use(t)
 
 
 def in_menu_shows(t, section, *texts):
@@ -220,10 +242,11 @@ def number(field, text, why, right="20"):
     def run(t):
         t.open("Disk")
         t.pick(DISK[40])
-        t.pick("Auto")
+        t.pick("Erase the disk")
         t.pick("Yes")
         if field == "swap":
             t.enter("20")
+            t.pick("A partition")
         t.enter(text)
         t.see(why)
         t.key("enter")
@@ -231,7 +254,8 @@ def number(field, text, why, right="20"):
         t.enter("1" if field == "swap" else right)
         if field == "root":
             t.see("Swap")
-            t.enter("0")
+            t.pick("None")
+        use(t)
         in_menu_shows(t, "Disk", DISK[40], "/ 20G", "/home")
     return run
 
@@ -247,14 +271,14 @@ for n, a in {
     "a system partition with rubbish after it": ("root", "30abc", "whole number"),
     "an empty system partition": ("root", "", "whole number"),
     "a system partition of 2^64 + 30": ("root", "18446744073709551646"[:15], "20 to 38"),
-    "400 G of swap on a 40 G disk": ("swap", "400", "0 to 18"),
+    "400 G of swap on a 40 G disk": ("swap", "400", "1 to 18"),
     "negative swap": ("swap", "-1", "whole number"),
     "fractional swap": ("swap", "4.5", "whole number"),
     "swap in words": ("swap", "lots", "whole number"),
     "empty swap": ("swap", "", "whole number"),
-    "swap of 2^32 G": ("swap", "4294967296", "0 to 18"),
-    "swap of 2^32 + 4 G": ("swap", "4294967300", "0 to 18"),
-    "swap that leaves nothing for /home": ("swap", "20", "0 to 18"),
+    "swap of 2^32 G": ("swap", "4294967296", "1 to 18"),
+    "swap of 2^32 + 4 G": ("swap", "4294967300", "1 to 18"),
+    "swap that leaves nothing for /home": ("swap", "20", "1 to 18"),
 }.items():
     case(n)(number(*a))
 
@@ -281,7 +305,7 @@ def _(t):
     t.key("enter")
     t.see("Choose the disk")
     t.pick(DISK[40])
-    t.see("Auto")
+    t.see("Erase the disk")
 
 
 @case("a 10 G disk is refused with the reason")
@@ -297,20 +321,23 @@ def _(t):
 def _(t):
     t.open("Disk")
     t.pick(DISK[22])
-    t.pick("Auto")
+    t.pick("Erase the disk")
     t.pick("Yes")
     t.see("20 to 20")
     t.enter("20")          # no swap question: nothing is left for it
-    t.no("Swap")
+    t.no("Room on the disk")
+    use(t)
     in_menu_shows(t, "Disk", DISK[22], "/ 20G", "/home 1.5G")
     t.open("Disk")
     t.pick(DISK[22])
-    t.pick("Auto")
+    t.pick("Erase the disk")
     t.pick("No")
+    t.pick("A partition")
     t.enter("2")
-    t.see("from 0 to 1")
+    t.see("from 1 to 1")
     t.key("enter")
     t.enter("1")
+    use(t)
     in_menu_shows(t, "Disk", DISK[22], "/ 20.5G", "swap 1G")
 
 
@@ -318,10 +345,10 @@ def _(t):
 def _(t):
     auto(t, root="25", swap="2")
     before = t.value("Disk")
-    for steps in (lambda: None, lambda: t.pick(DISK[64]), lambda: (t.pick(DISK[64]), t.pick("Auto")),
-                  lambda: (t.pick(DISK[64]), t.pick("Auto"), t.pick("Yes")),
-                  lambda: (t.pick(DISK[64]), t.pick("Auto"), t.pick("Yes"), t.enter("30")),
-                  lambda: (t.pick(DISK[64]), t.pick("Custom"))):
+    for steps in (lambda: None, lambda: t.pick(DISK[64]), lambda: (t.pick(DISK[64]), t.pick("Erase the disk")),
+                  lambda: (t.pick(DISK[64]), t.pick("Erase the disk"), t.pick("Yes")),
+                  lambda: (t.pick(DISK[64]), t.pick("Erase the disk"), t.pick("Yes"), t.enter("30")),
+                  lambda: (t.pick(DISK[64]), t.pick("By hand"))):
         t.open("Disk")
         steps()
         t.key("esc")
@@ -350,9 +377,9 @@ def add(t, kind, size, mount=None):
 def custom(t, size=40, empty=True):
     t.open("Disk")
     t.pick(DISK[size])
-    t.pick("Custom")
+    t.pick("By hand")
     t.wait_for(r"\bpartitions\b", 20)
-    if empty and "keep" in t.text():   # an earlier install on this disk
+    if empty and "keep" in t.text():   # an earlier install on this disk, or its other systems
         t.pick("Erase all")
         t.pick("Yes")
 
@@ -397,6 +424,7 @@ def _(t):
     t.pick("Delete")
     add(t, "linux", "rest", "/ ")
     t.pick("Done")
+    use(t)
     in_menu_shows(t, "Disk", "/boot", "39.5G")
 
 
@@ -453,6 +481,7 @@ def _(t):
     add(t, "ESP", "512M", "/boot")
     add(t, "linux", "25G", "/ ")
     t.pick("Done")
+    use(t)
     before = t.value("Disk")
     custom(t, empty=False)
     t.see("25G")
@@ -571,6 +600,42 @@ def _(t):
         t.fail("the unticked desktop still starts")
 
 
+@case("desktops of Alpine's packages: Hyprland starts after logging in, Plasma has its own login")
+def _(t):
+    for name, shown in (("hyprland", "at login hyprland"), ("plasma", "at login graphical")):
+        t.open("Components")
+        t.tick(name)
+        t.key("enter")
+        for _i in range(4):   # the questions after the list
+            if "choose a section" in t.text():
+                break
+            if "desktop at login" in t.text():
+                t.pick(name)
+            else:
+                t.key("enter")
+        in_menu_shows(t, "Components", shown)
+
+
+@case("a component that changes the whole system: the warning, No, then Yes")
+def _(t):
+    login = re.search(r"at login \w+", t.value("Components")).group()
+    for answer in ("No", "Yes"):
+        t.open("Components")
+        t.tick("flatpak")
+        t.key("enter")
+        t.see("user namespaces", "for the whole system")
+        t.pick(answer)
+        for _ in range(3):   # the questions after the list
+            if "choose a section" not in t.text():
+                t.key("enter")
+        got = t.value("Components")
+        if ("flatpak" in got) != (answer == "Yes") or login not in got:
+            t.fail("after %s: %s" % (answer, got))
+    t.open("Components")   # chosen: not asked again
+    t.key("enter")
+    t.no("user namespaces")
+
+
 @case("components: a search without a match, and back")
 def _(t):
     t.open("Components")
@@ -600,26 +665,6 @@ def _(t):
     t.see("passphrase")
     t.key("esc")
     in_menu_shows(t, "Build", "kernel generic")
-@case("a component that changes the whole system: the warning, No, then Yes")
-def _(t):
-    login = re.search(r"at login \w+", t.value("Components")).group()
-    for answer in ("No", "Yes"):
-        t.open("Components")
-        t.tick("flatpak")
-        t.key("enter")
-        t.see("user namespaces", "for the whole system")
-        t.pick(answer)
-        for _ in range(3):   # the questions after the list
-            if "choose a section" not in t.text():
-                t.key("enter")
-        got = t.value("Components")
-        if ("flatpak" in got) != (answer == "Yes") or login not in got:
-            t.fail("after %s: %s" % (answer, got))
-    t.open("Components")   # chosen: not asked again
-    t.key("enter")
-    t.no("user namespaces")
-
-
     in_menu_shows(t, "Security", "(only signed files run) off")
 
 
@@ -750,6 +795,40 @@ def _(_t):
         t.end()
 
 
+# ---------------- Alpine's list over a network that does not answer ----------------
+
+def cmdlines():
+    for p in os.listdir("/proc"):
+        try:
+            yield open("/proc/%s/cmdline" % p, "rb").read() if p.isdigit() else b""
+        except OSError:
+            pass
+
+
+SLOW = ("mount --make-rprivate /; mount -t tmpfs t /run; mount -t tmpfs t /tmp; printf '%%s\\n' '#!/bin/sh' "
+        "'case \"$*\" in *--index*) sleep %d; ;; esac; exit 1' > /tmp/c; chmod 755 /tmp/c; "
+        "mount --bind /tmp/c $(readlink -f /usr/share/cig/cigbuild); exec " + PROGRAM)
+
+
+@case("Alpine's list is not coming: Esc cancels, nothing goes on running, and it can be opened again", tui=False)
+def _(_t):
+    nap = 7000 + os.getpid() % 1000   # found again by its number
+    t = Installer("/usr/bin/unshare", args=["-m", "sh", "-c", SLOW % nap])
+    try:
+        t.menu()
+        for _i in range(2):
+            t.open("Alpine packages")
+            t.see("Fetching", "Esc: cancel")
+            t.key("down")                 # another key does nothing
+            t.see("Fetching")
+            t.key("esc")
+            t.wait_for("choose a section", 2)
+            if any(b"sleep\0%d\0" % nap == c for c in cmdlines()):
+                t.fail("the fetch still runs")
+    finally:
+        t.end()
+
+
 # ---------------- the clock ----------------
 
 def clock_at(built):
@@ -785,6 +864,201 @@ def _(_t):
         t.menu()
     finally:
         t.end()
+
+
+# ---------------- a disk with other systems (others(), 64 G: Windows' boot files, a Linux, 40 G free) ----------------
+
+def beside(t, way):
+    t.open("Disk")
+    t.see("Void Linux")
+    t.pick(DISK[64])
+    t.see("On it: ", "Void Linux", "free 4")
+    t.pick(way)
+
+
+@case("others: alongside is offered first, keeps every partition and gives cig an ESP of its own")
+def _(t):
+    t.open("Disk")
+    t.pick(DISK[64])
+    if "alongside" not in t.selected():
+        t.fail("alongside is not the suggestion")
+    t.key("enter")
+    t.pick("Yes")
+    t.enter("25")
+    swap_of(t, "2")
+    t.see("stays as it is", "starts Windows", "Void Linux", "created: /boot (ESP)", "created: /home", "created: swap")
+    t.no("DELETED", "FORMATTED")
+    use(t)
+    in_menu_shows(t, "Disk", DISK[64], "/ 25G new", "/boot 512M new", "swap 2G new")
+
+
+@case("others: more than the free space is refused by the numbers it names")
+def _(t):
+    beside(t, "Install alongside")
+    t.pick("Yes")
+    t.enter("50")
+    t.see("whole number of G (GiB) from 20 to 40")
+
+
+@case("others: a swap file with a size takes no partition")
+def _(t):
+    beside(t, "Install alongside")
+    t.pick("No")
+    swap_of(t, "3", "A file")
+    t.see("swapfile", "3G", "created: a file on /")
+    t.no("created: swap")
+    use(t)
+
+
+@case("others: which system starts by itself is asked, also when cig goes on another disk")
+def _(t):
+    t.open("Disk")
+    t.pick(DISK[40])
+    t.pick("Erase the disk")
+    t.pick("No")
+    swap_of(t, "0")
+    t.pick("Use this layout")
+    t.see("Which system starts")
+    t.pick("The system that starts now")
+    t.pick("No")
+    in_menu_shows(t, "Disk", DISK[40], "starts by itself: the other system;")
+
+
+@case("others: erasing their disk names each of them as lost, and asks nothing about starting")
+def _(t):
+    beside(t, "Erase the disk")
+    t.pick("No")
+    swap_of(t, "0")
+    t.see("DELETED, its data is lost", "Void Linux", "starts Windows")
+    t.pick("Use this layout")
+    t.no("Which system starts")
+
+
+@case("others: no room to install alongside on a full disk, and nothing to be next to on an empty one")
+def _(t):
+    t.open("Disk")
+    t.pick(DISK[40])
+    t.see("The disk is empty.")
+    t.pick("Install alongside")
+    t.see("nothing on this disk to install next to")
+
+
+@case("others: existing partitions get a job each; the shared ESP keeps the others' files")
+def _(t):
+    beside(t, "Use existing partitions")
+    t.see("The system partition (/)", "Void Linux")
+    t.goto("Void Linux")
+    t.key("enter")
+    t.see("The ESP")
+    t.pick("starts Windows")
+    t.see("/home, the users' files")
+    t.pick("On the system partition")
+    t.pick("No swap partition")
+    t.enter("0")
+    t.see("FORMATTED, its data is lost: /", "stays, used as /boot")
+    use(t)
+    in_menu_shows(t, "Disk", "/ 21G format", "/boot 600M keep")
+
+
+@case("others: Change it by hand opens the same layout in the editor, and comes back to the review")
+def _(t):
+    beside(t, "Install alongside")
+    t.pick("No")
+    swap_of(t, "0")
+    t.pick("Change it by hand")
+    t.see("create", "keep", "Swap file on /: none")
+    t.pick("Swap file on /")
+    t.enter("2")
+    t.see("Swap file on /: 2G")
+    t.pick("Done")
+    t.see("Afterwards", "swapfile")
+    use(t)
+
+
+@case("others: the confirmation lists every partition, what stays, and which system starts")
+def _(t):
+    beside(t, "Install alongside")
+    t.pick("No")
+    swap_of(t, "0")
+    t.pick("Use this layout")
+    t.pick("The system that starts now")
+    t.see("Show a menu with both systems")
+    t.pick("Yes")
+    in_menu_shows(t, "Disk", "starts by itself: the other system (boot menu)")
+    identity(t)
+    t.menu()
+    t.pick("Install ")
+    t.see("is deleted or formatted: every partition there stays", "starts Windows", "stays as it is", "Void Linux",
+          "created: /boot (ESP)", "Starts by itself: the other system, after 5 seconds in a menu", "Type the disk name")
+    t.enter("no")
+    t.see("Nothing was changed")
+
+
+@case("a swap file where the system partition has no room for one: said, and asked again")
+def _(t):
+    t.open("Disk")
+    t.pick(DISK[40])
+    t.pick("Erase the disk")
+    t.pick("Yes")
+    t.enter("20")
+    t.pick("A file")
+    t.see("no room for a swap file")
+    t.key("enter")
+    t.see("Room on the disk")
+
+
+@case("by hand: a folder for data: only allowed places, no place twice")
+def _(t):
+    custom(t)
+    add(t, "ESP", "512M", "/boot")
+    add(t, "linux", "20G", "/ ")
+    for wrong in ("/usr", "/etc/x", "/mnt/../etc", "relative", ""):
+        t.pick("Add a partition")
+        t.pick("linux")
+        t.enter("5G")
+        t.pick("a folder for data")
+        t.enter(wrong)
+        t.see("Not possible")
+        t.key("enter")
+        t.enter("/mnt/a%d" % len(wrong))
+        t.see("/mnt/a%d" % len(wrong))
+        break_even = [l for l in t.lines() if "/mnt/a" in l]
+        t.pick("/mnt/a%d" % len(wrong))
+        t.pick("Delete")
+        if not break_even:
+            t.fail("the folder is not in the list")
+    add(t, "linux", "5G")
+    t.pick("a folder for data")
+    t.enter("/data")
+    add(t, "linux", "5G")
+    t.pick("a folder for data")
+    t.enter("/data")
+    t.see("already")
+
+
+@case("by hand: a swap file too large for the system partition is named")
+def _(t):
+    custom(t)
+    add(t, "ESP", "512M", "/boot")
+    add(t, "linux", "21G", "/ ")
+    t.pick("Swap file on /")
+    t.enter("8")
+    t.pick("Done")
+    t.see("needs 28G: 20G, and 8G for the swap file")
+
+
+@case("others: Esc at every question of the new ways leaves nothing chosen", rows=24, cols=80)
+def _(t):
+    for steps in (("Install alongside",), ("Install alongside", "No"), ("Install alongside", "No", "None"),
+                  ("Use existing partitions",), ("Use existing partitions", "Void Linux"),
+                  ("Use existing partitions", "Void Linux", "starts Windows")):
+        t.open("Disk")
+        t.pick(DISK[64])
+        for x in steps:
+            t.pick(x)
+        t.key("esc")
+        if "not chosen" not in t.value("Disk"):
+            t.fail("Disk shows " + t.value("Disk"))
 
 
 # ---------------- the answers file ----------------
@@ -859,6 +1133,14 @@ for n, a in {
     "a WiFi name of 33 characters": dict(expect="32", extra=["wifi_ssid = " + "n" * 33, "wifi_psk = 12345678"]),
     "Layer 3 with the generic kernel": dict(expect="layer3", extra=["layer3 = yes", "layer3_key = none", "kernel = generic"]),
     "Layer 3 without a passphrase": dict(expect="layer3_passphrase", extra=["layer3 = yes"]),
+    "a layout that does not exist": dict(expect="erase or alongside", extra=["layout = beside"]),
+    "alongside with erase": dict(expect="nothing on the disk is erased", extra=["layout = alongside"]),
+    "alongside without a disk": dict(expect="disk = <name> is required", change={"disk": None, "erase": None}, extra=["layout = alongside"]),
+    "alongside on an empty disk": dict(expect="nothing on this disk to install next to", change={"erase": None}, extra=["layout = alongside"]),
+    "alongside with more than is free": dict(expect="20 to 40", change={"disk": 64, "erase": None}, extra=["layout = alongside", "root_size = 50"]),
+    "a swap file without a size": dict(expect="needs its size", extra=["swap_file = yes"]),
+    "a swap file larger than the system partition": dict(expect="needs 28G", extra=["root_size = 25", "swap = 8", "swap_file = yes"]),
+    "a start order that does not exist": dict(expect="cig or other", extra=["boot_default = windows"]),
     "a zero byte in the file": dict(expect="zero byte", raw=lambda t: t.encode() + b"hostname = a\0b\n"),
     "an empty file": dict(expect="both required", raw=lambda t: ""),
     "random bytes": dict(expect="cig-install:", raw=lambda t: bytes(range(1, 256)) * 20),
@@ -873,6 +1155,8 @@ for n, a in {
     "limits: 38 G of system": dict(change={"root_size": "38"}),
     "limits: 18 G of swap, 20 G of system": dict(change={"root_size": "20", "swap": "18"}),
     "a 22 G disk without /home": dict(change={"disk": 22, "erase": 22, "home": "no"}),
+    "alongside with a swap file": dict(change={"disk": 64, "erase": None}, extra=[
+        "layout = alongside", "root_size = 24", "swap = 4", "swap_file = yes", "boot_default = other"]),
     "names at their limits": dict(change={"hostname": "h" * 63, "user": "u" * 32}),
     "a password with colons, quotes and a dollar": dict(change={"password": "a:b'c\"$HOME `x`"}),
     "components in two lines": dict(extra=["components = +labwc", "components = +tor", "start = tor", "session = labwc"]),
@@ -897,6 +1181,20 @@ def tables():
     return out
 
 
+def others():
+    """the 64 G disk as a computer with other systems has it: Windows' boot files on an ESP, a Linux, free space"""
+    d = "/dev/" + DISK[64]
+    p = d + ("p" if d[-1].isdigit() else "")
+    script = """set -e; umount %(p)s? 2>/dev/null || true
+        printf 'label: gpt\nsize=600M,type=U\nsize=21G,type=L,name=void\n' | sfdisk -q --wipe always --wipe-partitions always %(d)s
+        sleep 1; mdev -s; mkfs.vfat -F 32 %(p)s1 >/dev/null; mkfs.ext4 -q -F %(p)s2; mkdir -p /tmp/o
+        mount -t vfat %(p)s1 /tmp/o; mkdir -p /tmp/o/EFI/Microsoft/Boot /tmp/o/EFI/BOOT
+        echo x > /tmp/o/EFI/Microsoft/Boot/bootmgfw.efi; echo x > /tmp/o/EFI/BOOT/BOOTX64.EFI; umount /tmp/o
+        mount -t ext4 %(p)s2 /tmp/o; mkdir -p /tmp/o/etc; echo 'PRETTY_NAME="Void Linux"' > /tmp/o/etc/os-release; umount /tmp/o
+        """ % dict(d=d, p=p)
+    subprocess.run(["sh", "-c", script], check=True, stdin=subprocess.DEVNULL)
+
+
 def main():
     global PROGRAM
     only_in_a_vm()
@@ -909,6 +1207,7 @@ def main():
         if g not in DISK:
             sys.exit("no disk of %d GiB" % g)
     todo = [c for c in CASES if not args or any(a in c[0] for a in args)]
+    others()
     before, bad, t0 = tables(), 0, time.time()
     # most of a case is waiting for the screen: several at a time
     with multiprocessing.Pool(6, initializer=apart) as pool:

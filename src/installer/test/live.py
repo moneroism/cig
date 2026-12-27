@@ -7,7 +7,7 @@ list of cases; the lists run at the same time. As root on the install medium in 
 empty disks of 22, 40 and 64 GiB, which are ERASED, and a folder of packages at /var/cig/pkgs
 (docs/testing-installer.md):
     live.py [text in a case's name]..."""
-import multiprocessing, os, re, shutil, signal, subprocess, sys, time, traceback
+import multiprocessing, os, re, shutil, signal, struct, subprocess, sys, time, traceback
 
 import screens
 from screens import DISK, apart
@@ -54,6 +54,7 @@ def write_answers(disk, **more):
     a = dict(disk=disk, erase=disk, home="no", user="ann", password="pa:ss 'w$1", hostname="qa", compile="no",
              kernel="generic", firmware="none", components=" ".join("-" + c for c in defaults()))
     a.update(more)
+    a = {k: v for k, v in a.items() if v is not None}
     with open("/tmp/answers", "w") as f:
         os.fchmod(f.fileno(), 0o600)
         f.write("".join("%s = %s\n" % kv for kv in a.items()))
@@ -117,10 +118,10 @@ def no_mounts():
         raise Failed("still mounted: " + " ".join(left))
 
 
-def check_system(disk, root=2, user="ann", host="qa", password="pa:ss 'w$1"):
+def check_system(disk, root=2, esp=1, user="ann", host="qa", password="pa:ss 'w$1"):
     """what is on the disk is a whole system with what was asked for"""
     os.makedirs("/tmp/t", exist_ok=True)
-    sh("mount -t ext4 -o ro %s /tmp/t && mount -t vfat -o ro %s /tmp/t/boot" % (part(disk, root), part(disk, 1)))
+    sh("mount -t ext4 -o ro %s /tmp/t && mount -t vfat -o ro %s /tmp/t/boot" % (part(disk, root), part(disk, esp)))
     try:
         t = "/tmp/t"
         if open(t + "/etc/hostname").read() != host + "\n":
@@ -409,8 +410,8 @@ def data_kept(d, n, fs):
         raise Failed("the data on partition %d is not what it was" % n)
 
 
-def custom(t, d):
-    """Build and the custom layout: ESP and /home kept, / in the free space"""
+def custom(t, d, way="By hand"):
+    """Build, and a disk layout begun this way"""
     only_the_base(t)
     screens.identity(t, "qa", "ann", "pa:ss 'w$1")
     t.open("Build")
@@ -421,7 +422,7 @@ def custom(t, d):
     t.key("enter")
     t.open("Disk")
     t.pick(d)
-    t.pick("Custom")
+    t.pick(way)
 
 
 @case(64, "custom: / tried on another system's partition and moved away: its data stays, as the kept /home")
@@ -440,6 +441,7 @@ def _(d):
         t.enter("30G")
         t.pick("/ ")            # taken from partition 2, which is only unused again
         t.pick("Done")
+        screens.use(t)
         t.wait_for("Identity|choose a section", 20)
         t.menu()
         t.pick("Install ")
@@ -472,6 +474,7 @@ def _(d):
         t.enter("30G")
         t.pick("/ ")
         t.pick("Done")
+        screens.use(t)
         t.wait_for("Identity|choose a section", 20)
         t.menu()
         t.pick("Install ")
@@ -483,15 +486,16 @@ def _(d):
         t.key("enter")
         t.open("Disk")          # the layout is still there: only the ESP is formatted now
         t.pick(d)
-        t.pick("Custom")
+        t.pick("By hand")
         t.pick(part(d, 1)[5:])
         t.pick("Format")
         t.key("esc")
         t.pick("Done")
+        screens.use(t)
         t.wait_for("Identity|choose a section", 20)
         t.menu()
         t.pick("Install ")
-        t.see("FORMATTED (data lost): partition 1")
+        t.see("FORMATTED, its data is lost: /boot", "THE DATA ON 1 PARTITION")
         t.enter(d)
         t.wait_for("is installed on|FAILED|STOPPED", 420)
         t.see("is installed on /dev/" + d)
@@ -500,6 +504,286 @@ def _(d):
         t.end()
     data_kept(d, 2, "ext4")
     check_system(d, root=4)
+
+
+# ---------------- the 64 G disk: next to other systems ----------------
+
+GUID = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+VARS = "/sys/firmware/efi/efivars/"
+
+
+def neighbours(d):
+    """Windows' boot files and their copy in EFI/BOOT, a Linux and a data partition with files; 61 G free"""
+    table(d, "size=300M, type=U, name=\"EFI system partition\"", "size=16M, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE",
+          "size=1G, type=L, name=void", "size=1G, type=L, name=files")
+    os.makedirs("/tmp/m", exist_ok=True)
+    sh("mkfs.vfat -F 32 %s; mkfs.ext4 -q -F %s; mkfs.ext4 -q -F %s" % (part(d, 1), part(d, 3), part(d, 4)))
+    sh("mount -t vfat %s /tmp/m && mkdir -p /tmp/m/EFI/Microsoft/Boot /tmp/m/EFI/BOOT && echo windows > "
+       "/tmp/m/EFI/Microsoft/Boot/bootmgfw.efi && echo fallback > /tmp/m/EFI/BOOT/BOOTX64.EFI && umount /tmp/m" % part(d, 1))
+    sh("mount -t ext4 %s /tmp/m && mkdir -p /tmp/m/etc && echo 'PRETTY_NAME=\"Void Linux\"' > /tmp/m/etc/os-release && "
+       "head -c 3000000 /dev/urandom > /tmp/m/data && umount /tmp/m" % part(d, 3))
+    sh("mount -t ext4 %s /tmp/m && echo mine > /tmp/m/mine && chown 1234:1234 /tmp/m/mine && umount /tmp/m" % part(d, 4))
+
+
+def fingerprint(d, parts=(1, 2, 3, 4)):
+    """every byte of the partitions, and their lines in the table"""
+    sh("sync; echo 3 > /proc/sys/vm/drop_caches")
+    lines = [re.sub(r"\s+", " ", l) for l in sh("sfdisk -d /dev/" + d).splitlines() if l.startswith("/dev/")]
+    return sh("sha256sum " + " ".join(part(d, n) for n in parts)), lines[:4]
+
+
+def boot_entries(d):
+    """the entries named cig for partitions of this disk: {number: place in BootOrder, -1 = the last}"""
+    guids = [bytes.fromhex(g[6:8] + g[4:6] + g[2:4] + g[:2] + g[11:13] + g[9:11] + g[16:18] + g[14:16] + g[19:23] + g[24:])
+             for g in re.findall(r"uuid=([0-9A-Fa-f-]{36})", sh("sfdisk -d /dev/" + d))]
+    if not os.path.exists(VARS + "BootOrder-" + GUID):
+        sh("mount -t efivarfs efivarfs " + VARS)
+    order = open(VARS + "BootOrder-" + GUID, "rb").read()[4:]
+    order = [order[i] | order[i + 1] << 8 for i in range(0, len(order), 2)]
+    out, all_ = {}, set()
+    for f in os.listdir(VARS):
+        if not re.fullmatch("Boot[0-9A-F]{4}-" + GUID, f):
+            continue
+        num, data = int(f[4:8], 16), open(VARS + f, "rb").read()
+        if data[10:].startswith("cig\0".encode("utf-16le")):
+            all_.add(num)
+            if any(g in data for g in guids):
+                i = order.index(num) if num in order else None
+                out[num] = -1 if i == len(order) - 1 else i
+    return out, all_
+
+
+def menu(d, esp):
+    """limine.conf on cig's ESP, without its comments; None: no menu there"""
+    sh("mount -t vfat -o ro %s /tmp/m" % part(d, esp))
+    try:
+        if not os.path.exists("/tmp/m/EFI/cig/limine.efi"):
+            return None
+        return [l.strip() for l in open("/tmp/m/EFI/cig/limine.conf") if l.strip() and l[0] != "#"]
+    finally:
+        sh("umount /tmp/m")
+
+
+def menu_first(d):
+    """the firmware starts the menu before anything else, by an entry for this disk"""
+    order = open(VARS + "BootOrder-" + GUID, "rb").read()[4:6]
+    data = open(VARS + "Boot%04X-" % (order[0] | order[1] << 8) + GUID, "rb").read()
+    if not data[10:].startswith("cig boot menu\0".encode("utf-16le")):
+        raise Failed("the boot menu is not the first in the boot order")
+
+
+def same(a, b):
+    if a != b:
+        raise Failed("the other systems' partitions changed:\n%s\n%s" % (a, b))
+
+
+BESIDE = dict(layout="alongside", erase=None)
+
+
+@case(64, "alongside: fails, is ended with Ctrl-C after its boot entry, then installs: the others never change by a byte")
+def _(d):
+    neighbours(d)
+    before, table_, (_x, entries) = fingerprint(d), sh("sfdisk -d /dev/" + d), boot_entries(d)
+    packages(damage=["sinit"])
+    install(d, code=1, expect=("cig is not installed", "were removed again", "Nothing on /dev/%s is deleted" % d), **BESIDE)
+    packages()
+    same(before, fingerprint(d))
+    if sh("sfdisk -d /dev/" + d) != table_:
+        raise Failed("the table is not the one from before")
+    p = start(d, **BESIDE)
+    reach(p, "==> Checking the new system")
+    if not boot_entries(d)[0]:
+        raise Failed("the case is void: no boot entry yet")
+    os.killpg(p.pid, signal.SIGINT)
+    p.wait(120)
+    if p.returncode != 1 or "were removed again" not in output():
+        raise Failed("exit %s: %s" % (p.returncode, output()[-1500:]))
+    no_mounts()
+    same(before, fingerprint(d))
+    if sh("sfdisk -d /dev/" + d) != table_ or boot_entries(d)[0]:
+        raise Failed("the table or a boot entry stayed")
+    install(d, expect=("is installed on", "in its free space", "Void Linux", "starts Windows"), home="yes", root_size="24",
+            swap="3", swap_file="yes", boot_default="other", **BESIDE)
+    same(before, fingerprint(d))
+    check_system(d, root=6, esp=5)
+    if list(boot_entries(d)[0].values()) != [-1]:
+        raise Failed("cig is not the last in the boot order: %s" % (boot_entries(d),))
+    menu_first(d)
+    guid = sh("sfdisk --part-uuid /dev/%s 1" % d).lower()
+    lines = menu(d, 5)   # cigs that the other lists install on their disks at the same time are in it too
+    at = lines.index("/Windows") if "/Windows" in lines else 0
+    if (lines[:1], lines[2:6]) != (["timeout: 5"], ["editor_enabled: no", "/cig", "protocol: efi", "path: boot():/EFI/BOOT/BOOTX64.EFI"]) or \
+            lines[at + 1:at + 3] != ["protocol: efi", "path: guid(%s):/EFI/Microsoft/Boot/bootmgfw.efi" % guid]:
+        raise Failed("the menu is %s" % lines)
+    if lines[1] not in ["default_entry: " + l[1:] for l in lines[6:] if l[0] == "/"]:
+        raise Failed("the menu starts none of the others by itself: %s" % lines)
+    sh("mount -t ext4 -o ro %s /tmp/t" % part(d, 6))
+    try:
+        st, fstab = os.stat("/tmp/t/swapfile"), open("/tmp/t/etc/fstab").read()
+        if st.st_size != 3 << 30 or st.st_blocks * 512 < 3 << 30 or st.st_mode & 0o777 != 0o600 or st.st_uid:
+            raise Failed("the swap file: %s" % (st,))
+        if not re.search(r"^/swapfile +none +swap", fstab, re.M):
+            raise Failed("the swap file is not in fstab:\n" + fstab)
+    finally:
+        sh("umount /tmp/t")
+
+
+@case(64, "a shared ESP and data folders: Windows' files stay, its fallback file is kept, and is back after Ctrl-C")
+def _(d):
+    neighbours(d)
+    before = fingerprint(d, (2, 3))
+    for stop in (True, False):
+        t = Installer(PROGRAM, 40, 200)
+        try:
+            custom(t, d)
+            for n, m in ((1, "/boot"), (4, "/srv/old")):
+                t.pick(part(d, n)[5:])
+                t.pick("Mount point")
+                t.pick("a folder" if n == 4 else m)
+                if n == 4:
+                    t.enter(m)
+                t.key("esc")
+            for size, m in (("30G", "/ "), ("2G", "/data")):
+                t.pick("Add a partition")
+                t.pick("linux")
+                t.enter(size)
+                t.pick(m if m == "/ " else "a folder")
+                if m != "/ ":
+                    t.enter(m)
+            t.pick("Done")
+            screens.use(t)
+            t.menu()
+            t.pick("Install ")
+            t.see("BOOTX64.before-cig.EFI", "Nothing on /dev/%s is deleted" % d, "Starts by itself: cig")
+            t.enter(d)
+            if stop:
+                reach(None, "==> Checking the new system", 300)
+                t.key("ctrl-c")
+            t.wait_for("is installed on|FAILED|STOPPED", 420)
+            t.see("Stopped with Ctrl-C" if stop else "is installed on /dev/" + d)
+            t.key("enter")
+        finally:
+            t.end()
+        same(before, fingerprint(d, (2, 3)))
+        sh("mount -t vfat -o ro %s /tmp/m" % part(d, 1))
+        try:
+            files = {f: open("/tmp/m/EFI/" + f, "rb").read(20) for f in
+                     ("Microsoft/Boot/bootmgfw.efi", "BOOT/BOOTX64.EFI", "BOOT/BOOTX64.before-cig.EFI") if
+                     os.path.exists("/tmp/m/EFI/" + f)}
+            left = os.path.exists("/tmp/m/EFI/cig")
+        finally:
+            sh("umount /tmp/m")
+        want = {"Microsoft/Boot/bootmgfw.efi": b"windows\n"}
+        if stop:
+            want["BOOT/BOOTX64.EFI"] = b"fallback\n"
+        else:
+            want["BOOT/BOOTX64.before-cig.EFI"] = b"fallback\n"
+            if files.pop("BOOT/BOOTX64.EFI", b"")[:2] != b"MZ":
+                raise Failed("cig's kernel is not at EFI/BOOT/BOOTX64.EFI")
+        if files != want or (stop and left):
+            raise Failed("the ESP has %s, cig's folder: %s" % (files, left))
+        if not stop and "path: boot():/EFI/Microsoft/Boot/bootmgfw.efi" not in (menu(d, 1) or []):
+            raise Failed("Windows on the shared ESP is not in the menu: %s" % (menu(d, 1),))
+    check_system(d, root=5)
+    sh("mount -t ext4 -o ro %s /tmp/t" % part(d, 5))
+    try:
+        fstab = open("/tmp/t/etc/fstab").read()
+        for m in ("/srv/old", "/data"):
+            if not re.search(r"^UUID=\S+ +%s +ext4 +\S*nodev,nosuid,noexec" % m, fstab, re.M) or not os.path.isdir("/tmp/t" + m):
+                raise Failed("%s is not in fstab, or its folder is missing:\n%s" % (m, fstab))
+    finally:
+        sh("umount /tmp/t")
+    own = sh("mkdir -p /tmp/m; for p in %s %s; do mount -t ext4 -o ro $p /tmp/m; stat -c %%u /tmp/m; umount /tmp/m; done" % (
+        part(d, 6), part(d, 4)))
+    if own.split() != ["1000", "0"]:
+        raise Failed("the data folders' owners: " + own)
+
+
+@case(64, "cut off in the middle, then installed again into the same partitions: /home, an encrypted neighbour and the others stay")
+def _(d):
+    neighbours(d)
+    with open(part(d, 4), "r+b") as f:   # a LUKS header: magic, version 1, a UUID; what follows stays as it was
+        f.write(b"LUKS\xba\xbe\0\1" + b"aes".ljust(32, b"\0") + b"xts-plain64".ljust(32, b"\0") + b"sha256".ljust(32, b"\0"))
+        f.seek(168)
+        f.write(b"0f0e0d0c-1111-4222-8333-444455556666".ljust(40, b"\0"))
+    before = fingerprint(d)
+    p = start(d, home="yes", root_size="24", **BESIDE)
+    reach(p, "==> Installing packages: musl")
+    os.killpg(p.pid, signal.SIGKILL)
+    p.wait()
+    if "encrypted (LUKS)" not in output():
+        raise Failed("the encrypted partition was not recognised:\n" + output()[-1500:])
+    sh("mount -t ext4 %s /tmp/m && mkdir -p /tmp/m/ann && echo dear > /tmp/m/ann/letter && umount /tmp/m" % part(d, 7))
+    t = Installer(PROGRAM, 40, 200)
+    try:
+        custom(t, d, "Use existing partitions")
+        for title, wanted in (("The system partition (/)", 6), ("The ESP", 5), ("/home, the users' files", 7)):
+            t.see(title)
+            if part(d, wanted)[5:] not in t.selected():
+                raise Failed("%s: %s is suggested, not partition %d" % (title, t.selected(), wanted))
+            t.key("enter")
+        t.see("Keep the files on it?")
+        t.pick("Yes")
+        t.pick("No swap partition")
+        t.enter("0")
+        screens.use(t)
+        t.menu()
+        t.pick("Install ")
+        t.see("THE DATA ON 1 PARTITION OF", "encrypted (LUKS)", "Void Linux")
+        t.enter(d)
+        t.wait_for("is installed on|FAILED|STOPPED", 420)
+        t.see("is installed on /dev/" + d)
+        t.key("enter")
+    finally:
+        t.end()
+    same(before, fingerprint(d))
+    check_system(d, root=6, esp=5)
+    if sh("mount -t ext4 -o ro %s /tmp/m; cat /tmp/m/ann/letter; umount /tmp/m" % part(d, 7)) != "dear":
+        raise Failed("the file in /home is gone")
+
+
+@case(64, "a second cig on the disk with the generic kernel is refused: both would be called cig-root")
+def _(d):
+    table(d, "size=300M, type=U", "size=2G, type=L, name=cig-root")
+    before = sh("sfdisk -d /dev/" + d)
+    install(d, code=1, expect=("There is another cig on " + part(d, 2),), **BESIDE)
+    if sh("sfdisk -d /dev/" + d) != before:
+        raise Failed("the disk's table changed")
+
+
+# ---------------- alone, after the others ----------------
+
+def firmware_starts(d, n, desc, path):
+    """a boot entry for a file on that partition, first in the firmware's order"""
+    g = sh("sfdisk --part-uuid /dev/%s %d" % (d, n)).replace("-", "")
+    guid = b"".join(bytes.fromhex(g[a:b])[::-1] for a, b in ((0, 8), (8, 12), (12, 16))) + bytes.fromhex(g[16:])
+    name = (path + "\0").encode("utf-16le")
+    nodes = b"\4\1" + struct.pack("<HIQQ", 42, n, 2048, 1 << 20) + guid + b"\2\2" + b"\4\4" + struct.pack("<H", 4 + len(name)) + name
+    nodes += b"\x7f\xff\4\0"
+    boot_entries(d)   # mounts efivarfs
+    num = next(i for i in range(0x80, 0x100) if not os.path.exists(VARS + "Boot%04X-" % i + GUID))
+    with open(VARS + "Boot%04X-" % num + GUID, "wb", 0) as f:
+        f.write(struct.pack("<IIH", 7, 1, len(nodes)) + (desc + "\0").encode("utf-16le") + nodes)
+    order = open(VARS + "BootOrder-" + GUID, "rb").read()[4:]
+    with open(VARS + "BootOrder-" + GUID, "wb", 0) as f:
+        f.write(struct.pack("<IH", 7, num) + order)
+
+
+@case(0, "several other systems: the one the firmware starts now goes on starting, not the first in the menu")
+def _(d):
+    neighbours(d)
+    far = DISK[64]
+    table(far, "size=300M, type=U", "size=1G, type=L")
+    sh("mkfs.vfat -F 32 %s; mount -t vfat %s /tmp/m && mkdir -p /tmp/m/EFI/arch && echo grub > /tmp/m/EFI/arch/grubx64.efi; umount /tmp/m" % (
+        part(far, 1), part(far, 1)))
+    firmware_starts(d, 1, "Windows Boot Manager", "\\EFI\\Microsoft\\Boot\\bootmgfw.efi")
+    firmware_starts(far, 1, "arch", "\\EFI\\arch\\grubx64.efi")
+    install(d, boot_default="other", **BESIDE)
+    menu_first(d)
+    lines = menu(d, 5)
+    if "/Windows" not in lines or "/Arch" not in lines or lines[1] != "default_entry: Arch":
+        raise Failed("the menu is %s" % lines)
+    table(far, "size=300M, type=U")   # no system there any more: the other cases look at this disk alone
 
 
 # ---------------- the VM's only network cut: run after the others, one at a time ----------------

@@ -6,7 +6,7 @@
 #undef main
 #include "fuzz.h"
 
-const char *fuzz_dict[] = { "disk", "erase", "home", "root_size", "swap", "hostname", "user",
+const char *fuzz_dict[] = { "disk", "erase", "layout", "alongside", "boot_default", "other", "swap_file", "home", "root_size", "swap", "hostname", "user",
 	"password", "root_password", "components", "firmware", "wifi_ssid", "wifi_psk", "dns",
 	"compile", "kernel", " = ", "=", "yes", "no", "sda", "+labwc", "-wmenu", "+", "-", "tls",
 	"recursive", "dhcp", "detected", "none", "local", "generic", "\n", "#", "\t", "\r", NULL };
