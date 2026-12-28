@@ -587,7 +587,8 @@ tested in VMs: `screens.py`, `live.py`)
 - [x] the pool's index: a warning when it was signed more than 60 days ago; publish-packages.sh signs it again on every run
 - [ ] the power button (developer 2026-12-27). It did nothing anywhere: the kernel had two drivers for it and the wrong one won, elogind
   waited for udev's tags, and elogind 255 refused GNOME 50's suspend. BusyBox' acpid shuts down where no desktop decides. Tested: text
-  login, dwl, Plasma (login screen and session). To test: GNOME with the new elogind, all of it with the new kernel
+  login, dwl, Plasma (login screen and session), GNOME (suspends at the login screen, in the session and from its menu; wakes up
+  locked, network and sound are there). To test: all of it with the new kernel
 - [ ] fuzzing: ten targets, an hour or more each. `wifi`: nothing. `other`: the time zone search read one byte past the
   list of countries (harmless with the real list; fixed)
 - [x] cig's own programs under AddressSanitizer (2026-12-28): smoke's suites for dependencies, Alpine's programs, going back and

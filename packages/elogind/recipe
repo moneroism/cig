@@ -3,6 +3,7 @@
 # Only the daemon and the library Plasma's programs ask it with: the PAM module is Alpine's own.
 name=elogind
 version=255.27
+rel=3
 track=255   # v255-stable, maintained next to 257; Alpine's musl patches (files/) are for it, 257 needs new ones
 license="GPL-2.0-or-later AND LGPL-2.1-or-later"
 source="elogind-$version.tar.gz::https://github.com/elogind/elogind/archive/refs/tags/v$version.tar.gz"
@@ -22,8 +23,10 @@ meson_args="-Dpam=disabled -Dacl=disabled -Daudit=disabled -Dselinux=disabled -D
     -Dbashcompletiondir=no -Dzshcompletiondir=no --libexecdir=/usr/lib/elogind"
 pre_build() {
     # 0001-0010: Alpine's patches for musl (aports, community/elogind); 0005 and 0007 are upstream now.
-    # seat-without-udev: cig has no udev, whose tags say which devices belong to the seat
+    # seat-without-udev: cig has no udev, whose tags say which devices belong to the seat, and which have a
+    # power button or a lid
     # without-libmount: one small function used it, cig does not build it
+    # skip-inhibitors: a flag of version 257 that GNOME suspends with
     # hidden-pid1: users do not see PID 1 (/proc has hidepid), and their programs found no session
     for p in "$PKGDIR"/files/*.patch; do patch -p1 < "$p"; done
     # BusyBox' realpath has no --relative-to
