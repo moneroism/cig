@@ -2,13 +2,13 @@
 # Not offered in the installer. Its own copies of V8, libuv, ICU (small) and the rest; cig's
 # OpenSSL and zlib.
 name=nodejs
-version=26.14.0
-rel=2
+version=26.15.1
+rel=1
 license="MIT"
 source="https://nodejs.org/dist/v$version/node-v$version.tar.xz"
 signature="sums=https://nodejs.org/dist/v$version/SHASUMS256.txt.asc"
-sha256="41986f2c0cca26730f1861865b4f2ef51b15abc16865f564ca20f87010aad622"
-keys="5BE8A3F6C8A5C01D106C0AD820B1A390B168D356"
+sha256="d8c56403ffefb6540335541eb03261a3bb107ada6f4f5798b39890f35556e1f7"
+keys="5BE8A3F6C8A5C01D106C0AD820B1A390B168D356 890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4"
 wrksrc="node-v$version"
 # node links libstdc++ and libgcc_s (gcc)
 depends="gcc openssl zlib"
@@ -23,6 +23,6 @@ pre_build() {
 do_build() {
     ./configure --prefix=/usr --shared-openssl --shared-zlib --with-intl=small-icu \
         --without-npm   # (Node.js 25+ no longer bundles corepack: --without-corepack is gone)
-    make BUILDTYPE=Release
+    make -j"$(jobs_for 1800)" BUILDTYPE=Release   # V8: four at once filled 4 GB of memory and 4 GB of swap
 }
 do_install() { make DESTDIR="$DEST" install; }
