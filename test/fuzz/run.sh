@@ -87,7 +87,7 @@ seed() {   # starting inputs for an empty corpus
 
 fuzz_one() {
     local t=$1 secs=${2:-600}
-    [ -x "$bin/fuzz-$t" ] || build_one "$t"
+    build_one "$t"   # every time: a binary from before a fix goes on finding what was fixed
     seed "$t"
     mkdir -p "$out/findings/$t"
     echo "== $t ($secs s): corpus $out/corpus/$t, findings $out/findings/$t"
@@ -117,7 +117,7 @@ case ${1:-} in
            bad=0; for t in "$@"; do asan_one "$t" || bad=1; done; exit $bad ;;
     build) for t in $targets; do build_one "$t"; done ;;
     all)   for t in $targets; do fuzz_one "$t" "${2:-600}"; done ;;
-    repro) shift; t=$1; shift; [ -x "$bin/fuzz-$t" ] || build_one "$t"
+    repro) shift; t=$1; shift; build_one "$t"
            FUZZ_REPO=$repo "$bin/fuzz-$t" -r "$@" ;;
     "")    sed -n '4,11p' "$0"; exit 2 ;;
     *)     fuzz_one "$1" "${2:-600}" ;;
