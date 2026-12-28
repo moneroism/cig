@@ -581,8 +581,8 @@ tested in VMs: `screens.py`, `live.py`)
   failure in the middle; BitLocker and LUKS cannot be done from outside. Until then the other system does it.
 
 **Before 0.7.0 is released** (checked 2026-12-27)
-- [ ] every package at its newest version. 2026-12-28: all but typescript-go (stays at 7.0.2); still to check: what is on Codeberg and nano
-  (their servers did not answer), go, gn, rust, libisofs, xorriso, torsocks (by hand). Once more right before the release
+- [ ] every package at its newest version. 2026-12-28: all but typescript-go (stays at 7.0.2); open: Rust 1.101.0 (of 2026-12-22; cig has
+  1.99.1). gn goes with Chromium. By hand, the script cannot: go, gn, rust, libisofs, xorriso, torsocks. Once more right before the release
 - [x] Python 3.14 (developer 2026-12-27): 3.13 is the last series with GPG-signed releases, but gets its fixes later, and Python is no
   longer only a build tool: kitty runs on it. Listed as unsigned
 - [x] the pool's index: a warning when it was signed more than 60 days ago; publish-packages.sh signs it again on every run
@@ -590,8 +590,8 @@ tested in VMs: `screens.py`, `live.py`)
   waited for udev's tags, and elogind 255 refused GNOME 50's suspend. BusyBox' acpid shuts down where no desktop decides. Tested: text
   login, dwl, Plasma (login screen and session), GNOME (suspends at the login screen, in the session and from its menu; wakes up
   locked, network and sound are there). To test: all of it with the new kernel
-- [ ] fuzzing: ten targets, an hour or more each. `wifi`: nothing. `other`: the time zone search read one byte past the
-  list of countries (harmless with the real list; fixed)
+- [x] fuzzing (2026-12-28): ten targets, an hour or more each, 376 million runs. One bug: the time zone search read one byte
+  past the list of countries (harmless with the real list; fixed, and that target ran another hour on the fixed code: nothing)
 - [x] cig's own programs under AddressSanitizer (2026-12-28): smoke's suites for dependencies, Alpine's programs, going back and
   boxes, pledge's for boxes, and every input the fuzzer kept (`test/fuzz/run.sh asan`): no error besides that one. shellcheck
   over the scripts: under pipefail a long output of gpg or a list could turn a match into none (`cigbuild pin`,
