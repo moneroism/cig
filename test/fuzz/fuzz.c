@@ -8,6 +8,7 @@
  *
  *   fuzz-<target> <corpus-dir> <out-dir> [seconds]    fuzz (corpus grows; findings in out-dir)
  *   fuzz-<target> -r <file>...                        run inputs once, without fork (repro)
+ *   (built with FUZZ_ASAN, run.sh asan: only -r, and AddressSanitizer's malloc in place of the one here)
  *   FUZZ_VERBOSE=1: keep the workers' output; FUZZ_BATCH: inputs per worker (500)
  *
  * Safety: each worker runs under a seccomp filter that kills it on exec, fork, kill,
@@ -47,6 +48,7 @@ __attribute__((weak)) const char *fuzz_dict[] = { NULL };
 __attribute__((weak)) size_t fuzz_max_len = 65536;
 __attribute__((weak)) void fuzz_init(void);
 
+#ifndef FUZZ_ASAN
 /* ---------------- guard-page malloc ----------------
  * every block ends at a PROT_NONE page; the bytes between the requested size and the
  * 16-byte boundary hold a canary checked on free; freed blocks become PROT_NONE */
@@ -183,6 +185,8 @@ size_t malloc_usable_size(void *ptr)
 {
 	return ptr ? ((struct hdr *)((char *)ptr - sizeof(struct hdr)))->size : 0;
 }
+
+#endif
 
 /* ---------------- coverage ---------------- */
 
@@ -524,7 +528,12 @@ static int repro(int argc, char **argv)
 			return 1;
 		}
 		fprintf(stderr, "fuzz: %s (%zd bytes)\n", argv[i], n);
-		run_one(buf, (size_t)n);
+		uint8_t *exact = malloc(n ? (size_t)n : 1);   /* as long as the input: a read past it is seen */
+		if (!exact)
+			return 1;
+		memcpy(exact, buf, (size_t)n);
+		run_one(exact, (size_t)n);
+		free(exact);
 	}
 	fputs("fuzz: no crash\n", stderr);
 	return 0;

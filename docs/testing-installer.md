@@ -10,7 +10,8 @@ Three layers, from quick to thorough. All of them exit with 0 only when everythi
 
 What the installer reads has fuzz targets, `test/fuzz/run.sh <target> 600`: `answers` (the answers file), `disk` (partition
 tables), `wifi` (names of networks in range), `other` (other systems' files, the firmware's boot entries, the kernel's log,
-time zones). `test/fuzz/run.sh all` runs these and smoke's and pledge's.
+time zones). `test/fuzz/run.sh all` runs these and smoke's and pledge's; `test/fuzz/run.sh asan` puts every input
+kept so far through them once more under AddressSanitizer (needs libasan, about a minute).
 
 ## The virtual machine
 

@@ -588,8 +588,12 @@ tested in VMs: `screens.py`, `live.py`)
 - [ ] the power button (developer 2026-12-27). It did nothing anywhere: the kernel had two drivers for it and the wrong one won, elogind
   waited for udev's tags, and elogind 255 refused GNOME 50's suspend. BusyBox' acpid shuts down where no desktop decides. Tested: text
   login, dwl, Plasma (login screen and session). To test: GNOME with the new elogind, all of it with the new kernel
-- [ ] fuzzing: ten targets, an hour or more each; short runs so far (one harmless finding, fixed)
-- [ ] cig's own programs under AddressSanitizer, box.c first; shellcheck over the scripts
+- [ ] fuzzing: ten targets, an hour or more each. `wifi`: nothing. `other`: the time zone search read one byte past the
+  list of countries (harmless with the real list; fixed)
+- [x] cig's own programs under AddressSanitizer (2026-12-28): smoke's suites for dependencies, Alpine's programs, going back and
+  boxes, pledge's for boxes, and every input the fuzzer kept (`test/fuzz/run.sh asan`): no error besides that one. shellcheck
+  over the scripts: under pipefail a long output of gpg or a list could turn a match into none (`cigbuild pin`,
+  publish-packages.sh; fixed, two tests), the other warnings read one by one, none a fault
 - [ ] a final ISO, with the live system chosen by the recipes, and all tests on it without a build beside them
 - [ ] dwl, GNOME and Plasma installed alone from that ISO; the update from 0.6.1 once more
 - [ ] real hardware: graphics card, WiFi, battery, brightness, suspend, a Flatpak call with microphone

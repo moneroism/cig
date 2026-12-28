@@ -7,6 +7,8 @@
 #   test/fuzz/run.sh <target> [seconds]         fuzz one target (default 600 s)
 #   test/fuzz/run.sh all [seconds]              every target, one after another
 #   test/fuzz/run.sh repro <target> <file>...   run saved inputs once (no fork)
+#   test/fuzz/run.sh asan [<target>...]         the corpus, seeds and findings once under AddressSanitizer
+#                                               (needs libasan): it sees reads the fuzzer's malloc misses
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 repo=$(readlink -f "$here/../..")
@@ -21,6 +23,7 @@ CFLAGS="-std=gnu17 -D_DEFAULT_SOURCE -O1 -g -fno-omit-frame-pointer -Wall -Wextr
         -fsanitize=undefined,bounds -fsanitize-trap=all -fsanitize-coverage=trace-pc
         -fstack-protector-all -D_FORTIFY_SOURCE=3"
 LDFLAGS="-Wl,--wrap=exit"
+DFLAGS=
 
 build_one() {
     local t=$1 f skip=
@@ -45,7 +48,7 @@ build_one() {
     local d=$bin/$t.o
     rm -rf "$d"; mkdir -p "$d"
     # shellcheck disable=SC2086
-    cc -std=gnu17 -O2 -g -Wall -Wextra -c -o "$d/driver.o" "$here/fuzz.c"   # the driver: no coverage, no sanitizers (its allocator works outside object bounds on purpose)
+    cc -std=gnu17 -O2 -g -Wall -Wextra $DFLAGS -c -o "$d/driver.o" "$here/fuzz.c"   # the driver: no coverage, no sanitizers (its allocator works outside object bounds on purpose)
     cc $CFLAGS -I"$here" -c -o "$d/target.o" "$here/t_$t.c"
     # the screens call back into main.c; the fuzzer has a main of its own
     # the profile target's unveil() shuts nothing in: the real one goes by another name
@@ -94,11 +97,28 @@ fuzz_one() {
     ls "$out/findings/$t"
 }
 
+asan_one() {
+    local t=$1 f files=()
+    build_one "$t" > /dev/null
+    for f in "$out/corpus/$t"/* "$here/seeds/$t"/* "$out/findings/$t"/*; do [ ! -f "$f" ] || files+=("$f"); done
+    mkdir -p "$out/work/$t"
+    if (cd "$out/work/$t" && FUZZ_REPO=$repo ASAN_OPTIONS=detect_leaks=0 "$bin/fuzz-$t" -r "${files[@]}") > "$bin/$t.log" 2>&1; then
+        echo "$t: ${#files[@]} inputs, no error"
+    else
+        echo "$t: FAIL, the last input in $bin/$t.log:"; grep '^fuzz: ' "$bin/$t.log" | tail -n 1
+        grep -m 6 -E 'ERROR|runtime error|^ *#[0-4] ' "$bin/$t.log" || true; return 1
+    fi
+}
+
 case ${1:-} in
+    asan)  shift; [ $# -gt 0 ] || set -- $targets
+           bin=$out/asan-bin CFLAGS="${CFLAGS/-fsanitize=undefined,bounds -fsanitize-trap=all -fsanitize-coverage=trace-pc/-fsanitize=address,undefined -fno-sanitize-recover=all}"
+           CFLAGS=${CFLAGS/-D_FORTIFY_SOURCE=3/} DFLAGS="-DFUZZ_ASAN -fsanitize=address"
+           bad=0; for t in "$@"; do asan_one "$t" || bad=1; done; exit $bad ;;
     build) for t in $targets; do build_one "$t"; done ;;
     all)   for t in $targets; do fuzz_one "$t" "${2:-600}"; done ;;
     repro) shift; t=$1; shift; [ -x "$bin/fuzz-$t" ] || build_one "$t"
            FUZZ_REPO=$repo "$bin/fuzz-$t" -r "$@" ;;
-    "")    sed -n '4,9p' "$0"; exit 2 ;;
+    "")    sed -n '4,11p' "$0"; exit 2 ;;
     *)     fuzz_one "$1" "${2:-600}" ;;
 esac
