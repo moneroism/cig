@@ -1,11 +1,11 @@
 # fcft - small font rendering library (used by foot)
 name=fcft
-version=3.3.3
+version=3.4.1
 license="MIT"
 source="fcft-$version.tar.gz::https://codeberg.org/dnkl/fcft/archive/$version.tar.gz"
 signature="tag=https://codeberg.org/dnkl/fcft.git#$version"
 keys="B19964FBBA09664CC81027ED5BBD4992C116573F"
-sha256="b0c0f4a599f43723736c8565b8b84337c4195077f07f1bb8bb3252bb13a2306a"
+sha256="fa3cb16c3e089f6fb2aa014d559a6af8e120651a5f25f48db3a73cbb1dd61bf8"
 depends="fontconfig freetype pixman"
 makedepends="tllist meson pkgconf"
 style=meson
