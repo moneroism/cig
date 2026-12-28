@@ -157,13 +157,26 @@ for r in "$REPO"/packages/*/recipe; do
 done
 "$REPO/scripts/check-deps.sh" "$@" || die "packages link libraries they do not declare (above)"
 
-# everything the dev system has (the media may be heavy: compilers, so installs can
-# compile on the device) plus the installer and the live system; kernel and firmware
-# are the media's own builds
+# the base system, the components chosen by default and the GPU drivers, with everything needed
+# to compile them (the installer can do that on the device). By the recipes, not by what this
+# dev system happens to have installed: Go and kitty came along that way once. Not the clock and
+# DNS services: the medium starts none. Kernel and firmware are the media's own builds
 step "Installing packages into the live system"
-pkgs=$(SMOKE_ROOT= "$SMOKE" list | awk 'NR > 1 { print $1 }' | grep -vx 'linux\|linux-firmware' || true)
+set -- build-tools mesa mandoc cig-installer cig-live cig-check
+for r in "$REPO"/packages/*/recipe; do
+    p=${r%/recipe}; p=${p##*/}
+    case $p in chrony|unbound) continue ;; esac
+    ! grep -q '^group="*base"*\([ #]\|$\)\|^default="*on"*\([ #]\|$\)' "$r" || set -- "$@" "$p"
+done
+need=$(CIG_PROFILE=generic "$CIGBUILD" depends -m "$@") || die "could not list the live system's packages"
+! grep ' ?$' <<< "$need" || die "no working recipe for these (above)"
+pkgs=
+while read -r p _ f _; do
+    case " linux linux-firmware $REPO_PKGS " in *" $p "*) ;; *) [ -f "$DEV_VAR/pkgs/$f" ] || CIG_PROFILE=generic "$CIGBUILD" build "$p" < /dev/null ;; esac
+    case $p in linux|linux-firmware) ;; *) pkgs="$pkgs $p" ;; esac
+done <<< "$need"
 export CIG_VAR=$MEDIA_VAR CIG_PKG_MIRROR=$DEV_VAR/pkgs CIG_SOURCE_MIRROR=$DEV_VAR/sources CIG_POOL_URL=
-for p in linux linux-firmware $pkgs cig-installer cig-live cig-check; do
+for p in linux linux-firmware $pkgs; do
     SMOKE_ROOT=$STAGE "$SMOKE" add -p -y "$p" > /dev/null || die "could not install $p"
 done
 unset CIG_VAR CIG_PKG_MIRROR CIG_SOURCE_MIRROR CIG_POOL_URL
