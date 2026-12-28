@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -1107,6 +1108,31 @@ static void read_answers(struct state *s, const char *path)
 #define OTHERS " Windows may ask for its BitLocker recovery key once. " \
 	"If its clock is wrong after cig ran: docs/dual-boot.md in cig's repository."
 
+/* what a killed install started (smoke, tar) goes on writing to the disk, on a slow one for long, and
+ * keeps it mounted. It belongs to this process now (PR_SET_CHILD_SUBREAPER): ended, and waited for */
+static void end_leftovers(void)
+{
+	char *list = xasprintf("/proc/self/task/%d/children", (int)getpid());
+	for (int i = 0; i < 300; i++) {   /* 30 s: a program that waits for the disk ends only after that */
+		pid_t r;
+		while ((r = waitpid(-1, NULL, WNOHANG)) > 0)
+			;
+		if (r < 0 && errno == ECHILD)
+			break;
+		char *l = read_text(list), *next;   /* read again: the children of one that ended come here too */
+		for (char *t = l; t; t = next) {
+			long c = strtol(t, &next, 10);
+			if (next == t)
+				break;
+			if (c > 1)
+				kill((pid_t)c, i < 20 ? SIGTERM : SIGKILL);
+		}
+		free(l);
+		usleep(100000);
+	}
+	free(list);
+}
+
 /* the install, in a process of its own: whatever ends it (a failure, Ctrl-C, a crash), this one
  * unmounts the disk and goes on with every setting as it was. Returns its exit status */
 static int install_apart(struct state *s, bool screens)
@@ -1118,6 +1144,7 @@ static int install_apart(struct state *s, bool screens)
 	struct sigaction ign = { .sa_handler = SIG_IGN }, dfl = { .sa_handler = SIG_DFL }, was[2];
 	sigaction(SIGINT, &ign, &was[0]);
 	sigaction(SIGQUIT, &ign, &was[1]);
+	prctl(PR_SET_CHILD_SUBREAPER, 1);
 	pid_t pid = fork();
 	if (pid == 0) {
 		sigaction(SIGINT, &dfl, NULL);
@@ -1140,6 +1167,7 @@ static int install_apart(struct state *s, bool screens)
 	ui_resume();
 	bool back = false;
 	if (st) {
+		end_leftovers();
 		install_cleanup();
 		back = *s->disk_changed && before && install_undo(s, before);
 	}

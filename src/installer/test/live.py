@@ -240,13 +240,52 @@ def _(d):
     check_system(d, host="again")
 
 
-@case(40, "only the installing process killed: the installer says so and unmounts")
+def children(pid):
+    try:
+        return [int(c) for c in open("/proc/%d/task/%d/children" % (pid, pid)).read().split()]
+    except OSError:
+        return []
+
+
+def below(pid):
+    return [q for c in children(pid) for q in [c] + below(c)]
+
+
+def signal_all(pids, sig):
+    for q in pids:
+        try:
+            os.kill(q, sig)
+        except ProcessLookupError:   # it has just ended
+            pass
+
+
+def holds_target(pid):
+    try:
+        return any(os.readlink("/proc/%d/%s" % (pid, f)).startswith(TARGET)
+                   for f in ["cwd"] + ["fd/" + n for n in os.listdir("/proc/%d/fd" % pid)])
+    except OSError:
+        return False
+
+
+@case(40, "only the installing process killed, what it started hangs on a slow disk: ended too, unmounted")
 def _(d):
     p = start(d)
     reach(p, "==> Installing packages: musl")
-    child = open("/proc/%d/task/%d/children" % (p.pid, p.pid)).read().split()[0]
-    os.kill(int(child), signal.SIGKILL)
-    p.wait(30)
+    child = children(p.pid)[0]
+    end = time.time() + 60
+    while time.time() < end:   # the programs that write to the disk now: they stand still from here on
+        left = below(child)
+        signal_all(left, signal.SIGSTOP)
+        if any(holds_target(q) for q in left):
+            break
+        signal_all(left, signal.SIGCONT)
+        time.sleep(0.02)
+    else:
+        raise Failed("the case is void: nothing the install started had the disk open")
+    os.kill(child, signal.SIGKILL)
+    p.wait(60)
+    if any(os.path.exists("/proc/%d" % q) for q in left):
+        raise Failed("still there: %s" % left)
     if p.returncode != 1 or "ended unexpectedly" not in output():
         raise Failed("exit %s: %s" % (p.returncode, output()[-800:]))
     no_mounts()
@@ -893,7 +932,7 @@ def main():
     only_in_a_vm()
     screens.disks()
     t0, names = time.time(), sys.argv[1:]
-    with multiprocessing.Pool(3) as pool:
+    with multiprocessing.get_context("fork").Pool(3) as pool:   # as in screens.py
         done = [r for l in pool.map(disk_cases, [(s, names) for s in CASES if s], 1) for r in l]
         done += pool.apply(disk_cases, ((0, names),))
     print("live: %d cases, %d failed, %d s" % (len(done), done.count(False), time.time() - t0))
