@@ -70,7 +70,7 @@ int zone_find(const char *zones, const char *countries, const char *code, const 
 	for (const char *l = zones; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) {
 		struct zone z = { 0 };
 		char cc[4];
-		if (*l == '#' || !field(l, 0, cc, sizeof(cc)) || !field(l, 2, z.name, sizeof(z.name)))
+		if (*l == '#' || !field(l, 0, cc, sizeof(cc)) || strlen(cc) != 2 || !field(l, 2, z.name, sizeof(z.name)))
 			continue;
 		for (const char *c = countries; c && *c; c = strchr(c, '\n') ? strchr(c, '\n') + 1 : NULL)
 			if (*c != '#' && !strncmp(c, cc, 2) && c[2] == '\t')

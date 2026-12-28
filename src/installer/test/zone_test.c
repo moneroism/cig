@@ -71,6 +71,14 @@ int main(void)
 	find(NULL, "FRANCE", "Europe/Paris ");
 	find(NULL, "atlantis", "");
 	find(NULL, "", "America/Chicago America/Los_Angeles America/New_York Europe/Kyiv Europe/Paris ");
+	{   /* a code of one letter against a last line of one: nothing past its end is read (found by fuzzing) */
+		struct zone *z;
+		char *end = strdup("U");
+		if (!end || zone_find("U\tx\tEurope/Kyiv\n", end, NULL, "", &z) != 0)
+			bad = 1, printf("FAIL a country code of one letter is taken\n");
+		free(z);
+		free(end);
+	}
 	country("fl=1\nip=192.0.2.1\nloc=UA\ntls=TLSv1.3\n", "UA");
 	country("loc=FR", "FR");
 	country("loc=XX\n", "");
