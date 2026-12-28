@@ -542,15 +542,15 @@ root. Open: a real call, Plasma's own portals.
 `alpine-sets`, [`docs/plasma.md`](docs/plasma.md))
 - Alpine's build, apart from cig's files; elogind built by cig; PAM, polkit and SDDM only with Plasma.
 - Tested in a VM: login, logout, lock screen (wrong and right password), shutdown, cold boot,
-  the restored session. Not yet: an installation with it from the ISO, a real graphics card, a laptop
+  the restored session; installed alone from the ISO (2026-12-27), four hard restarts. Not yet: a real graphics card, a laptop
   (brightness keys, battery, suspend), sway and labwc started from SDDM.
 
 **0.7.0: GNOME as an option** (developer, 2026-12-26/27; `packages/gnome`, `packages/desktop-services`,
 [`docs/gnome.md`](docs/gnome.md))
 - Alpine's build with GDM and NetworkManager; no location service, online accounts or file index.
 - Tested in a VM: login, lock screen (wrong and right password), logout, sound, network, screen recording, sharing the
-  screen with a Flatpak app (asked each time), Plasma from GDM. Not yet: an installation with it from the ISO, WiFi, a real
-  graphics card, a laptop (battery, brightness, suspend).
+  screen with a Flatpak app (asked each time), Plasma from GDM; installed alone from the ISO (2026-12-27), four hard restarts;
+  suspend. Not yet: WiFi, a real graphics card, a laptop (battery, brightness, suspend).
 
 **0.7.0: the installer forgives accidents** (developer's request 2026-12-24; built, `src/installer/skipped.c`,
 tested in VMs: `screens.py`, `live.py`)
