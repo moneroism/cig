@@ -160,7 +160,8 @@ class Installer:
         """read until nothing came for a moment"""
         end, got = time.time() + limit, False
         while time.time() < end:
-            r, _, _ = select.select([self.fd], [], [], quiet if got else 1.0)   # the first answer: a busy computer may need long
+            # the first answer: a busy computer may need long; a screen without its last lines is half drawn
+            r, _, _ = select.select([self.fd], [], [], quiet if got and self.whole() else 1.0)
             if not r:
                 return
             try:
@@ -172,6 +173,10 @@ class Installer:
                 return
             got = True
             self.s.feed(d)
+
+    def whole(self):
+        """the line with the keys, drawn last, is there"""
+        return any("".join(r).strip() for r in self.s.c[-2:])
 
     def reap(self):
         if self.code is None:
@@ -212,9 +217,13 @@ class Installer:
         self.fail("did not come within %ss: %s" % (seconds, pattern))
 
     def see(self, *texts):
+        """on a busy computer a screen can stand half drawn for a moment: it gets some time"""
+        end = time.time() + 3
         for t in texts:
-            if t not in self.text():
-                self.fail("not on the screen: " + t)
+            while t not in self.text():
+                if time.time() > end or self.code is not None:
+                    self.fail("not on the screen: " + t)
+                self.pump(limit=0.3)
 
     def no(self, *texts):
         for t in texts:

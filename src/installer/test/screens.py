@@ -1366,7 +1366,8 @@ def main():
     Installer.disk = DISK[40]
     before, bad, t0 = tables(), 0, time.time()
     # most of a case is waiting for the screen: several at a time
-    with multiprocessing.Pool(6, initializer=apart) as pool:
+    # (fork: they need DISK; Python 3.14 starts them empty otherwise)
+    with multiprocessing.get_context("fork").Pool(6, initializer=apart) as pool:
         for name, why in pool.imap_unordered(one, range(len(CASES)) if not args else
                                              [CASES.index(c) for c in todo]):
             if why:
