@@ -88,6 +88,14 @@ sign "$GOOD" "$T/src/hello.tar.gz" "$T/src/hello.tar.gz.sig"
 Z=0000000000000000000000000000000000000000000000000000000000000000
 fresh; recipe $U $U.sig "$H" "$GOOD"; t accept "a pinned source with its key's signature" cb fetch hello
 fresh; recipe $U - $Z ""; t "CHECKSUM MISMATCH" "a source that is not the pinned one" cb fetch hello
+# a file kept from the version before under the same name; "the network" is a curl that copies $T/net
+online() ( curl() { while [ $# -gt 1 ]; do [ "$1" != -o ] || o=$2; shift; done; cp "$NET" "$o" || return 22; }
+           export -f curl; export NET=$T/net; cb "$@" )
+echo newer > "$T/net"; N=$(sha256sum "$T/net" | cut -d' ' -f1)
+fresh; recipe $U - "$N" ""; t accept "the pinned source, while an older one of that name is kept" online fetch hello
+fresh; recipe $U - $Z ""; t "CHECKSUM MISMATCH" "a source that is neither when kept nor when downloaded the pinned one" online fetch hello
+pinned() { CIG_SOURCE_MIRROR= online pin hello && grep "$N" "$CIG_REPO/packages/hello/recipe"; }
+fresh; cp "$T/src/hello.tar.gz" "$CIG_VAR/sources/"; recipe $U - "" ""; t accept "pin: the unsigned source as it is there now, not the kept one" pinned
 fresh; recipe $U $U.sig "" "$GOOD"; t "signed but not pinned" "a signed source without a pin" cb fetch hello
 fresh; recipe $U $U.sig - "$GOOD"; t "signed but not pinned" 'a signed source with "-" for its pin' cb fetch hello
 sign "$EVIL" "$T/src/hello.tar.gz" "$T/src/hello.tar.gz.sig"

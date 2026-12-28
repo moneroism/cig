@@ -269,7 +269,7 @@ gpgv_verify() {   # gpgv_verify <file> <signature entry> [<pinned sha256>]
 # `cigbuild pin` fills it in. A source with neither is trusted on first use: its sha256 is
 # recorded on this device ($CIG_VAR/tofu) and any later change refuses it.
 fetch_sources() {
-    local i=0 e f url want have sig tofu
+    local i=0 e f url want have sig tofu kept
     local -a sums sigs
     read -r -a sums <<< "$(echo $sha256)"
     read -r -a sigs <<< "$(echo $signature)"
@@ -279,11 +279,19 @@ fetch_sources() {
         [ "$want" != - ] || want=""
         [ -n "$want" ] || [ "$sig" = - ] \
             || die "$name: $f is signed but not pinned: its signature alone would also accept an older signed release. On the host: cigbuild pin $name"
+        kept=1
         if ! get_local "$CIG_VAR/sources/$f"; then
+            kept=
             info "$name: downloading $f"
             fetch "$url" "$CIG_VAR/sources/$f" || die "download failed: $url"
         fi
         have=$(sha256sum "$CIG_VAR/sources/$f" | cut -d' ' -f1)
+        # a copy from here, not from the network: most likely the version before had a file of that
+        # name (patches do). Downloaded once; what comes must match the pin like everything else
+        if [ -n "$want" ] && [ "$want" != "$have" ] && [ -n "$kept" ]; then
+            info "$name: the $f kept here is another one, downloading it"
+            ! fetch "$url" "$CIG_VAR/sources/$f" || have=$(sha256sum "$CIG_VAR/sources/$f" | cut -d' ' -f1)
+        fi
         if [ -n "$want" ] && [ "$want" != "$have" ]; then
             rm -f "$CIG_VAR/sources/$f"
             die "$name: CHECKSUM MISMATCH for $f (expected $want, got $have). File deleted."
@@ -929,10 +937,12 @@ pkg_pin() {
         if [ -n "$known" ]; then
             have=$known; info "$p: $f -> verified by the bootstrap record"
         else
-            [ -s "$CIG_VAR/sources/$f" ] || fetch "$(src_url "$e")" "$CIG_VAR/sources/$f" \
+            sig=${sigs[$i]:--}
+            # unsigned: always the file as it is there now. A kept one of the same name may be the last
+            # version's (patches of Rust, 2026-12-28), and nothing further down would notice
+            { [ "$sig" != - ] && [ -s "$CIG_VAR/sources/$f" ]; } || fetch "$(src_url "$e")" "$CIG_VAR/sources/$f" \
                 || die "download failed: $(src_url "$e")"
             have=$(sha256sum "$CIG_VAR/sources/$f" | cut -d' ' -f1)
-            sig=${sigs[$i]:--}
             if [ "$sig" != "-" ]; then
                 # 2. upstream: a GPG signature, a signed checksum file or a signed git tag
                 verify_source "$CIG_VAR/sources/$f" "$sig"
