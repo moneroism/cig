@@ -3,13 +3,13 @@
 # drops all static archives. From the same signed llvm-project release. Not offered in the
 # installer. The crt objects come with llvm.
 name=compiler-rt
-version=23.1.5
-rel=2
+version=23.1.8
+rel=1
 license="Apache-2.0 WITH LLVM-exception"
 source="https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/llvm-project-$version.src.tar.xz"
 signature="https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/llvm-project-$version.src.tar.xz.sig"
-sha256="fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e"
-keys="FFB3368980F3E6BB5737145A316C56D064CACBA5"
+sha256="3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433"
+keys="FFB3368980F3E6BB5737145A316C56D064CACBA5 D574BD5D1D0E98895E3BF90044F2485E45D59042"
 makedepends="llvm cmake samurai python"
 keep_static=1
 style=custom

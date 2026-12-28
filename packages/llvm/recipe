@@ -2,13 +2,13 @@
 # (Chromium builds only with clang). Not offered in the installer: installed only to build.
 # Targets: x86 only; no sanitizer runtimes (they do not build on musl, nothing here needs them).
 name=llvm
-version=23.1.5
-rel=2
+version=23.1.8
+rel=1
 license="Apache-2.0 WITH LLVM-exception"
 source="https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/llvm-project-$version.src.tar.xz"
 signature="https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/llvm-project-$version.src.tar.xz.sig"
-sha256="fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e"
-keys="FFB3368980F3E6BB5737145A316C56D064CACBA5"
+sha256="3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433"
+keys="FFB3368980F3E6BB5737145A316C56D064CACBA5 D574BD5D1D0E98895E3BF90044F2485E45D59042"
 depends="zlib zstd libffi gcc"
 makedepends="cmake samurai python"
 style=custom
@@ -29,6 +29,6 @@ do_build() {
         -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
         -DLLVM_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_DOCS=OFF \
         -DLLVM_ENABLE_SPHINX=OFF -DCLANG_DEFAULT_PIE_ON_LINUX=ON
-    samu -C build
+    samu -j "$(jobs_for 1800)" -C build   # four at once ran out of 4 GB of memory and 4 GB of swap
 }
 do_install() { DESTDIR="$DEST" samu -C build install; }
