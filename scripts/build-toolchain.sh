@@ -217,7 +217,7 @@ s_test_c() {
     echo 'int main(void) { return 0; }' > t.c
     "$TGT-gcc" t.c -o t
     readelf -l t | grep 'interpreter'
-    readelf -l t | grep -q '/lib/ld-musl-x86_64.so.1' || { echo "wrong dynamic linker"; exit 1; }
+    grep -q '/lib/ld-musl-x86_64.so.1' < <(readelf -l t) || { echo "wrong dynamic linker"; exit 1; }
     rm -f t t.c
 }
 
@@ -240,7 +240,7 @@ s_test_cxx() {
 int main() { std::cout << "ok\n"; }
 EOF
     "$TGT-g++" t.cpp -o t
-    readelf -l t | grep -q '/lib/ld-musl-x86_64.so.1' || { echo "wrong dynamic linker"; exit 1; }
+    grep -q '/lib/ld-musl-x86_64.so.1' < <(readelf -l t) || { echo "wrong dynamic linker"; exit 1; }
     rm -f t t.cpp
 }
 

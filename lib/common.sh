@@ -673,18 +673,19 @@ gpg_check() {
     local what=$1 out key ks; shift
     out=$("$@" 2>&1 || true)
     # GnuPG's own status lines only ($1 $2): the words also appear inside them as text an
-    # attacker chooses (GOODSIG prints the signing key's user ID, spaces and all)
-    if echo "$out" | grep -q '^\[GNUPG:\] NO_PUBKEY '; then
-        key=$(echo "$out" | awk '$1 == "[GNUPG:]" && $2 == "NO_PUBKEY" {print $NF; exit}')
+    # attacker chooses (GOODSIG prints the signing key's user ID, spaces and all). No pipe into
+    # grep -q or awk's exit: under pipefail a long output made a match count as none (SIGPIPE)
+    if grep -q '^\[GNUPG:\] NO_PUBKEY ' <<< "$out"; then
+        key=$(awk '$1 == "[GNUPG:]" && $2 == "NO_PUBKEY" {print $NF; exit}' <<< "$out")
         for ks in hkps://keyserver.ubuntu.com hkps://keys.openpgp.org hkps://pgp.mit.edu; do
             gpg --homedir "$GH" --keyserver "$ks" --recv-keys "$key" >/dev/null 2>&1 && break
         done
         out=$("$@" 2>&1 || true)
     fi
-    echo "$out" | grep -q '^\[GNUPG:\] BADSIG ' && die "BAD SIGNATURE on $what"
+    ! grep -q '^\[GNUPG:\] BADSIG ' <<< "$out" || die "BAD SIGNATURE on $what"
     # the primary key's fingerprint (the last VALIDSIG field), so signing subkeys of the same
     # key count as the same signer; old keys without it: the signing key itself
-    SIGNER=$(echo "$out" | awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { p = $NF; if (length(p) < 40) p = $3; print p; exit }')
+    SIGNER=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { p = $NF; if (length(p) < 40) p = $3; print p; exit }' <<< "$out")
     [ -n "$SIGNER" ] || die "could not verify the signature of $what (key not found?)"
 }
 
@@ -795,7 +796,7 @@ verify_source() {
             t=$(mktemp -d)
             git -c advice.detachedHead=false clone -q --depth 1 --branch "$tag" "$url" "$t/repo" \
                 || { rm -rf "$t"; die "cannot clone $url at $tag"; }
-            if git -C "$t/repo" cat-file tag "$tag" 2>/dev/null | grep -q '^-----BEGIN SSH SIGNATURE'; then
+            if grep -q '^-----BEGIN SSH SIGNATURE' < <(git -C "$t/repo" cat-file tag "$tag" 2>/dev/null); then
                 ssh_tag_verify "$t/repo" "$tag" || { rm -rf "$t"; die "$ED_ERR"; }
             else
                 gpg_init

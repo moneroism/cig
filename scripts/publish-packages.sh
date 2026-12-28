@@ -48,7 +48,8 @@ pkg_kib() {
     [ -n "$kib" ] || kib=$(tar -tzvf "$1" | awk '{ s += $3 } END { printf "%d", (s + 1023) / 1024 }')
     echo "${kib:-0}"
 }
-verify() { gpgv --homedir "$W/gv" --keyring "$W/gv/keyring.gpg" --status-fd 1 "$1" "$2" 2>/dev/null | grep -q '^\[GNUPG:\] VALIDSIG '; }
+# (the status to a file: under pipefail a pipe into grep -q can turn a match into none)
+verify() { gpgv --homedir "$W/gv" --keyring "$W/gv/keyring.gpg" --status-fd 1 "$1" "$2" > "$W/status" 2>/dev/null && grep -q '^\[GNUPG:\] VALIDSIG ' "$W/status"; }
 
 # ---- the pool as it is: its index (verified), its files
 if gh release view "$TAG" --repo "$POOL" > /dev/null 2>&1; then
@@ -117,7 +118,7 @@ echo "new: $(wc -l < "$W/new") package files; already in the pool: $kept"
 [ -s "$W/upload" ] || [ -s "$W/new" ] || [ -s "$W/resize" ] || [ -s "$W/deps" ] || echo "nothing new: the index is signed again with today's date"
 
 cat "$W/deps" >> "$W/DEPENDS"
-cut -d' ' -f1 "$W/DEPENDS" | sort | uniq -d | grep -q . && die "DEPENDS lists a file twice"
+[ -z "$(cut -d' ' -f1 "$W/DEPENDS" | sort | uniq -d)" ] || die "DEPENDS lists a file twice"
 
 # ---- the new index: the old entries, the new ones, a newer date; signed and checked
 {
@@ -131,7 +132,7 @@ mv "$W/INDEX.new" "$W/INDEX"
 rm -f "$W/INDEX.sig"
 gpg --local-user "$FPR" --detach-sign --output "$W/INDEX.sig" "$W/INDEX"
 verify "$W/INDEX.sig" "$W/INDEX" || die "the new INDEX.sig does not verify with the release keys"
-awk '!/^#/ && NF == 4 { print $1 }' "$W/INDEX" | sort | uniq -d | grep -q . && die "INDEX lists a file twice"
+[ -z "$(awk '!/^#/ && NF == 4 { print $1 }' "$W/INDEX" | sort | uniq -d)" ] || die "INDEX lists a file twice"
 
 # ---- upload: the files, then the index
 n=$(wc -l < "$W/upload"); i=0

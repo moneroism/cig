@@ -98,6 +98,12 @@ fresh; recipe http://github.com/x/y/no.tar.gz - "$H" ""; t "not an HTTPS URL" "a
 fresh; recipe https://github.com:x@evil.example/no.tar.gz - "$H" ""; t "not a plain host name" "a host hidden behind a user name" cb fetch hello
 fresh; recipe https://sourceforge.net/no.tar.gz - "$H" ""; t "is not an allowed source host" "a host that is not on the list" cb fetch hello
 
+# what gpg says is searched to its end: a long output once hid a bad signature from cigbuild pin
+gpg_says() { printf '%s\n' "$1" '[GNUPG:] VALIDSIG x x'; seq 20000; }
+checked() ( set -euo pipefail; . "$CIG_REPO/lib/common.sh"; gpg_check hello gpg_says "$1"; echo "$SIGNER" )
+t "BAD SIGNATURE on hello" "a bad signature beside a valid one, in a long output" checked '[GNUPG:] BADSIG x x'
+t accept "a valid signature in a long output" checked '[GNUPG:] GOODSIG x x'
+
 echo "$((n - bad)) of $n passed"
 gpgconf --kill all 2>/dev/null
 [ $bad = 0 ]

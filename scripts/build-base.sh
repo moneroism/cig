@@ -78,7 +78,7 @@ s_gcc() {
     [ -d "$SRC/gcc-$GCC_VER" ] || { echo "gcc source tree missing"; exit 1; }
     # gcc's option generator needs GNU awk; BusyBox awk produces broken output
     ln -sf gawk /usr/bin/awk
-    awk --version | grep -q 'GNU Awk' || { echo "awk is not GNU awk"; exit 1; }
+    grep -q 'GNU Awk' < <(awk --version) || { echo "awk is not GNU awk"; exit 1; }
     cd "$SRC/gcc-$GCC_VER"
     rm -rf build4; mkdir build4; cd build4
     ../configure --prefix=/usr LD=ld \
@@ -104,8 +104,8 @@ s_test_gcc() {
     printf 'int main(void){return 0;}\n' > t.c
     cc t.c -o t
     ./t
-    readelf -l t | grep -q '/lib/ld-musl-x86_64.so.1'
-    readelf -h t | grep -q 'DYN'            # PIE by default
+    grep -q '/lib/ld-musl-x86_64.so.1' < <(readelf -l t)
+    grep -q 'DYN' < <(readelf -h t)            # PIE by default
     rm -f t t.c
 }
 

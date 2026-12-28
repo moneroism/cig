@@ -32,9 +32,9 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 mkdir -m 700 "$W/gv"
 
 # only a key that installed systems know already: they check with their own list, not with this one
-git show HEAD:release-key | awk '!/^#/ && NF { print $1 }' | grep -qx "$FPR" || die "$FPR is not in release-key"
+grep -qx "$FPR" <<< "$(git show HEAD:release-key | awk '!/^#/ && NF { print $1 }')" || die "$FPR is not in release-key"
 git show "HEAD:keys/$FPR.gpg" > "$W/gv/keyring.gpg" 2>/dev/null || die "keys/$FPR.gpg is not in this commit"
-verify() { gpgv --homedir "$W/gv" --keyring "$W/gv/keyring.gpg" --status-fd 1 "$1" "$2" 2>/dev/null | grep -q "^\[GNUPG:\] VALIDSIG .* $FPR\$"; }
+verify() { gpgv --homedir "$W/gv" --keyring "$W/gv/keyring.gpg" --status-fd 1 "$1" "$2" > "$W/status" 2>/dev/null && grep -q "^\[GNUPG:\] VALIDSIG .* $FPR\$" "$W/status"; }
 NOW=$(date -u +%Y%m%d%H%M)
 
 if [ -z "$OUT" ]; then

@@ -44,7 +44,7 @@ cd "$REPO"
 gpg --list-secret-keys "$KEY" > /dev/null 2>&1 || die "no secret key $KEY in gpg's keyring"
 FPR=$(gpg --with-colons --list-keys "$KEY" | awk -F: '$1 == "fpr" { print $10; exit }')
 # devices accept a release only from a key in release-key: the commit must name this one
-git show HEAD:release-key 2>/dev/null | awk '!/^#/ && NF { print $1 }' | grep -qx "$FPR" \
+grep -qx "$FPR" <<< "$(git show HEAD:release-key 2>/dev/null | awk '!/^#/ && NF { print $1 }')" \
     && git cat-file -e "HEAD:keys/$FPR.gpg" 2>/dev/null \
     || die "the release key is not in this commit: echo $FPR >> release-key; gpg --export $FPR > keys/$FPR.gpg; commit both, then run this again"
 
@@ -57,7 +57,7 @@ else
     echo "tag $TAG made"
 fi
 # a valid signature, by this key (primary or subkey fingerprint, or the ID given)
-signed_by_key() { grep -qi "^\[GNUPG:\] VALIDSIG .*${KEY#0x}"; }
+signed_by_key() { grep -i "^\[GNUPG:\] VALIDSIG .*${KEY#0x}" > /dev/null; }
 git verify-tag --raw "$TAG" 2>&1 | signed_by_key || die "tag $TAG has no valid signature by $KEY"
 
 # the archive smoke update fetches, checked as devices check it: gpgv, only the key in the tag
@@ -65,8 +65,8 @@ git archive --format=tar --prefix="cig-$VERSION/" "$TAG" | gzip -n > "$DIR/cig-r
 gpg --local-user "$KEY" --detach-sign --yes --output "$DIR/cig-release.tar.gz.sig" "$DIR/cig-release.tar.gz"
 GV=$(mktemp -d); chmod 700 "$GV"
 git show "$TAG:keys/$FPR.gpg" > "$GV/keyring.gpg"
-gpgv --homedir "$GV" --keyring "$GV/keyring.gpg" --status-fd 1 "$DIR/cig-release.tar.gz.sig" "$DIR/cig-release.tar.gz" 2>/dev/null \
-    | grep -q "^\[GNUPG:\] VALIDSIG .* $FPR\$" || { rm -rf "$GV"; die "cig-release.tar.gz.sig does not verify with keys/$FPR.gpg"; }
+gpgv --homedir "$GV" --keyring "$GV/keyring.gpg" --status-fd 1 "$DIR/cig-release.tar.gz.sig" "$DIR/cig-release.tar.gz" > "$GV/status" 2>/dev/null \
+    && grep -q "^\[GNUPG:\] VALIDSIG .* $FPR\$" "$GV/status" || { rm -rf "$GV"; die "cig-release.tar.gz.sig does not verify with keys/$FPR.gpg"; }
 rm -rf "$GV"
 
 cd "$DIR"
