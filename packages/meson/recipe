@@ -1,6 +1,7 @@
 # meson - build system (installed as a plain Python package, no pip)
 name=meson
 version=1.13.1
+rel=2
 license="Apache-2.0"
 source="https://github.com/mesonbuild/meson/releases/download/$version/meson-$version.tar.gz"
 signature="https://github.com/mesonbuild/meson/releases/download/$version/meson-$version.tar.gz.asc"

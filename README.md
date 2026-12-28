@@ -599,7 +599,7 @@ An iPhone's USB tethering needs a pairing daemon cig does not have: use its WiFi
 |---|---|---|
 | gawk | 5.3.x | gawk 5.4 makes GCC 16's option generator produce broken output |
 | git | 2.x, `NO_RUST=1` | git 2.54+ builds Rust by default; git 3.0 makes Rust mandatory |
-| Python | 3.13.x | last series with GPG-signed releases; build tool only |
+| Python | 3.14.x | unsigned (docs/sources.md): 3.13, the last series with GPG-signed releases, gets its fixes later |
 | make, flex, gmp, mpfr, mpc | built as C17 | pre-C23 code; GCC 15+ defaults to C23 |
 | ninja | samurai | same job in C, ~4k lines |
 | musl | provides `ldd` | autoconf's `config.guess` detects musl via `ldd --version` |
@@ -616,7 +616,7 @@ See [`ROADMAP.md`](ROADMAP.md). In short:
 - [ ] 0.3.x – GPU acceleration: Mesa without LLVM (AMD: RADV + Zink; Intel: Iris + ANV since 0.4.1); built, GPU rendering not yet confirmed on hardware
 - [x] Phase 4 – Optional components (PipeWire, Bluetooth, sway, labwc, Chromium, ...), libre-meter, `smoke update` from signed releases, netinstall medium with a signed package pool (0.4.0, 0.4.1)
 - [x] Phase 5 – Security layers 1–3 (only installed programs, listed services, signed files), pledge and unveil, unprivileged builds (0.5.0, 0.6.0). Moved to Phase 6: read-only root, own kernel base config, medium that verifies itself
-- [ ] **Phase 6 – cig as a daily system (now, since 0.6.0)**: done: Chromium, hardened_malloc, every user program under pledge, smoke plans before it changes anything. Open: a full day of use on hardware, updates that can be undone, and what moved here from Phase 5
+- [ ] **Phase 6 – cig as a daily system (now, since 0.6.0)**: done: Chromium, hardened_malloc, every user program under pledge, smoke plans before it changes anything, updates that can be undone (`smoke rollback`). Open: a full day of use on hardware, and what moved here from Phase 5
 - [ ] Phase 7 – Code quality: strict flags and fuzzing of cig's own parsers exist; sanitizer results per package are open
 
 ## License

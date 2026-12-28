@@ -76,6 +76,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | rust-bindgen, chromium, alacritty (crates) | crates.io has no signatures; every .crate pin matches the checksum in the Cargo.lock that names it (bindgen 71, crubit + gnrt 336, alacritty 288) | crates.io signing (not available) |
 | chromium | Google's official tarball is unsigned (a hashes file on the same host matches the pin); crubit is a GitHub commit archive; the musl patches are Alpine's (aports commit 7628bce8) and copium's (157.1), refreshed for patch without fuzz | signed releases |
 | rust (patches) | Alpine's musl patches from aports at a pinned commit (the compiler and the seed themselves are signed) | signed aports commits |
+| python | since 3.14 upstream signs only with Sigstore; its git tags are unsigned. 3.14.11: the SHA-512 is the one in Alpine's and Gentoo's packages | GPG signatures again, or a Sigstore check cig can do |
 | python-mako, -markupsafe, -packaging, -pyyaml | PyPI: no GPG signatures | Sigstore (PEP 740) attestations |
 | elfutils (musl patch) | file from Alpine's aports at a pinned commit; the commit's authenticity is not checked | signed aports commits |
 | ca-certificates | curl.se's extract of Mozilla's CA store, unsigned | build from Mozilla's certdata at a verified revision |
@@ -232,7 +233,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | python-markupsafe | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | python-packaging | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | python-pyyaml | files.pythonhosted.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| python | www.python.org | upstream GPG signature |
+| python | www.python.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | readline | ftp.gnu.org | upstream GPG signature |
 | rofi | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | rsync | download.samba.org | upstream GPG signature |

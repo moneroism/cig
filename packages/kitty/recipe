@@ -6,6 +6,7 @@
 # come from the Go module mirror, each pinned and checked by go against go.sum; the build is offline.
 name=kitty
 version=0.51.1
+rel=2
 license="GPL-3.0-only"
 _nerdfonts=3.5.1   # the symbols font upstream ships with its own builds (MIT)
 _simde=0.8.4       # headers only, for the build (MIT)

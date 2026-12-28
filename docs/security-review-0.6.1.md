@@ -29,7 +29,7 @@ None of these blocks 0.6.1.
   hardware first.
 - **linux-hardened is at 6.18.69** while upstream 6.18 is at .71: cig follows the hardened patch set.
 - **Python 3.13** is the newest 3.13 release. Alpine's list only names fixes in 3.14; whether each of them
-  is in 3.13.18 (or matters there) was not checked one by one. It is a build tool: installed only while something compiles, with cig's own recipes as input. Move to 3.14: 0.7.0.
+  is in 3.13.18 (or matters there) was not checked one by one. It is a build tool: installed only while something compiles, with cig's own recipes as input. Moved to 3.14: 0.7.0.
 - **nodejs and go** are behind their security releases. Only compiling Chromium uses them, as build tools, on
   pinned sources.
 - **Chromium 157.0.8103.50** was built in November and not since: assume that it misses security fixes. It is an

@@ -1,19 +1,19 @@
-# python - build tool only (meson, some build scripts). 3.13: GPG-signed releases.
+# python - for building (meson, build scripts) and for kitty. Unsigned: since 3.14 upstream signs only with Sigstore,
+# whose check needs Python programs and Google's or GitHub's login service (developer 2026-12-27: 3.14 all the same,
+# its fixes come first; 3.13 was the last series with GPG signatures).
 name=python
-version=3.13.18
-# track 3.13: the last series with GPG-signed releases (README)
-track=3.13
+version=3.14.11
+track=3.14
 license="PSF-2.0"
 source="https://www.python.org/ftp/python/$version/Python-$version.tar.xz"
-signature="https://www.python.org/ftp/python/$version/Python-$version.tar.xz.asc"
-keys="7169605F62C751356D054A26A821E680E5FA6305"
-sha256="abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68"
+sha256="700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335"
 depends="zlib openssl libffi util-linux xz ncurses readline"   # readline: the interactive prompt (configure finds it)
 style=custom
 # python finds its library by resolving its own path: install it as a real copy
 copy_files="usr/bin/python3.[0-9]*"
 do_build() {
-    ./configure --prefix=/usr --enable-shared --without-ensurepip \
+    # zstd: 3.14 takes the library when the building machine has it; cig's Python does without, as without bz2 and sqlite
+    py_cv_module__zstd=n/a ./configure --prefix=/usr --enable-shared --without-ensurepip \
         --disable-test-modules --with-system-expat=no
     make
 }
