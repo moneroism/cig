@@ -9,7 +9,7 @@
 # builds about 70% slower): put it in the preload file to switch. An empty preload file switches
 # it off; removing the package does too.
 name=hardened-malloc
-version=2026121600
+version=2026122600
 rel=1
 license="MIT"
 upstream="https://github.com/GrapheneOS/hardened_malloc.git"
@@ -17,7 +17,7 @@ stable='^[0-9]{10}$'   # GrapheneOS also tags Android builds (TQ3A.230605.012.20
 source="hardened_malloc-$version.tar.gz::https://github.com/GrapheneOS/hardened_malloc/archive/refs/tags/$version.tar.gz"
 signature="tag=https://github.com/GrapheneOS/hardened_malloc.git#$version"
 keys="ssh:AAAAC3NzaC1lZDI1NTE5AAAAIIUg/m5CoP83b0rfSCzYSVA4cw4ir49io5GPoxbgxdJE ssh:AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAAFnz739xXfxQWo8zmkThz7ZTDoVm+tVR+6CVzeB1Z4WyFNgShqgOyOejb+UqXvfs8XgCteyy3qVKRxeMY4MCMhrgHKm9da+uK5dw6Vvdu8jgTIObdwYHs2oc1+RWnzIKsg+XlCGdIHwkJ4jIvUWXyFd/oFDtxRbbUSVTCyg1QtcQyhkw=="
-sha256="ff03023d960d4279c9d924acdb090d6ee18061a4d636692b0a70ee55ccb4ce32"
+sha256="e1456cf9c51e946556e94efe90e75654f85855990fba22e06fa861021c8284e2"
 style=custom
 # CONFIG_NATIVE=false: no -march=native (the package must run on other machines);
 # CONFIG_CXX_ALLOCATOR=false: C++'s new and delete reach it through malloc anyway, and the C++
