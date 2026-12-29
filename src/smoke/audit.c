@@ -501,7 +501,7 @@ int audit(bool quick)
 		if (!quick) {
 			char *sf = xasprintf("%s/.meta/SUMS", D), hex[65];
 			if (tty)
-				fprintf(stderr, "\r   checking package files: %zu/%zu %-30s", i + 1, inv_count(), e->name);
+				fprintf(stderr, "\r   checking package files: %zu/%zu %.40s\033[K", i + 1, inv_count(), e->name);
 			read_lines(sf, &sums);
 			for (size_t j = 0; j < sums.n; j++) {
 				const char *l = sums.v[j], *rel = strstr(l, "  ");
@@ -551,7 +551,7 @@ int audit(bool quick)
 		free(ff); free(lp); free(layout); free(D);
 	}
 	if (!quick && tty)
-		fprintf(stderr, "\r%60s\r", "");
+		fputs("\r\033[K", stderr);
 
 	puts("-- /usr");
 	{
