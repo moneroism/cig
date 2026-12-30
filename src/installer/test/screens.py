@@ -966,16 +966,68 @@ def _(_t):
     try:
         t.menu()
         for _i in range(2):
-            t.open("Alpine packages")
+            if not _i:
+                t.open("Components")
+                t.tick("labwc")
+                t.key("tab")
+                t.tick("firefox-esr")
+            t.pick("SHOW ALL")
             t.see("Fetching", "Esc: cancel")
             t.key("down")                 # another key does nothing
             t.see("Fetching")
             t.key("esc")
-            t.wait_for("choose a section", 2)
+            t.wait_for("ALPINE PACKAGES BELOW", 2)
             if any(b"sleep\0%d\0" % nap == c for c in cmdlines()):
                 t.fail("the fetch still runs")
+        t.see("[x] firefox-esr")          # nothing ticked is lost
+        t.key("enter")
+        in_menu_shows(t, "Components", "labwc", "Alpine: firefox-esr")
     finally:
         t.end()
+
+
+@case("cig's and Alpine's packages on one page: a wide line between, Tab, the search, untick")
+def _(t):
+    t.open("Components")
+    t.no("ALPINE PACKAGES BELOW", "Fetching")   # Alpine's server is not asked by itself
+    t.key("tab")
+    t.see("=" * 40, "ALPINE PACKAGES BELOW", "SHOW ALL", "Web browsers")
+    t.tick("falkon")
+    t.key("tab")
+    t.no("ALPINE PACKAGES BELOW")
+    t.type("/gimp")
+    t.see("ALPINE PACKAGES BELOW", "edit photos")
+    t.key("enter")
+    t.tick("gimp")
+    t.key("esc")
+    t.see("falkon")
+    t.key("enter")
+    in_menu_shows(t, "Components", "Alpine: ", "falkon", "gimp")
+    t.open("Components")
+    t.key("tab")
+    t.tick("[x] falkon")
+    t.key("enter")
+    if "falkon" in t.value("Components"):
+        t.fail("still chosen")
+
+
+@case("all of Alpine's packages (needs a network): fetched, searched, ticked; none is there twice")
+def _(t):
+    t.open("Components")
+    t.key("tab")
+    t.pick("SHOW ALL")
+    t.wait_for("ALPINE PACKAGES BELOW", 90)
+    t.no("SHOW ALL")
+    t.type("/cowsay")
+    t.key("enter")
+    t.see("All of Alpine")
+    t.tick("cowsay")
+    t.key("esc")
+    t.type("/Firefox web browser")
+    t.no("All of Alpine")   # only among the well-known ones
+    t.key("esc")
+    t.key("enter")
+    in_menu_shows(t, "Components", "cowsay")
 
 
 # ---------------- the clock ----------------

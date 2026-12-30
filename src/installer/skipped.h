@@ -8,7 +8,7 @@
 #include "state.h"
 
 /* the main menu's sections, and the WiFi question before them */
-enum section { SEC_DISK, SEC_IDENTITY, SEC_TIME, SEC_COMPONENTS, SEC_ALPINE, SEC_HARDWARE, SEC_SECURITY, SEC_BUILD,
+enum section { SEC_DISK, SEC_IDENTITY, SEC_TIME, SEC_COMPONENTS, SEC_HARDWARE, SEC_SECURITY, SEC_BUILD,
                SEC_LIBRE, SEC_WIFI };
 
 /* a section was left: with Esc, or after its last question */

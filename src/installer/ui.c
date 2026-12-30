@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* ui.c - ncurses screens for the installer */
+#include <limits.h>
 #include <curses.h>
 #include <errno.h>
 #include <stdio.h>
@@ -326,25 +327,47 @@ static void catalog_note(int y, const char *const *names, const bool *on, const 
 	mvprintw(y, 2, "%.*s", COLS - 4, all);
 }
 
-void ui_catalog(const char *title, const char *text, const char *const *groups,
-                const char *const *names, const char *const *descs, bool *on, const bool *needs, int n)
+/* rows of a catalog that are no items: a category's heading is -1 - item, these are the wide line between its parts */
+enum { WIDE_GAP = INT_MIN, WIDE_LINE, WIDE_TEXT, WIDE_END };
+
+static void wide(int y, int row, const char *text)
+{
+	attron(COLOR_PAIR(2) | A_BOLD);
+	if (row == WIDE_LINE)
+		mvhline(y, 2, '=', COLS - 4);
+	else if (row == WIDE_TEXT)
+		mvprintw(y, COLS > (int)strlen(text) + 4 ? (COLS - (int)strlen(text)) / 2 : 2, "%.*s", COLS - 4, text);
+	attroff(COLOR_PAIR(2) | A_BOLD);
+}
+
+bool ui_catalog(const char *title, const char *text, const char *const *groups, const char *const *names,
+                const char *const *descs, bool *on, const bool *needs, int own, const char *below, int more, int *at, int n)
 {
 	char filter[48] = "";
 	bool typing = false;
-	int sel = 0, top = 0, wname = 0;
-	int *rows = malloc(((size_t)n * 2 + 1) * sizeof(int));   /* >= 0 an item, < 0 a heading */
+	int sel = *at < n ? *at : 0, top = 0, wname = 0;
+	int *rows = malloc(((size_t)n * 2 + 6) * sizeof(int));   /* >= 0 an item, < 0 a heading */
 	if (!rows)
 		exit(1);
 	for (int i = 0; i < n; i++)
 		if ((int)strlen(names[i]) > wname)
 			wname = (int)strlen(names[i]);
+	if (wname > COLS / 3)   /* a few very long names do not take the descriptions' room */
+		wname = COLS / 3;
 	for (;;) {
 		/* the visible rows: matching items, a heading wherever the category changes */
 		int nr = 0, pos = -1, k;
+		bool parted = false;
 		const char *last = NULL;
 		for (int i = 0; i < n; i++) {
 			if (!has_text(names[i], filter) && !has_text(descs[i], filter) && !has_text(groups[i], filter))
 				continue;
+			if (i >= own && !parted) {
+				static const int line[] = { WIDE_GAP, WIDE_LINE, WIDE_TEXT, WIDE_LINE, WIDE_GAP };
+				for (int l = nr ? 0 : 1; l < 5; l++)
+					rows[nr++] = line[l];
+				parted = true;
+			}
 			if (!last || strcmp(last, groups[i]))
 				rows[nr++] = -1 - i;
 			last = groups[i];
@@ -366,7 +389,7 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 			mvprintw(y, 2, "Search: %s%s", filter, typing ? "_" : "");
 			y += 2;
 		}
-		height = LINES - (needs ? 5 : 3) - y;   /* a line about the item below the list */
+		height = LINES - 5 - y;   /* a line about the item below the list */
 		if (height < 1)
 			height = 1;
 		if (pos >= 0 && pos - 1 < top)   /* keep the item's heading in view when possible */
@@ -376,6 +399,10 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 		if (nr == 0)
 			mvprintw(y, 2, "(nothing matches \"%s\")", filter);
 		for (int r = top; r < nr && r < top + height; r++) {
+			if (rows[r] < WIDE_END) {
+				wide(y + r - top, rows[r], below);
+				continue;
+			}
 			if (rows[r] < 0) {
 				attron(COLOR_PAIR(2) | A_BOLD);
 				mvprintw(y + r - top, 2, "%s", groups[-1 - rows[r]]);
@@ -384,20 +411,21 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 			}
 			int i = rows[r], w = COLS - wname - 14;
 			bool along = false;
-			for (int j = 0; needs && j < n && !on[i] && !along; j++)
-				along = on[j] && needs[j * n + i];
+			for (int j = 0; j < own && i < own && !on[i] && !along; j++)
+				along = on[j] && needs[j * own + i];
 			if (r == pos)
 				lit(true);
-			mvprintw(y + r - top, 3, " [%c] %-*s  %-*.*s", on[i] ? 'x' : along ? '+' : ' ', wname, names[i],
+			mvprintw(y + r - top, 3, " %s %-*.*s  %-*.*s", i == more ? "-->" : on[i] ? "[x]" : along ? "[+]" : "[ ]", wname, wname, names[i],
 			         w > 0 ? w : 0, w > 0 ? w : 0, descs[i]);
 			if (r == pos) {
 				lit(false);
-				if (needs)
-					catalog_note(LINES - 4, names, on, needs, n, i, along);
+				if (i < own)
+					catalog_note(LINES - 4, names, on, needs, own, i, along);
 			}
 		}
 		footer(typing ? "Type to search   Enter keep   Esc clear"
-		              : "Up/Down move   Space toggle   / search   Enter done");
+		       : own < n ? "Up/Down move   Space toggle   / search   Tab other part   Enter done"
+		                 : "Up/Down move   Space toggle   / search   Enter done");
 		refresh();
 		k = key();
 		if (typing) {
@@ -423,8 +451,18 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 		case KEY_PPAGE: step = -height; break;
 		case KEY_NPAGE: step = height; break;
 		case ' ':
+			if (pos >= 0 && sel == more)
+				goto out;
 			if (pos >= 0)
 				on[sel] = !on[sel];
+			break;
+		case '\t':
+			for (int r = 0; r < nr; r++)   /* the first item of the other part */
+				if (rows[r] >= 0 && (rows[r] >= own) != (sel >= own)) {
+					sel = rows[r];
+					top = r > 6 ? r - 6 : 0;   /* with the wide line */
+					break;
+				}
 			break;
 		case '/':
 			typing = true;
@@ -440,9 +478,11 @@ void ui_catalog(const char *title, const char *text, const char *const *groups,
 			}
 			/* fall through */
 		case '\n':
+		out:
 			trace_screen(k);
 			free(rows);
-			return;
+			*at = sel;
+			return k != KEY_ESC && pos >= 0 && sel == more;
 		}
 		/* move over items, skipping headings; stop at the ends */
 		for (int r = pos, left = step < 0 ? -step : step; step && pos >= 0 && left > 0; ) {

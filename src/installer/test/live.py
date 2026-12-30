@@ -396,6 +396,21 @@ def _(d):
         raise Failed("the disk's table changed")
 
 
+@case(64, "a base package that is neither on the medium nor in the pool: said before the disk is changed")
+def _(d):
+    table(d, "size=1G, type=L, name=mine")
+    before = sh("sfdisk -d /dev/" + d)
+    sh("rm -rf /tmp/some; mkdir /tmp/some /tmp/real; mount --bind %s /tmp/real; "
+       "for f in /tmp/real/*; do case $f in */busybox-[0-9]*) ;; *) ln -s $f /tmp/some/ ;; esac; done; "
+       "mount --bind /tmp/some %s" % (PKGS, PKGS))
+    try:
+        install(d, code=1, expect=("does not have busybox-", "Nothing on /dev/%s was changed" % d))
+    finally:
+        sh("umount %s; umount /tmp/real; rmdir /tmp/real" % PKGS)
+    if sh("sfdisk -d /dev/" + d) != before:
+        raise Failed("the disk's table changed")
+
+
 @case(64, "a mounted partition, then swap in use: refused before anything changes")
 def _(d):
     table(d, "size=1G, type=L", "size=1G, type=S")

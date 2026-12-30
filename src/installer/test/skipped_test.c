@@ -86,9 +86,9 @@ int main(void)
 	skipped_left(&s, SEC_SECURITY, true);
 	is("Esc in a finished section: not asked", !asks(&s, SEC_SECURITY, NULL));
 	skipped_left(&s, SEC_BUILD, true);
-	skipped_left(&s, SEC_ALPINE, true);
 	skipped_left(&s, SEC_LIBRE, true);
-	is("optional sections: never asked", !asks(&s, SEC_BUILD, NULL) && !asks(&s, SEC_ALPINE, NULL) &&
+	skipped_left(&s, SEC_LIBRE, true);
+	is("optional sections: never asked", !asks(&s, SEC_BUILD, NULL) && !asks(&s, SEC_LIBRE, NULL) &&
 	                                     !asks(&s, SEC_LIBRE, NULL));
 	if (!bad)
 		puts("skipped steps: all checks pass");

@@ -829,9 +829,40 @@ static void live_network(struct state *s)
 		                       "Try again later, use another network, or choose to compile the packages here.");
 	if (!up)
 		fail(*s->ssid ? "no network: neither a network cable nor the WiFi network gave an address.\n"
-		                "Packages come from the network (this medium carries none)."
+		                "What you chose comes from the network."
 		              : "no network: plug in a network cable or a phone with USB tethering on, or\n"
-		                "choose a WiFi network (restart cig-install). Packages come from the network (this medium carries none).");
+		                "choose a WiFi network (restart cig-install). What you chose comes from the network.");
+}
+
+/* the first base package that neither the medium nor the pool has in this version, NULL: all there. The pool
+ * may answer and still not have them: a test image before its release (2026-12-30: the disk was erased first) */
+static char *base_missing(const struct state *s)
+{
+	char *index = s->compile_pkgs ? NULL : read_text("/run/cig-pool/pool/INDEX"), *missing = NULL, *sv = NULL;
+	char *all = xstrdup(s->base);
+	for (char *p = strtok_r(all, " ", &sv); p && !missing && !s->compile_pkgs; p = strtok_r(NULL, " ", &sv)) {
+		if (!strcmp(p, "linux") || !strcmp(p, "linux-firmware"))   /* made for this machine, or on the medium */
+			continue;
+		char *f = cigbuild_pkgfile(p, "/run/cig-pool"), *name = strrchr(f, '/') ? strrchr(f, '/') + 1 : f;
+		char *here = xasprintf("/var/cig/pkgs/%s", name), *line = xasprintf("\n%s ", name);
+		if (!file_exists(here) && !(index && strstr(index, line)))
+			missing = xstrdup(name);
+		free(line);
+		free(here);
+		free(f);
+	}
+	free(all);
+	free(index);
+	return missing;
+}
+
+/* something chosen that only the network has, whatever the medium carries: Alpine's packages */
+static bool wants_network(const struct state *s)
+{
+	bool yes = !medium_has_packages() || (s->alpine && *s->alpine);
+	for (int i = 0; i < s->ncomp; i++)
+		yes = yes || (comp_in(s, i) && *s->comps[i].set);
+	return yes;
 }
 
 /* ---------------- next to other systems ---------------- */
@@ -969,8 +1000,15 @@ void do_install(struct state *s)
 			logf_("    ! cig-check did not finish (the install goes on)\n");
 	}
 
-	if (!medium_has_packages() && !getenv("CIG_INSTALL_DEMO"))
-		live_network(s);
+	if (!getenv("CIG_INSTALL_DEMO")) {
+		if (wants_network(s))
+			live_network(s);
+		char *missing = base_missing(s);
+		if (missing)
+			fail(xasprintf("cig's package pool does not have %s, which this version needs: a test image, or a\n"
+			               "medium older than the pool. Nothing on the disk was changed. Use the newest medium, or choose\n"
+			               "to compile the packages here.", missing));
+	}
 
 	/* ---- partitioning ---- */
 	step("Partitioning /dev/%s", s->disk);

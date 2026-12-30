@@ -33,15 +33,14 @@ completions, …), are left out.
 
 ## In the installer
 
-The installer's section **Alpine packages** searches Alpine's index (fetched and checked when the
-section opens) and ticks packages in a list, marked "prebuilt by Alpine, not compiled here". They
-are imported with `cigbuild alpine` and installed after cig's own packages, for the new system:
-its libraries decide what else comes from Alpine, and the local recipes stay in its
-`/var/cig/local/packages`. One that fails is skipped and named at the end, like a component.
-Answers file: `alpine = jq htop`.
-A few are also listed under **Components** in their category, labelled "alpine" and never ticked by
-default (`alpine-featured`: KeePassXC, Thunderbird, LibreWolf under Privacy). Both need Alpine's key on the medium and a network connection
-during the install.
+They are on the **Components** page, below cig's own packages and a wide line "ALPINE PACKAGES BELOW" (Tab
+goes there): well-known programs by category (`alpine-popular`), none ticked by default. "SHOW ALL"
+fetches and checks Alpine's index and adds everything else; it is not fetched by itself, because
+Alpine's server then sees the internet address. `/` searches both parts. What is ticked is imported
+with `cigbuild alpine` and installed after cig's own packages, for the new system: its libraries
+decide what else comes from Alpine, and the local recipes stay in its `/var/cig/local/packages`. One
+that fails is skipped and named at the end, like a component. Answers file: `alpine = jq htop`.
+Needs Alpine's key on the medium and a network connection during the install.
 
 ## What is checked
 

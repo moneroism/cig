@@ -150,60 +150,78 @@ static bool notice_ok(const struct comp *c, const char *with)
 
 static void components_screen(struct state *s)
 {
-	/* cig's own, and in the same categories the featured packages from Alpine (alpine-featured) */
-	static struct featured *feat;
-	static int nfeat = -1;
-	if (nfeat < 0)
-		nfeat = alpine_featured(s, &feat);
-	size_t m = (size_t)(s->ncomp + nfeat + 1);
-	int *comp = xmalloc(m * sizeof(int)), nrow = 0;   /* >= 0 a component, < 0 a featured package */
-	const char **groups = xmalloc(m * sizeof(char *)), **names = xmalloc(m * sizeof(char *));
-	const char **descs = xmalloc(m * sizeof(char *));
-	bool *on = xmalloc(m * sizeof(bool)), *had = xmalloc(m * sizeof(bool));
-	for (int i = 0; i < s->ncomp; i++)   /* installed as things were */
-		had[i] = comp_in(s, i);
-	for (int i = 0; i < s->ncomp; i++) {
-		groups[nrow] = s->comps[i].group;
-		names[nrow] = s->comps[i].name;
-		descs[nrow] = s->comps[i].desc;
-		on[nrow] = s->comps[i].on;
-		comp[nrow++] = i;
-		if (i + 1 < s->ncomp && !strcmp(s->comps[i].group, s->comps[i + 1].group))
-			continue;
-		for (int f = 0; f < nfeat; f++)   /* the end of a category */
-			if (!strcmp(feat[f].group, s->comps[i].group)) {
-				groups[nrow] = s->comps[i].group;
-				names[nrow] = feat[f].name;
-				descs[nrow] = feat[f].desc;
-				on[nrow] = alpine_chosen(s, feat[f].name);
-				comp[nrow++] = -1 - f;
-			}
+	/* cig's own, and in a second part of the page Alpine's: the well-known ones, and all when asked for */
+	static struct program *known, *all;
+	static int nknown = -1, nall = -1;
+	if (nknown < 0)
+		nknown = alpine_popular(s, &known);
+	int own = s->ncomp, at = 0;
+	bool *had = xmalloc((size_t)(own + 1) * sizeof(bool)), *ticked = xmalloc((size_t)(own + 1) * sizeof(bool));
+	bool *needs = xmalloc((size_t)own * (size_t)own + 1);
+	for (int i = 0; i < own; i++) {
+		had[i] = comp_in(s, i);   /* installed as things were */
+		ticked[i] = s->comps[i].on;
+		for (int j = 0; j < own; j++)
+			needs[i * own + j] = s->comps[i].needs[j];
 	}
-	/* what a row brings along, by rows (a featured package's needs are Alpine's: added when it is installed) */
-	bool *needs = xmalloc(m * m * sizeof(bool));
-	for (int i = 0; i < nrow; i++)
-		for (int j = 0; j < nrow; j++)
-			needs[i * nrow + j] = comp[i] >= 0 && comp[j] >= 0 && s->comps[comp[i]].needs[comp[j]];
 	char *text = xasprintf("Always installed: %s\nSizes: installed, with what a component needs beyond these. "
 	                       "What it needs is chosen with it: [+]", s->base);
-	ui_catalog("Components", text, groups, names, descs, on, needs, nrow);
-	free(needs);
-	for (int i = 0; i < nrow; i++) {
-		if (comp[i] >= 0) {
-			struct comp *c = &s->comps[comp[i]];
-			/* one that changes something for the whole system says so (notice= in its recipe), and
-			 * so does one that comes along: without it, not the one that needs it either */
-			bool ok = !on[i] || c->on || comp_in(s, comp[i]) || notice_ok(c, NULL);
-			for (int j = 0; ok && on[i] && !c->on && j < s->ncomp; j++)
-				if (c->needs[j] && !had[j] && !comp_in(s, j))
-					ok = notice_ok(&s->comps[j], c->name);
-			c->on = on[i] && ok;
-		} else {
-			alpine_choose(s, names[i], on[i]);
+	for (bool again = true; again;) {
+		size_t m = (size_t)(own + 1 + nknown + (nall > 0 ? nall : 0) + 1);
+		const char **groups = xmalloc(m * sizeof(char *)), **names = xmalloc(m * sizeof(char *));
+		const char **descs = xmalloc(m * sizeof(char *));
+		bool *on = xmalloc(m * sizeof(bool));
+		int n = 0, more = -1;
+		for (; n < own; n++) {
+			groups[n] = s->comps[n].group;
+			names[n] = s->comps[n].name;
+			descs[n] = s->comps[n].desc;
+			on[n] = ticked[n];
 		}
+		if (nall < 0 && alpine_keys(s)) {   /* not by itself: Alpine's server sees the address */
+			more = n;
+			groups[n] = "Prebuilt by Alpine Linux, not by cig; downloaded during the install (needs a network)";
+			names[n] = "SHOW ALL";
+			descs[n] = "press Enter: fetches Alpine's whole list, about 28,000 packages";
+			on[n++] = false;
+		}
+		for (int a = 0; a < nknown + (nall > 0 ? nall : 0); a++) {
+			const struct program *p = a < nknown ? &known[a] : &all[a - nknown];
+			bool twice = false;
+			for (int k = 0; k < nknown && a >= nknown && !twice; k++)
+				twice = !strcmp(known[k].name, p->name);
+			if (twice)
+				continue;
+			groups[n] = p->group;
+			names[n] = p->name;
+			descs[n] = p->desc;
+			on[n++] = alpine_chosen(s, p->name);
+		}
+		again = ui_catalog("Components", text, groups, names, descs, on, needs, own, "ALPINE PACKAGES BELOW", more, &at, n);
+		memcpy(ticked, on, (size_t)own * sizeof(bool));
+		for (int i = own; i < n; i++)
+			if (i != more)
+				alpine_choose(s, names[i], on[i]);
+		if (again)
+			nall = alpine_all(s, &all);
+		free(groups);
+		free(names);
+		free(descs);
+		free(on);
 	}
-	free(comp);
+	free(needs);
+	for (int i = 0; i < own; i++) {
+		struct comp *c = &s->comps[i];
+		/* one that changes something for the whole system says so (notice= in its recipe), and
+		 * so does one that comes along: without it, not the one that needs it either */
+		bool ok = !ticked[i] || c->on || comp_in(s, i) || notice_ok(c, NULL);
+		for (int j = 0; ok && ticked[i] && !c->on && j < own; j++)
+			if (c->needs[j] && !had[j] && !comp_in(s, j))
+				ok = notice_ok(&s->comps[j], c->name);
+		c->on = ticked[i] && ok;
+	}
 	free(had);
+	free(ticked);
 	for (struct comp *x, *y; both_chosen(s, &x, &y);) {
 		const char *two[] = { x->name, y->name }, *what[] = { x->desc, y->desc };
 		int k = 0;
@@ -212,6 +230,8 @@ static void components_screen(struct state *s)
 		free(t);
 	}
 	/* chosen services that do not start by themselves: at every boot? */
+	const char **names = xmalloc((size_t)(own + 1) * sizeof(char *));
+	bool *on = xmalloc((size_t)(own + 1) * sizeof(bool));
 	int nask = 0;
 	for (int i = 0; i < s->ncomp; i++)
 		if (comp_in(s, i) && s->comps[i].ask_start) {
@@ -229,7 +249,7 @@ static void components_screen(struct state *s)
 				s->comps[i].start = on[nask++];
 	}
 	/* which desktop starts by itself after logging in on tty1 */
-	const char **items = xmalloc((m + 1) * sizeof(char *));
+	const char **items = xmalloc((size_t)(own + 1) * sizeof(char *));
 	int n = 0, sel = 0;
 	const struct comp *cur = session_comp(s);
 	bool login = false;   /* with a graphical login that is chosen there */
@@ -251,9 +271,7 @@ static void components_screen(struct state *s)
 			snprintf(s->session, sizeof(s->session), "%s", c == n ? "none" : items[c]);
 	}
 	free(items);
-	free(groups);
 	free(names);
-	free(descs);
 	free(on);
 	free(text);
 }
@@ -1281,7 +1299,6 @@ static void run_section(struct state *s, enum section i)
 	case SEC_IDENTITY: identity_screen(s); break;
 	case SEC_TIME: zone_screen(s); break;
 	case SEC_COMPONENTS: components_screen(s); break;
-	case SEC_ALPINE: alpine_screen(s); break;
 	case SEC_HARDWARE: hardware_screen(s); break;
 	case SEC_SECURITY: security_screen(s); break;
 	case SEC_BUILD: build_screen(s); break;
@@ -1464,7 +1481,7 @@ int main(int argc, char **argv)
 			continue;
 		}
 		walk = false;
-		char *v[12];
+		char *v[11];
 		/* asked once before the sections; here to change it (a mistyped password) */
 		int wifi = file_exists("/sys/class/net/wlan0");
 		char *pk = selected(&s), *fw = xstrdup("");
@@ -1478,28 +1495,28 @@ int main(int argc, char **argv)
 		v[1] = *s.user ? xasprintf("host %s, user %s, root %s", s.host, s.user, s.root_lock ? "locked" : "with password")
 		               : xstrdup("not set");
 		v[2] = xstrdup(s.zone);
-		v[3] = pk;
-		v[4] = alpine_value(&s);
-		v[5] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
+		v[3] = s.alpine && *s.alpine ? xasprintf("%s; Alpine:%s", pk, s.alpine) : xstrdup(pk);
+		free(pk);
+		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
-		v[6] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
+		v[5] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
 		                 "Layer 3 (only signed files run) %s, module lock %s", s.noexec ? "on" : "off",
 		                 s.listed_services ? "on" : "off", s.layer3 ? "on" : "off", s.lock_modules ? "on" : "off");
-		v[7] = xasprintf("packages %s, kernel %s%s", s.compile_pkgs ? "compiled here" : "prebuilt",
+		v[6] = xasprintf("packages %s, kernel %s%s", s.compile_pkgs ? "compiled here" : "prebuilt",
 		                 s.generic_kernel ? "generic" : "compiled for this machine",
 		                 s.rollback ? ", updates keep the old versions" : "");
-		v[8] = libre_value(&s);
-		v[9] = xstrdup(wifi ? *s.ssid ? s.ssid : "not set" : "");
+		v[7] = libre_value(&s);
+		v[8] = xstrdup(wifi ? *s.ssid ? s.ssid : "not set" : "");
+		v[9] = xstrdup("");
 		v[10] = xstrdup("");
-		v[11] = xstrdup("");
-		const char *items[12] = { "Disk", "Identity", "Time zone", "Components", "Alpine packages",
-		                          "Hardware, network", "Security", "Build", "Libre-meter", "WiFi network" };
-		items[9 + wifi] = "Install";
-		items[10 + wifi] = changed ? "Quit" : "Quit without changes";
+		const char *items[11] = { "Disk", "Identity", "Time zone", "Components", "Hardware, network",
+		                          "Security", "Build", "Libre-meter", "WiFi network" };
+		items[8 + wifi] = "Install";
+		items[9 + wifi] = changed ? "Quit" : "Quit without changes";
 		char *title = xasprintf("cig %s - choose a section, Install when everything is set", s.version);
-		int c = ui_menu(title, NULL, items, (const char *const *)v, 11 + wifi, &sel);
+		int c = ui_menu(title, NULL, items, (const char *const *)v, 10 + wifi, &sel);
 		free(title);
-		for (int i = 0; i < 12; i++)
+		for (int i = 0; i < 11; i++)
 			free(v[i]);
 		free(fw);
 		if (wifi && c == SEC_WIFI) {
@@ -1512,7 +1529,7 @@ int main(int argc, char **argv)
 			continue;
 		}
 		switch (c - wifi) {
-		case 9:   /* the required steps are done: the menu does not come before */
+		case 8:   /* the required steps are done: the menu does not come before */
 			if (!confirm(&s))
 				break;
 			if (getenv("CIG_INSTALL_DEMO")) {

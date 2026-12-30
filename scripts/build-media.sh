@@ -28,6 +28,8 @@
 # scripts/publish-packages.sh) and sources from their upstreams; the medium carries only the
 # generic install kernel and the package sizes for the installer. Logins: root and cig, both with
 # the password ciglinux (only at the keyboard: nothing on the live system listens on the network).
+# CIG_MEDIA_PACKAGES=yes: a test image before the release, whose packages are not in the pool yet:
+# it carries them (all but Chromium and its build tools), and installs without a network.
 # The live system starts only the logins and seatd, whatever the dev system has switched on.
 
 set -euo pipefail
@@ -232,6 +234,17 @@ for r in "$REPO"/packages/*/recipe; do
     [ -n "$sz" ] || sz=$(tar -tzvf "$f" | awk '{ s += $3 } END { printf "%d", (s + 1023) / 1024 }')
     echo "$p $sz"
 done | sort -u > "$STAGE/var/cig/pkgs/sizes"
+if [ "${CIG_MEDIA_PACKAGES:-}" = yes ]; then
+    step "Packages on the medium"
+    for r in "$REPO"/packages/*/recipe; do
+        p=${r%/recipe}; p=${p##*/}
+        case $p in linux|linux-firmware|chromium|gn|go|esbuild|typescript-go|nodejs*|rust|rust-bindgen) continue ;; esac
+        f=$("$CIGBUILD" pkgfile "$p" 2>/dev/null) && [ -f "$f" ] || { echo "    not there: $p"; continue; }
+        cp "$f" "$STAGE/var/cig/pkgs/"
+        [ ! -f "$f.sha256" ] || cp "$f.sha256" "$STAGE/var/cig/pkgs/"
+    done
+    chown 0:0 "$STAGE"/var/cig/pkgs/*; chmod 644 "$STAGE"/var/cig/pkgs/*
+fi
 # the generic install kernel (chosen and checked at the top): the recipe's version only
 mkdir -p "$STAGE"/var/cig/generic/{sources,pkgs,build,db,logs}
 f=$(CIG_VAR=$generic "$CIGBUILD" pkgfile linux)
