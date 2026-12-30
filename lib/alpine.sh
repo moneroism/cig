@@ -62,8 +62,9 @@ gz_split() {
 alpine_sig() {
     local sm=$1 signed=$2 what=$3 t e key alg
     t=$(mktemp -d)
-    gzip -dc "$sm" | tar -C "$t" -xf - 2>/dev/null || true   # a tar without its end blocks
-    e=$(ls -A "$t" | grep -m1 '^\.SIGN\.RSA' || true)
+    # one file by its name, to a name of ours: nothing is unpacked before it is checked. (A tar
+    # without its end blocks: its errors mean nothing)
+    e=$(gzip -dc "$sm" | tar -tf - 2>/dev/null | awk '/^\.SIGN\.RSA/ && !f { print; f = 1 }' || true)
     case "$e" in
         .SIGN.RSA256.*) alg=sha256; key=${e#.SIGN.RSA256.} ;;
         .SIGN.RSA.*)    alg=sha1;   key=${e#.SIGN.RSA.} ;;
@@ -74,7 +75,8 @@ alpine_sig() {
         rm -rf "$t"
         die "$what is signed with $key, which is not among the Alpine keys cig trusts ($ALPINE_KEYS; docs/alpine.md)"
     fi
-    if ! openssl dgst -"$alg" -verify "$ALPINE_KEYS/$key" -signature "$t/$e" "$signed" > /dev/null 2>&1; then
+    gzip -dc "$sm" | tar -xOf - "$e" > "$t/sig" 2>/dev/null || true
+    if ! openssl dgst -"$alg" -verify "$ALPINE_KEYS/$key" -signature "$t/sig" "$signed" > /dev/null 2>&1; then
         rm -rf "$t"
         die "$what: BAD SIGNATURE ($key)"
     fi
@@ -840,7 +842,11 @@ alpine_refresh() {
         # beside the recipes in use: all of a program's are taken over, or none
         out=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
         if ( ALPINE_OUT=$out; alpine_read "$p" ); then
-            mkdir -p "$CIG_VAR/local/packages"; cp -R "$out"/. "$CIG_VAR/local/packages/"
+            mkdir -p "$CIG_VAR/local/packages"
+            for r in "$out"/*; do   # each recipe whole, by a rename: a full disk or a power cut leaves no half ones
+                rm -rf "$CIG_VAR/local/packages/${r##*/}"
+                mv "$r" "$CIG_VAR/local/packages/"
+            done
         else
             keep="$keep alpine-$top"
         fi

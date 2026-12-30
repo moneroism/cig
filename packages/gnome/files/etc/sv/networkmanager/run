@@ -5,5 +5,5 @@
 exec 2>&1
 [ -S /run/dbus/system_bus_socket ] || { sleep 1; exit 1; }
 . /usr/lib/cig/gnome/env
-/usr/lib/cig/gnome/network
+/usr/lib/cig/gnome/network || { sleep 10; exit 1; }
 exec $A/bin/NetworkManager --debug   # its messages go to /var/log/networkmanager, not to a syslog

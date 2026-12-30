@@ -3,7 +3,7 @@
 # the session, and the right (group shadow) its lock screen needs to check the password
 name=plasma
 version=1
-rel=5
+rel=6
 license="GPL-3.0-or-later"
 source=""
 depends="desktop-services alpine-set-plasma"

@@ -7,6 +7,7 @@
 set -eu; umask 022; export LC_ALL=C
 A=/usr/lib/alpine V=/var/lib/alpine-apps N=$V/plasma.new
 [ -d $A/share/plasma ] || exit 0   # not all there yet
+[ -d $V/plasma ] || [ ! -d $V/plasma.old ] || mv $V/plasma.old $V/plasma   # cut off between the two at the end
 rm -rf $N; mkdir -p $N/share/dbus-1/services $N/share/applications $N/xdg/autostart
 for d in plasma kpackage wallpapers knsrcfiles; do [ ! -d $A/share/$d ] || cp -rL $A/share/$d $N/share/; done
 # a new user's panel: without the button of Discover, KDE's shop for programs, which cig has not got (smoke)

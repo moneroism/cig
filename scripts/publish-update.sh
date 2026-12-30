@@ -46,12 +46,17 @@ if [ -z "$OUT" ]; then
     # ---- what is there now
     old= last=
     if gh release view "$TAG" --repo "$HUB" > /dev/null 2>&1; then
-        gh release download "$TAG" --repo "$HUB" --pattern cig-update.tar --dir "$W" > /dev/null 2>&1 || true
+        there=$(gh release view "$TAG" --repo "$HUB" --json assets --jq '.assets[].name') || die "cannot see what is published now"
+        if grep -qx cig-update.tar <<< "$there"; then
+            gh release download "$TAG" --repo "$HUB" --pattern cig-update.tar --dir "$W" > /dev/null || die "the update that is there now cannot be downloaded: without it nothing can be compared"
+        fi
         if [ -f "$W/cig-update.tar" ]; then
             mkdir "$W/old"
             for f in cig-release.tar.gz cig-release.tar.gz.sig; do tar -xOf "$W/cig-update.tar" "$f" > "$W/old/$f"; done
             verify "$W/old/cig-release.tar.gz.sig" "$W/old/cig-release.tar.gz" || die "the update that is there now does not verify: look at it before publishing"
-            last=$(gzip -dc "$W/old/cig-release.tar.gz" | git get-tar-commit-id)
+            gzip -dc "$W/old/cig-release.tar.gz" > "$W/old/tar"   # not a pipe: git reads only its start
+            last=$(git get-tar-commit-id < "$W/old/tar")
+            git cat-file -e "$last" 2>/dev/null || die "the last update's commit $last is not in this repository: git fetch"
             old=$(tar -xzOf "$W/old/cig-release.tar.gz" --wildcards '*/UPDATE')
             [ "$last" != "$(git rev-parse HEAD)" ] || die "this commit is the newest update already ($old)"
             [ "$NOW" -gt "$old" ] || die "the newest update is of $old, now is $NOW: is the clock right?"

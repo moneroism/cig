@@ -6,6 +6,7 @@
 # its log. Removing it: delete this folder and its name in build-media.sh and in install.c.
 name=cig-check
 version=$(cat "$CIG_REPO/VERSION")
+rel=2
 license="GPL-3.0-or-later"
 source=""
 sha256=""

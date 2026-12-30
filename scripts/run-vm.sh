@@ -63,7 +63,7 @@ SERIAL=(-serial mon:stdio)
 
 DISKS=(-device ahci,id=ahci)
 SNAP=; [ "${CIG_IMG_SNAPSHOT:-}" != 1 ] || SNAP=",snapshot=on"
-[ -n "$IMG" ] && DISKS+=(-drive "file=$IMG,format=raw,if=none,id=disk$SNAP" -device ide-hd,drive=disk,bus=ahci.0,bootindex=0)
+[ -n "$IMG" ] && DISKS+=(-drive "file=$IMG,format=raw,if=none,id=disk$SNAP" -device ide-hd,drive=disk,bus=ahci.0,bootindex=$([ -n "$CDROM" ] && echo 1 || echo 0))
 [ -n "$TARGET" ] && DISKS+=(-drive "file=$TARGET,format=raw,if=none,id=target" -device ide-hd,drive=target,bus=ahci.1)
 [ -n "$CDROM" ] && DISKS+=(-drive "file=$CDROM,format=raw,if=none,id=cd,media=cdrom,readonly=on" -device ide-cd,drive=cd,bus=ahci.2,bootindex=0)
 

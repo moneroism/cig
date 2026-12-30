@@ -101,10 +101,12 @@ cleanup() {
     done
 }
 trap cleanup EXIT
+# before the tree is deleted or packed: rm would go on into /dev, the ISO would get what is mounted
+unmounted() { cleanup; ! grep " $STAGE/" /proc/mounts >&2 || die "still mounted (above): umount these, then again"; }
 
 # ---- the live system ----
 step "Live system in $STAGE"
-cleanup
+unmounted
 rm -rf "$STAGE" "$MEDIA_VAR/esp.img"
 mkdir -p "$STAGE"/{usr/bin,usr/lib,usr/sbin,etc/cig,var/log,var/tmp,var/cig,dev,proc,sys,run,tmp,root,home,boot,mnt}
 ln -s usr/bin "$STAGE/bin"; ln -s usr/lib "$STAGE/lib"; ln -s usr/sbin "$STAGE/sbin"
@@ -211,7 +213,7 @@ libs=$(SMOKE_ROOT=$STAGE "$SMOKE" audit --quick 2>&1 | grep ' needs ' || true)
 [ -f "$STAGE/boot/EFI/BOOT/BOOTX64.EFI" ] || die "the kernel did not reach the ESP"
 [ "$(df -k "$STAGE/boot" | awk 'NR == 2 { print $4 }')" -gt 1024 ] \
     || die "the ESP image ($ESP_MB MiB, the El Torito limit) is full: the kernel is too large for it"
-cleanup
+unmounted
 
 # no source or package mirror (netinstall): only what the installer needs from the medium
 step "Installer files (package sizes, generic kernel)"

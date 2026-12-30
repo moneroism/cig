@@ -3,6 +3,7 @@
 # has the same thing; anything else stops with a message rather than doing something different.
 name=doas-sudo
 version=$(cat "$CIG_REPO/VERSION")
+rel=2
 license="GPL-3.0-or-later"
 source=""
 sha256=""

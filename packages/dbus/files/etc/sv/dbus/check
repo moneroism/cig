@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# sv check dbus: the bus takes connections (without this file: its run script has started)
+[ -S /run/dbus/system_bus_socket ]

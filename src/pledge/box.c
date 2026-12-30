@@ -274,6 +274,7 @@ int box_enter(const char *name, int on, char **args, char *errbuf, size_t errsiz
     if (!pw || !pw->pw_dir || !realpath(pw->pw_dir, home) || !home[1]) return fail("home folder", "none");
     if (settings("default", home, -1, &on) < 0 || settings(name, home, -1, &on) < 0) return -1;
     if (!on) return 0;
+    if (box_names(args) < 0) return fail("command line", strerror(errno));
 
     if (snprintf(boxes, sizeof boxes, "%s/%s", home, BOX_FOLDER) >= (int)sizeof boxes ||
         snprintf(own, sizeof own, "%s/%s", boxes, name) >= (int)sizeof own) return fail(name, "path too long");

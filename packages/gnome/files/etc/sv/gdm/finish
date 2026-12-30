@@ -8,5 +8,6 @@ for c in $s; do [ ! -s "$c/cgroup.procs" ] || kill $(cat "$c/cgroup.procs"); don
 sleep 1
 for c in $s; do [ ! -e "$c/cgroup.kill" ] || echo 1 > "$c/cgroup.kill"; done
 sleep 1
-sv up /run/service/getty-tty1 2> /dev/null
+r=/run/service; [ -d $r ] || r=/etc/service
+sv up $r/getty-tty1 2> /dev/null
 sleep 1

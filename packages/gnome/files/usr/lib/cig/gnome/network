@@ -2,14 +2,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 moneroism
 # network - before NetworkManager starts: cig's own network services end (two would undo each other's work),
-# and the WiFi networks they know go along, once
+# and the WiFi networks they know go along, once. If that fails (a full disk) the old ones stay and it is tried
+# again (exit 1): a computer with WiFi only would be offline
 set -u; umask 077
+N=/etc/NetworkManager/system-connections run=/run/service
+[ -d $run ] || run=/etc/service   # without Layer 2 (rc.init)
 for s in /etc/service/udhcpc-* /etc/service/wpa_supplicant; do
     [ -L "$s" ] || continue
     n=${s##*/}
     if [ "$n" = wpa_supplicant ] && [ -f /etc/wpa_supplicant/wpa_supplicant.conf ]; then
         # network={ ssid="name" or hex; psk="password" or its 64 hex digits; sae_password="..." or hex }
-        LC_ALL=C awk -v dir=/etc/NetworkManager/system-connections '
+        t=$(mktemp -d $N/.new.XXXXXX) || exit 1   # whole files only: each goes to its place once all are written
+        LC_ALL=C awk -v dir="$N" -v new="$t" '
             function unhex(h,   i, o) { o = ""; for (i = 1; i < length(h); i += 2) o = o sprintf("%c", hexval(substr(h, i, 1)) * 16 + hexval(substr(h, i + 1, 1))); return o }
             function hexval(c) { return index("0123456789abcdef", tolower(c)) - 1 }
             function hexof(s,   i, o) { o = ""; for (i = 1; i <= length(s); i++) o = o sprintf("%02x", ord[substr(s, i, 1)]); return o }
@@ -21,6 +25,7 @@ for s in /etc/service/udhcpc-* /etc/service/wpa_supplicant; do
                 on = 0; if (ssid == "") next
                 name = text(ssid); id = hexof(name); file = dir "/" id ".nmconnection"
                 if ((getline line < file) >= 0) { close(file); next }   # there already
+                file = new "/" id ".nmconnection"
                 bytes = ""; for (i = 1; i <= length(name); i++) bytes = bytes ord[substr(name, i, 1)] ";"
                 pass = sae != "" ? text(sae) : psk ~ /^"/ ? text(psk) : psk
                 printf "[connection]\nid=%s\ntype=wifi\n\n[wifi]\nmode=infrastructure\nssid=%s\n%s\n", name ~ /^[A-Za-z0-9._ -]+$/ && name !~ /^ | $/ ? name : "WiFi " id, bytes, hidden > file
@@ -34,11 +39,21 @@ for s in /etc/service/udhcpc-* /etc/service/wpa_supplicant; do
             on && k == "psk" { psk = v }
             on && k == "sae_password" { sae = v }
             on && k == "key_mgmt" { mgmt = v }
-            on && k == "scan_ssid" && v == 1 { hidden = "hidden=true\n" }' /etc/wpa_supplicant/wpa_supplicant.conf || echo "network: could not take over the WiFi networks"
+            on && k == "scan_ssid" && v == 1 { hidden = "hidden=true\n" }' /etc/wpa_supplicant/wpa_supplicant.conf; ok=$?
+        for f in "$t"/*.nmconnection; do
+            [ -e "$f" ] || continue
+            [ "$(tail -n 1 "$f")" = "method=auto" ] || ok=1
+        done
+        if [ $ok != 0 ]; then
+            echo "network: could not take over the WiFi networks (is the disk full?): cig's own services stay"
+            rm -rf "$t"; exit 1
+        fi
+        for f in "$t"/*.nmconnection; do [ ! -e "$f" ] || mv "$f" $N/ || exit 1; done
+        rmdir "$t"
     fi
     echo "network: $n ends, NetworkManager does this now"
-    rm -f "$s"
-    [ ! -e "/run/service/$n" ] || { sv down "/run/service/$n"; rm -f "/run/service/$n"; }
+    [ ! -e "$run/$n/supervise/ok" ] || sv down "$run/$n" || exit 1   # first: afterwards nothing reaches it
+    rm -f "$s" "/run/service/$n"
 done
 mkdir -p /run/NetworkManager/conf.d
 {

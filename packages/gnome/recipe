@@ -3,6 +3,7 @@
 # session, and which of GNOME's parts do not start here
 name=gnome
 version=1
+rel=2
 license="GPL-3.0-or-later"
 source=""
 depends="desktop-services alpine-set-gnome"

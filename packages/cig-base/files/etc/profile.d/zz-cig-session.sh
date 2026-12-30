@@ -14,10 +14,11 @@ if [ -z "${WAYLAND_DISPLAY:-}${XDG_SESSION_DESKTOP:-}" ] && [ -r /etc/cig/sessio
     _s=$(grep -v '^#' /etc/cig/session | head -n 1)
     _d=${XDG_RUNTIME_DIR:-} _t=-1
     [ -z "$_d" ] || [ ! -e "$_d/session.start" ] || _t=$(($(date +%s) - $(date -r "$_d/session.start" +%s)))
-    if [ "$_t" -ge 0 ] && [ "$_t" -lt 30 ] && [ -s "$_d/session.log" ]; then
+    if [ "$_t" -ge 0 ] && [ "$_t" -lt 30 ]; then
         rm -f "$_d/session.start"
         printf '\nThe desktop (%s) ended right after it started. Its last messages:\n\n' "$_s"
-        grep -iE 'error|fail|cannot|could not|unable' "$_d/session.log" | tail -n 8 | cut -c 1-300
+        [ -s "$_d/session.log" ] || echo "(none)"
+        grep -iE 'error|fail|cannot|could not|unable' "$_d/session.log" 2>/dev/null | tail -n 8 | cut -c 1-300
         printf '\nAll of them: %s\nThis login is a console. "exit" and log in again to try once more. Which desktop\nstarts is set in /etc/cig/session.\n\n' "$_d/session.log"
     elif [ -n "$_s" ] && command -v "$_s" >/dev/null; then
         [ -z "$_d" ] || : > "$_d/session.start"

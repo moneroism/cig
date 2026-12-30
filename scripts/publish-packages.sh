@@ -138,9 +138,14 @@ verify "$W/INDEX.sig" "$W/INDEX" || die "the new INDEX.sig does not verify with 
 n=$(wc -l < "$W/upload"); i=0
 while read -r f; do
     i=$((i + 1)); echo "[$i/$n] ${f##*/}"
-    gh release upload "$TAG" "$f" --repo "$POOL" > /dev/null || die "upload failed: ${f##*/} (run again: what is uploaded is kept)"
+    # there, but in no index yet (an upload that was cut off): no device has used it
+    again=; ! grep -qx "${f##*/}" "$W/assets" || again=--clobber
+    gh release upload "$TAG" "$f" --repo "$POOL" $again > /dev/null || die "upload failed: ${f##*/} (run again: what is uploaded is kept)"
 done < "$W/upload"
-gh release upload "$TAG" "$W/DEPENDS" "$W/INDEX" "$W/INDEX.sig" --repo "$POOL" --clobber > /dev/null || die "the index upload failed (run again)"
+gh release upload "$TAG" "$W/DEPENDS" "$W/INDEX" "$W/INDEX.sig" --repo "$POOL" --clobber > /dev/null || {
+    mkdir -p "$REPO/media-build/pool-index"; cp "$W/DEPENDS" "$W/INDEX" "$W/INDEX.sig" "$REPO/media-build/pool-index/"
+    die "the index upload failed: devices refuse the pool until it is whole. Again: gh release upload $TAG $REPO/media-build/pool-index/* --repo $POOL --clobber"
+}
 
 # every file the index names must be in the release under exactly that name
 gh release view "$TAG" --repo "$POOL" --json assets --jq '.assets[].name' > "$W/assets"

@@ -62,5 +62,9 @@ is "bluetoothd not executable: as without bluez" "" "$btdev"
 bt=$t/none
 printf 'kernel/cut.ko acpi*:PNP0C0C:*\n' > "$t/mod/modules.dep.bb"
 is "an index that ends in the middle" "" acpi:PNP0C0C: 2>/dev/null
+: > "$t/mod/modules.dep.bb"
+is "an empty index" "" acpi:PNP0C0C: 2>/dev/null
+# and it says so: rc.init makes a new index then
+CIG_MODDIR=$t/mod CIG_MODOPTS=$t/opt CIG_BLUETOOTHD=$bt "$bin" -n acpi:PNP0C0C: > /dev/null 2>&1 && { echo "FAIL an empty index: no error"; fails=1; }
 [ $fails = 0 ] && echo "modload: all tests passed"
 exit $fails

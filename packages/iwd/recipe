@@ -5,7 +5,7 @@
 # needs kernel options cig's kernel does not have yet (PKCS#8 key parser, MD4).
 name=iwd
 version=3.12
-rel=2
+rel=3
 license="LGPL-2.1-or-later"
 source="https://cdn.kernel.org/pub/linux/network/wireless/iwd-$version.tar.xz"
 signature="https://cdn.kernel.org/pub/linux/network/wireless/iwd-$version.tar.sign"

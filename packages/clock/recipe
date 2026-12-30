@@ -2,6 +2,7 @@
 # Part of cig (src/clock): built from the repository, like cig-tools. Nothing but libc.
 name=clock
 version=$(cat "$CIG_REPO/VERSION")
+rel=2
 license="GPL-3.0-or-later"
 source=""
 sha256=""

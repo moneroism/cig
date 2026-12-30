@@ -3,7 +3,7 @@
 # Copyright (C) 2026 moneroism
 # sudo - runs doas (cig has no sudo): who may do what is /etc/doas.conf's, not sudoers.
 #   sudo [-n] [-u user] command...   doas [-n] [-u user] command...
-#   sudo -s [command...]             a shell (as $SHELL -c "command...")
+#   sudo -s [command...]             a shell, or the command started by one
 #   sudo -i [command...]             the target user's login shell, in their home
 #   sudo -k | -K                     forget the password (doas -L)
 #   sudo -v                          ask for the password now (doas true)
@@ -45,12 +45,12 @@ if [ -n "$login" ]; then
 $(grep "^$(id -un):" /etc/passwd)
 EOT
         cd "${home:-/}" || exit 1
-        [ -n "$1" ] && exec "${sh:-/bin/sh}" -l -c "$1"
-        exec "${sh:-/bin/sh}" -l' sudo "$*"
+        [ $# = 0 ] || exec "${sh:-/bin/sh}" -l -c "\"\$@\"" sudo "$@"
+        exec "${sh:-/bin/sh}" -l' sudo "$@"
 fi
 if [ -n "$shell" ]; then
     [ $# -gt 0 ] || run "${SHELL:-/bin/sh}"
-    run "${SHELL:-/bin/sh}" -c "$*"
+    run "${SHELL:-/bin/sh}" -c '"$@"' sudo "$@"   # each argument stays one, spaces and all
 fi
 [ $# -gt 0 ] || die "usage: sudo [-n] [-u user] [-s | -i] command... (sudo -h)"
 run "$@"

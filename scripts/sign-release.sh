@@ -77,7 +77,7 @@ if [ ! -f "$NAME.xz" ] || [ "$NAME.xz" -ot "$NAME" ]; then
     echo "compressing $NAME (xz -9, several minutes)"
     xz -9 -T0 -k -f "$NAME"
 fi
-xz -t "$NAME.xz" || die "$NAME.xz is damaged"
+xz -dc "$NAME.xz" | cmp - "$NAME" || die "$NAME.xz is not this $NAME (from an earlier build?): delete it, then again"
 [ "$(stat -c %s "$NAME.xz")" -lt 2147483648 ] || echo "   ! $NAME.xz is 2 GiB or more: GitHub will not take it"
 fi
 sha256sum $files cig-release.tar.gz > SHA256SUMS

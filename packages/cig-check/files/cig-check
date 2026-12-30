@@ -553,6 +553,7 @@ s_stress() {
     t0=$(max_temp)
     local lines0
     lines0=$(dmesg | wc -l)
+    trap 'kill $pids 2>/dev/null; exit 1' INT TERM HUP   # stopped halfway: none of them stays
     for i in $(seq "$n"); do sha256sum /dev/zero >/dev/null 2>&1 & pids="$pids $!"; done
     for i in $(seq 12); do
         sleep 5
@@ -562,6 +563,7 @@ s_stress() {
         log "    ${i}x5 s: $t C, cpu0 $f MHz"
     done
     kill $pids 2>/dev/null; wait $pids 2>/dev/null
+    trap - INT TERM HUP
     if ls /sys/class/thermal/thermal_zone*/temp >/dev/null 2>&1; then
         log "  temperature: $t0 C idle -> $hot C hottest"
         if [ "$hot" -ge 95 ]; then result WARN "CPU reached $hot C under load"; else result PASS "CPU load for 60 s, hottest $hot C"; fi
@@ -669,7 +671,8 @@ if [ -z "$dest" ]; then
         mountpoint -q /mnt/cig-data && dest=/mnt/cig-data
     fi
 fi
-tar -C /root -czf "/root/cig-check-$STAMP.tar.gz" "cig-check-$STAMP" 2>/dev/null
+tar -C /root -czf "/root/cig-check-$STAMP.tar.gz" "cig-check-$STAMP" 2>/dev/null ||
+    { rm -f "/root/cig-check-$STAMP.tar.gz"; echo "The archive could not be written (is /root full?): only the folder is there."; dest=; }
 if [ -n "$dest" ] && cp "/root/cig-check-$STAMP.tar.gz" "$REPORT" "$dest/" 2>/dev/null; then
     mv "$dest/report.log" "$dest/cig-check-$STAMP.log" 2>/dev/null
     sync

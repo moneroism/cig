@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# $1: its exit status. It failed (e.g. a kernel without AF_ALG, see /var/log/iwd): no restart every second
+[ "$1" = 0 ] || sleep 10

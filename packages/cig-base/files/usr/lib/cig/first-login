@@ -9,9 +9,9 @@
         sleep 1   # foot can open when the desktop's socket is there
         w=$(sed -n "s,.* $XDG_RUNTIME_DIR/\(wayland-[0-9]*\)$,\1,p" /proc/net/unix | head -n 1)
         [ -n "$w" ] || continue
-        mkdir -p "${3%/*}" && : > "$3" || exit
-        WAYLAND_DISPLAY=$w exec foot sh -c 'clear; cat "$1"; printf "\nThis opens only once. To see it again: cat %s\n\n" "$1"
-            exec "${SHELL:-/bin/sh}" -l' sh "$2"
+        mkdir -p "${3%/*}" || exit
+        WAYLAND_DISPLAY=$w exec foot sh -c 'clear; cat "$1" && : > "$2"; printf "\nThis opens only once. To see it again: cat %s\n\n" "$1"
+            exec "${SHELL:-/bin/sh}" -l' sh "$2" "$3"
     done
 ) >/dev/null 2>&1 &
 exec "$1"

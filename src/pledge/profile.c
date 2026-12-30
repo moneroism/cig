@@ -61,21 +61,23 @@ static int skipped(const char *s, const char *name)
 #define PROFILE_SHARE "/usr/share", "/usr/lib/alpine/share"
 #endif
 
-/* does an entry in this folder start name and belong to a program that starts others? With any,
- * all do (login sessions); else those whose Categories say file manager or terminal */
-static int entry_of(const char *dir, const char *name, int any)
+static char **others;       /* the programs that start others, by their desktop entries */
+static size_t nothers;
+
+/* those of a folder of entries: with any, all (login sessions); else those whose Categories say file
+ * manager or terminal */
+static void entries_of(const char *dir, int any)
 {
     DIR *d = opendir(dir);
     struct dirent *e;
-    int found = 0;
-    while (d && !found && (e = readdir(d))) {
+    while (d && (e = readdir(d))) {
         size_t n = strlen(e->d_name);
         if (n < 9 || strcmp(e->d_name + n - 8, ".desktop")) continue;
-        char f[PATH_MAX], line[4096];
+        char f[PATH_MAX], line[4096], name[256] = "";
         snprintf(f, sizeof f, "%s/%s", dir, e->d_name);
         FILE *x = fopen(f, "re");
         if (!x) continue;
-        int mine = 0, others = any, here = 0;
+        int starts = any, here = 0;
         while (fgets(line, sizeof line, x)) {
             line[strcspn(line, "\n")] = 0;
             if (*line == '[') here = !strcmp(line, "[Desktop Entry]");
@@ -85,32 +87,39 @@ static int entry_of(const char *dir, const char *name, int any)
                 c += strspn(c, " \"");
                 c[strcspn(c, " \"")] = 0;
                 b = strrchr(c, '/');
-                mine = !strcmp(b ? b + 1 : c, name);
+                snprintf(name, sizeof name, "%s", b ? b + 1 : c);
             } else if (!strncmp(line, "Categories=", 11)) {
                 char c[4200];
                 snprintf(c, sizeof c, ";%s;", line + 11);
-                if (strstr(c, ";FileManager;") || strstr(c, ";TerminalEmulator;")) others = 1;
+                if (strstr(c, ";FileManager;") || strstr(c, ";TerminalEmulator;")) starts = 1;
             }
         }
         fclose(x);
-        found = mine && others;
+        if (!*name || !starts) continue;
+        char **more = realloc(others, (nothers + 1) * sizeof *others);
+        if (more) others = more;
+        if (!more || !(others[nothers] = strdup(name))) abort();     /* never a wrong "no" */
+        nothers++;
     }
     if (d) closedir(d);
-    return found;
 }
 
 /* a desktop, a file manager or a terminal: what it starts would inherit the default profile, and
- * lose doas or be killed (Hyprland by another name than the skip line's, Firefox from Dolphin) */
+ * lose doas or be killed (Hyprland by another name than the skip line's, Firefox from Dolphin).
+ * The entries are read once: pledge -U asks for every program in /usr/bin */
 static int starts_others(const char *name)
 {
     static const char *share[] = { PROFILE_SHARE };
-    for (size_t i = 0; i < sizeof share / sizeof *share; i++) {
+    static int read_;
+    for (size_t i = 0; !read_ && i < sizeof share / sizeof *share; i++) {
         char d[PATH_MAX];
         snprintf(d, sizeof d, "%s/wayland-sessions", share[i]);
-        if (entry_of(d, name, 1)) return 1;
+        entries_of(d, 1);
         snprintf(d, sizeof d, "%s/applications", share[i]);
-        if (entry_of(d, name, 0)) return 1;
+        entries_of(d, 0);
     }
+    read_ = 1;
+    for (size_t i = 0; i < nothers; i++) if (!strcmp(others[i], name)) return 1;
     return 0;
 }
 

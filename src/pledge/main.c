@@ -214,7 +214,6 @@ profile:
     if (find(argv[i], exe) < 0) die(argv[i], strerror(errno));
     if (box) {
         if (promises || unveils || learn || noauto) die("-B goes alone", NULL);
-        if (box_names(argv + i + 1) < 0) die("out of memory", NULL);
         boxed = box_enter(box, box_on, argv + i + 1, err, sizeof err);
         if (boxed < 0) die(err, NULL);
         if (boxed && unveil_commit(1, 1, 0) < 0) die(pledge_errmsg(), NULL);

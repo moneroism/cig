@@ -18,4 +18,4 @@ for san in "-fsanitize=address,undefined -fno-sanitize-recover=all" "-fsanitize=
     fi
 done
 [ -n "$built" ] || { cat "$t/err"; exit 1; }
-exec python3 check.py "$t/clock"
+python3 check.py "$t/clock"

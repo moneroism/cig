@@ -386,8 +386,14 @@ normalize_dest() {
     fi
 }
 
-# make_meta: the package's own files in $DEST: .PKGINFO, .RECIPE, .FILES, .INSTALL (written by
-# whoever built it: the build user)
+# the package's own files in $DEST. make_meta: .PKGINFO and .FILES, by whoever built it (the build
+# user); install_meta: .RECIPE and .INSTALL, by who packs it (root)
+install_meta() {
+    # the recipe folder it was built from (recipe, files/): smoke update shows what changed since
+    # (smoke keeps it in .meta)
+    cp -R "$PKGDIR" "$DEST/.RECIPE"
+    ! declare -F post_install >/dev/null || declare -f post_install > "$DEST/.INSTALL"
+}
 make_meta() {
     {
         echo "name=$name"; echo "version=$version"; echo "rel=$rel"
@@ -400,14 +406,8 @@ make_meta() {
         echo "built=$(date -u +%Y-%m-%dT%H:%MZ)"
         echo "size=$(du -sk "$DEST" | cut -f1)"   # KiB installed (the installer's catalog shows it)
     } > "$DEST/.PKGINFO"
-    # the recipe folder it was built from (recipe, files/): smoke update shows what changed since
-    # (smoke keeps it in .meta)
-    cp -R "$PKGDIR" "$DEST/.RECIPE"
     ( cd "$DEST" && find . -path ./.RECIPE -prune -o \( -type f -o -type l \) ! -name '.PKGINFO' ! -name '.FILES' ! -name '.INSTALL' -print \
         | sed 's#^\./##' | sort ) > "$DEST/.FILES"
-    if declare -F post_install >/dev/null; then
-        declare -f post_install > "$DEST/.INSTALL"
-    fi
 }
 
 # pack_package (root): everything a package installs belongs to root and only root may change
@@ -415,7 +415,17 @@ make_meta() {
 # doas). Then the archive. find never follows links: a link the build made into the system
 # stays a link
 pack_package() {
+    local f
     [ -d "$DEST" ] && [ ! -L "$DEST" ] || die "$name: $DEST is not a folder"
+    # its setup, which root runs, and the recipe shown at updates: from the recipe itself, not from
+    # the folder that the build (sources from elsewhere) could write to
+    rm -rf "$DEST/.INSTALL" "$DEST/.RECIPE"
+    install_meta
+    for f in .PKGINFO .FILES; do
+        [ -f "$DEST/$f" ] && [ ! -L "$DEST/$f" ] || die "$name: $f is not a file"
+    done
+    [ "$(sed -n 's/^\(name\|version\|rel\)=//p' "$DEST/.PKGINFO" | tr '\n' ' ')" = "$name $version $rel " ] \
+        || die "$name: the build changed the package's name or version"
     find "$DEST" -exec chown -h 0:0 {} +
     find "$DEST" ! -type l -exec chmod go-w,ug-s {} +
     tar -C "$DEST" -czf "$PKGFILE.part" .
@@ -475,7 +485,7 @@ pkg_build() {   # pkg_build <pkg> [<split package>]: the second one: build for i
     fetch_sources
     local rc bu log="$CIG_VAR/logs/$name.log"
     mkdir -p "$CIG_VAR/logs"
-    bu=$(build_user)
+    bu=$(build_user) || exit 1
     info "$name $version-$rel: building${bu:+ as $bu} (log: $log)"
     set +e
     if [ -n "$bu" ]; then
@@ -586,18 +596,19 @@ pkg_stage() {   # cigbuild _stage <pkg>: the build user's part of pkg_build
 
 # build_user: who compiles: the build user _cigbuild (cig-base makes it; CIG_BUILD_USER names
 # another, root = the old way), so a build script cannot change the system. Nothing (root
-# builds) when cigbuild does not run as root, or there is no such user yet, or smoke cannot
-# drop to it (older than 2026-12-04)
+# builds) when cigbuild does not run as root, or there is no such user yet
 BUILD_USER_CHECKED=
 build_user() {
     local u=${CIG_BUILD_USER:-_cigbuild}
     [ "$u" != root ] && [ "$(id -u)" = 0 ] || return 0
     if [ -z "$BUILD_USER_CHECKED" ]; then
-        if id "$u" > /dev/null 2>&1 && "$SMOKE" _as-builder "$u" -- true > /dev/null 2>&1; then
+        if id "$u" > /dev/null 2>&1; then
+            # there is one: never quietly as root instead
+            "$SMOKE" _as-builder "$u" -- true > /dev/null || die "cannot build as $u (above). As root, only if you mean it: CIG_BUILD_USER=root"
             BUILD_USER_CHECKED=yes
         else
             BUILD_USER_CHECKED=no
-            warn "no build user $u here (cig-base makes it; or smoke is older): building as root"
+            warn "no build user $u here (cig-base makes it): building as root"
         fi
     fi
     [ "$BUILD_USER_CHECKED" = no ] || echo "$u"

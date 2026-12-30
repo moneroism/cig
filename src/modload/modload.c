@@ -116,7 +116,7 @@ static int read_index(void)
         }
         second = 1;
     }
-    int bad = ferror(f) || !feof(f) || second;
+    int bad = ferror(f) || !feof(f) || second || !nmods;   /* an empty one is damaged too */
     free(line);
     fclose(f);
     if (bad) errno = EIO;

@@ -5,7 +5,9 @@
 case "$1" in
     deconfig)
         ip -4 addr flush dev "$interface"
-        ip link set "$interface" up ;;
+        ip link set "$interface" up
+        # its DNS servers go with it, or those of a cable pulled out would stay in use beside the WiFi's
+        [ -f /etc/resolv.conf.static ] || ! command -v resolvconf >/dev/null || resolvconf -f -d "$interface" ;;
     bound|renew)
         # a renewal with the same address changes nothing: flushing it would break open
         # connections every time the lease is renewed
@@ -19,6 +21,8 @@ case "$1" in
                 while ip -4 route del default dev "$interface" 2>/dev/null; do :; done
                 ip -4 route add default via "$1" dev "$interface"
             fi
+        else   # a renewed lease without a router: the old way out is gone
+            while ip -4 route del default dev "$interface" 2>/dev/null; do :; done
         fi
         if command -v resolvconf >/dev/null; then
             # it writes /etc/resolv.conf: a VPN's server, set by wg-quick, survives a renewed lease
@@ -35,7 +39,7 @@ case "$1" in
             {
                 [ -n "$domain" ] && echo "search $domain"
                 for d in $dns; do echo "nameserver $d"; done
-            } > /etc/resolv.conf.tmp && mv /etc/resolv.conf.tmp /etc/resolv.conf
+            } > "/etc/resolv.conf.$interface" && mv "/etc/resolv.conf.$interface" /etc/resolv.conf   # one per card: two may come at once
         fi ;;
 esac
 exit 0

@@ -8,6 +8,7 @@ set -eu; umask 022; export LC_ALL=C
 unset LD_LIBRARY_PATH
 N=$V/gnome.new
 [ -x $A/bin/gnome-shell ] && [ -d $A/share/gnome-session ] || exit 0   # not all there yet
+[ -d $V/gnome ] || [ ! -d $V/gnome.old ] || mv $V/gnome.old $V/gnome   # cut off between the two at the end
 rm -rf $N; mkdir -p $N/share/dbus-1/services $N/share/applications $N/share/gnome-session $N/xdg/autostart $N/schemas
 F="s,^\(\(Try\)\{0\,1\}Exec=\)/usr/\(bin\|lib\|libexec\)/,\1$A/\3/,"
 # not started here, though GNOME's programs ask for them (docs/gnome.md): the index of all files, online accounts

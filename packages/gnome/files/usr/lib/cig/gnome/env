@@ -5,6 +5,8 @@ A=/usr/lib/alpine V=/var/lib/alpine-apps P=/var/lib/alpine-apps/gnome
 # glycin: only its bwrap, before Flatpak's (lib/alpine.sh). Then /usr/bin: programs added with smoke then start as they do elsewhere, in their box
 export PATH=/usr/lib/cig/glycin:/usr/bin:/usr/sbin:$A/bin
 export XDG_DATA_DIRS=$P/share:$V/share:/usr/share:$A/share XDG_CONFIG_DIRS=$P/xdg:/etc/xdg
+# Flatpak's apps, last: their start commands and menu entries
+export PATH=$PATH:/var/lib/flatpak/exports/bin XDG_DATA_DIRS=$XDG_DATA_DIRS:/var/lib/flatpak/exports/share
 export GSETTINGS_SCHEMA_DIR=$P/schemas GI_TYPELIB_PATH=$A/lib/girepository-1.0
 # GStreamer (video, sound) looks next to its library's real file, where only its own package's parts are
 export GST_PLUGIN_SYSTEM_PATH_1_0=$A/lib/gstreamer-1.0
