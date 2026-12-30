@@ -486,7 +486,7 @@ bool ui_input(const char *title, const char *prompt, char *buf, size_t n, bool h
 			lost = false;
 			size_t l = strlen(note);
 			if (hidden) {
-				memset(edit, 0, n);
+				explicit_bzero(edit, n);
 				len = 0;
 			}
 			snprintf(note + l, sizeof(note) - l, hidden ? " Type another one." : " Check the line, then Enter.");
@@ -497,6 +497,7 @@ bool ui_input(const char *title, const char *prompt, char *buf, size_t n, bool h
 			break;
 		}
 		if (k == KEY_ESC) {
+			explicit_bzero(edit, n);
 			free(edit);
 			curs_set(0);
 			return false;
@@ -504,7 +505,7 @@ bool ui_input(const char *title, const char *prompt, char *buf, size_t n, bool h
 		if ((k == KEY_BACKSPACE || k == 127 || k == 8) && len) {
 			edit[--len] = '\0';
 		} else if (k == 21) {   /* Ctrl-U */
-			memset(edit, 0, n);
+			explicit_bzero(edit, n);
 			len = 0;
 			lost = false;
 			note[0] = '\0';
@@ -519,7 +520,7 @@ bool ui_input(const char *title, const char *prompt, char *buf, size_t n, bool h
 				         "US keyboard work here.");
 		}
 	}
-	memset(edit, 0, n);   /* passwords: don't leave copies around */
+	explicit_bzero(edit, n);   /* passwords: don't leave copies around */
 	free(edit);
 	curs_set(0);
 	return true;

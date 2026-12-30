@@ -8,8 +8,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
 
@@ -54,23 +56,28 @@ static bool mounted(const char *path)
 
 /* another system's EFI/BOOT/BOOTX64.EFI on an ESP that cig shares: the firmware falls back to that
  * file, cig's kernel has to be there, and the other system starts through its own entry and folder.
- * It is kept next to it. The note in WORKDIR: this install did it, and has not finished */
+ * It is kept next to it, only when cig's kernel is ready: until then that system starts as before.
+ * The note in WORKDIR (the kept file's name): this install did it, and has not finished */
 #define ESP_DIR TARGET "/boot/EFI"
 #define LOADER ESP_DIR "/BOOT/BOOTX64.EFI"
-#define LOADER_KEPT ESP_DIR "/BOOT/BOOTX64.before-cig.EFI"
 #define LOADER_NOTE WORKDIR "/loader-kept"
+#define ENTRY_NOTE WORKDIR "/boot-entry"
 static bool keep_loader(void)
 {
+	char kept[256] = ESP_DIR "/BOOT/BOOTX64.before-cig.EFI";
 	if (!file_exists(LOADER) || file_exists(ESP_DIR "/cig"))   /* none, or it is cig's own */
 		return true;
-	int fd = open(LOADER_NOTE, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
-	if (fd >= 0)
-		close(fd);
-	if (fd < 0 || rename(LOADER, LOADER_KEPT) != 0) {
+	for (int i = 2; file_exists(kept); i++)   /* one kept earlier is never written over */
+		snprintf(kept, sizeof(kept), ESP_DIR "/BOOT/BOOTX64.before-cig-%d.EFI", i);
+	FILE *f = fopen(LOADER_NOTE, "w");
+	bool ok = f && fputs(kept, f) >= 0;
+	if (f)
+		ok = fclose(f) == 0 && ok;
+	if (!ok || rename(LOADER, kept) != 0) {
 		unlink(LOADER_NOTE);
 		return false;
 	}
-	logf_("the other system's EFI/BOOT/BOOTX64.EFI is kept as BOOTX64.before-cig.EFI\n");
+	logf_("the other system's EFI/BOOT/BOOTX64.EFI is kept as %s\n", strrchr(kept, '/') + 1);
 	return true;
 }
 
@@ -79,33 +86,102 @@ static void loader_back(void)
 {
 	if (!file_exists(LOADER_NOTE) || !mounted(TARGET "/boot"))
 		return;
-	if (file_exists(LOADER_KEPT) && rename(LOADER_KEPT, LOADER) == 0) {
+	char *kept = read_text(LOADER_NOTE);
+	if (kept && *kept && file_exists(kept) && rename(kept, LOADER) == 0) {
 		char *argv[] = { "rm", "-rf", ESP_DIR "/cig", NULL };   /* not there before (keep_loader) */
 		run(argv);
 		logf_("the other system's EFI/BOOT/BOOTX64.EFI is back in its place\n");
 	}
+	free(kept);
 	unlink(LOADER_NOTE);
 }
 
+static bool was_dropped(int num, const int *dropped, int n)
+{
+	for (int i = 0; i < n; i++)
+		if (dropped[i] == num)
+			return true;
+	return false;
+}
+
+/* ... and the entries it made in the firmware's boot menu go: those of cig on the ESP in the note */
+static void entries_back(void)
+{
+	char *id = read_text(ENTRY_NOTE);
+	unsigned char esp[16], guid[16], buf[512], order[516], nb[516];
+	int dropped[64], n = 0;
+	if (id && efi_guid_bytes(id, esp)) {
+		for (int i = 0; i < 0x1000 && n < 64; i++) {
+			char name[16], *v = xasprintf(EFIVARS "/Boot%04X-" EFI_GLOBAL, i);
+			snprintf(name, sizeof(name), "Boot%04X", i);
+			size_t len = efi_read(name, buf, sizeof(buf));
+			if ((efi_is_entry(buf, len, EFI_MAIN, guid) || efi_is_entry(buf, len, EFI_MENU, guid)) &&
+			    !memcmp(guid, esp, 16) && unlink(v) == 0)
+				dropped[n++] = i;
+			free(v);
+		}
+		size_t olen = n ? efi_read("BootOrder", order, sizeof(order)) : 0, o = 4;
+		if (olen > 4 && olen < sizeof(order)) {
+			memcpy(nb, order, 4);
+			for (size_t i = 4; i + 1 < olen; i += 2)
+				if (!was_dropped(order[i] | order[i + 1] << 8, dropped, n)) {
+					nb[o++] = order[i];
+					nb[o++] = order[i + 1];
+				}
+			if (o > 4 && !efi_write("BootOrder", nb, o))
+				logf_("    ! could not write BootOrder\n");
+		}
+		logf_("%d boot entries of the install that did not finish are gone\n", n);
+	}
+	free(id);
+	unlink(ENTRY_NOTE);
+}
+
+/* everything mounted at the new system or in it, the last one first: the user's own partitions too */
 static void cleanup_mounts(void)
 {
-	static const char *sub[] = { "/dev/pts", "/dev", "/proc", "/sys", "/run", "/boot", "/home", "" };
-	for (size_t i = 0; i < sizeof(sub) / sizeof(*sub); i++) {
-		char *p = xasprintf("%s%s", TARGET, sub[i]);
-		/* a command that was just stopped may hold it for another moment */
-		for (int tries = 0; mounted(p) && tries < 10; tries++) {
-			char *argv[] = { "umount", p, NULL };
-			if (run(argv) != 0)
-				usleep(300000);
-		}
-		free(p);
+	char *m = read_text("/proc/mounts"), *at[256], *sv = NULL;
+	int n = 0;
+	for (char *l = m ? strtok_r(m, "\n", &sv) : NULL; l && n < 256; l = strtok_r(NULL, "\n", &sv)) {
+		char *p = strchr(l, ' ');
+		if (!p)
+			continue;
+		p[1 + strcspn(p + 1, " ")] = '\0';
+		size_t t = strlen(TARGET);
+		if (!strncmp(p + 1, TARGET, t) && (!p[1 + t] || p[1 + t] == '/'))
+			at[n++] = p + 1;
 	}
+	while (n-- > 0)
+		/* a command that was just stopped may hold it for another moment */
+		for (int tries = 0; tries < 10; tries++) {
+			char *argv[] = { "umount", at[n], NULL };
+			if (run(argv) == 0)
+				break;
+			usleep(300000);
+		}
+	free(m);
 }
 
 void install_cleanup(void)
 {
+	entries_back();
 	loader_back();
 	cleanup_mounts();
+}
+
+/* is this device a partition of the disk the live system runs from? Any disk can have a partition with
+ * the medium's label */
+static bool on_medium(const char *dev)
+{
+	struct stat root, st;
+	if (stat("/", &root) != 0 || stat(dev, &st) != 0 || !S_ISBLK(st.st_mode))
+		return false;
+	char *r = xasprintf("/sys/dev/block/%u:%u", major(root.st_dev), minor(root.st_dev));
+	char *p = xasprintf("/sys/dev/block/%u:%u/..", major(st.st_rdev), minor(st.st_rdev));
+	char *disk = realpath(r, NULL), *of = realpath(p, NULL);
+	bool yes = disk && of && !strcmp(disk, of);
+	free(r); free(p); free(disk); free(of);
+	return yes;
 }
 
 /* a copy of the log on the install medium's writable CIG-DATA partition (a USB stick): the
@@ -114,7 +190,7 @@ void install_cleanup(void)
 static bool log_to_medium(void)
 {
 	char *find[] = { "findfs", "LABEL=CIG-DATA", NULL }, *dev;
-	if (!file_exists("/etc/cig/live") || !(dev = capture(find)) || !*dev)
+	if (!file_exists("/etc/cig/live") || !(dev = capture(find)) || !*dev || !on_medium(dev))
 		return false;
 	const char *dir = "/run/cig-data";
 	char *mk[] = { "mkdir", "-p", (char *)dir, NULL };
@@ -184,8 +260,7 @@ static _Noreturn void fail(const char *why)
 		if (run(argv) == 0)
 			chmod(dst, 0600);
 	}
-	loader_back();
-	cleanup_mounts();
+	install_cleanup();
 	bool saved = log_to_medium();
 	/* the reason first: a small screen shows only the start */
 	char *state = xasprintf(!*S->disk_changed ? "Nothing on /dev/%s was changed." : S->lay.wipe ? "/dev/%s is NOT bootable."
@@ -409,14 +484,6 @@ static char *cigbuild_pkgfile(const char *pkg, const char *cig_var)
  * fallback path alone: write one, as efibootmgr would, for the same file: the kernel lives at
  * EFI/BOOT/BOOTX64.EFI (some firmware finds nothing else). Not fatal (src/efi). */
 
-static bool was_dropped(int num, const int *dropped, int n)
-{
-	for (int i = 0; i < n; i++)
-		if (dropped[i] == num)
-			return true;
-	return false;
-}
-
 /* the disk's partition table (sfdisk -d, lower case: its uuid= lines are the partition GUIDs) */
 static char *disk_table(const char *disk)
 {
@@ -485,12 +552,20 @@ static void efi_boot_entry(struct state *s, const struct part *esp)
 		run(m);
 	}
 	uuid = part_uuid(s->disk, esp->num);
+	if (uuid)
+		put_file(ENTRY_NOTE, uuid, 0600);
 	if (!uuid || !efi_guid_bytes(uuid, part.guid)) {
 		logf_("    ! cannot read the ESP's partition GUID: no boot entry\n");
 		free(uuid);
 		return;
 	}
 	free(uuid);
+	/* an order that is there but cannot be read whole is not written again: other systems' entries are in it */
+	size_t olen = efi_read("BootOrder", order, sizeof(order));
+	if (file_exists(EFIVARS "/BootOrder-" EFI_GLOBAL) && (olen < 4 || olen == sizeof(order))) {
+		logf_("    ! the firmware's BootOrder cannot be read: no boot entry (the fallback path is used)\n");
+		return;
+	}
 	int dropped[64], ndropped = 0;
 	num = efi_free_number();
 	if (num < 0)
@@ -506,7 +581,6 @@ static void efi_boot_entry(struct state *s, const struct part *esp)
 	drop_old_entries(s, part.guid, num, dropped, &ndropped);
 	/* first in BootOrder (attributes, then 16-bit entry numbers), or last: the other system goes
 	 * on starting by itself */
-	size_t olen = efi_read("BootOrder", order, sizeof(order));
 	unsigned char nb[264], *q = nb;
 	const unsigned char attr[] = { 7, 0, 0, 0 }, own[] = { num & 0xff, (num >> 8) & 0xff };
 	memcpy(q, attr, sizeof(attr));
@@ -593,9 +667,9 @@ static char *wifi_block(const struct state *s, bool in_target)
 	char *chr[] = { "chroot", TARGET, "wpa_passphrase", (char *)s->ssid, NULL };
 	char *live[] = { "wpa_passphrase", (char *)s->ssid, NULL };
 	char *net = capture_input(in_target ? chr : live, in);
-	memset(in, 0, strlen(in));
+	explicit_bzero(in, strlen(in));
 	free(in);
-	char *b = wpa_block(s->ssid, s->psk, net);
+	char *b = wpa_block(s->ssid, s->psk, s->hidden, net);
 	free(net);
 	return b;
 }
@@ -607,12 +681,12 @@ static bool iwd_network(const struct state *s)
 	char *text = iwd_file_text(s->psk);
 	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
 	FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
-	bool ok = f && fputs(text, f) >= 0;
+	bool ok = f && fputs(text, f) >= 0 && (!s->hidden || fputs("\n[Settings]\nHidden=true\n", f) >= 0);
 	if (f)
 		ok = fclose(f) == 0 && ok;
 	else if (fd >= 0)
 		close(fd);
-	memset(text, 0, strlen(text));
+	explicit_bzero(text, strlen(text));
 	free(text);
 	free(path);
 	free(name);
@@ -711,7 +785,7 @@ static bool wifi_network(const struct state *s)
 		ok = fclose(f) == 0 && ok;
 	}
 	if (net) {
-		memset(net, 0, strlen(net));
+		explicit_bzero(net, strlen(net));
 		free(net);
 	}
 	char *rf[] = { "rfkill", "unblock", "wifi", NULL };
@@ -819,8 +893,6 @@ bool install_undo(struct state *s, const char *before)
 	}
 	char *d = xasprintf("/dev/%s", s->disk);
 	char *argv[] = { "sfdisk", "--wipe", "never", "--wipe-partitions", "never", d, NULL };
-	free(old_table);
-	old_table = disk_table(s->disk);   /* with cig's partitions: their boot entries go too */
 	logf_("==> Taking the new partitions back\n");
 	bool ok = run_input(argv, before) == 0;
 	free(d);
@@ -828,22 +900,14 @@ bool install_undo(struct state *s, const char *before)
 		logf_("    ! the new partitions could not be removed\n");
 		return false;
 	}
-	static const unsigned char none[16];
-	unsigned char order[256], nb[256];
-	int dropped[64], n = 0;
-	drop_old_entries(s, none, -1, dropped, &n);
-	size_t olen = n ? efi_read("BootOrder", order, sizeof(order)) : 0, o = 4;
-	if (olen > 4) {
-		memcpy(nb, order, 4);
-		for (size_t i = 4; i + 1 < olen; i += 2)
-			if (!was_dropped(order[i] | order[i + 1] << 8, dropped, n)) {
-				nb[o++] = order[i];
-				nb[o++] = order[i + 1];
-			}
-		if (o > 4)
-			efi_write("BootOrder", nb, o);
-	}
 	return true;
+}
+
+/* the disk as it is now is the one the layout belongs to: after an install that failed */
+void disk_remember(struct state *s)
+{
+	free(s->lay.dump);
+	s->lay.dump = disk_table(s->disk);
 }
 
 static int by_path(const void *a, const void *b)
@@ -885,6 +949,7 @@ void do_install(struct state *s)
 	int N_ROOT = 0;
 	S = s;
 	run_tick = redraw;
+	unlink(MENU_MADE);
 	{   /* the log of an earlier try stays, once */
 		char *old = xasprintf("%s.old", LOG);
 		rename(LOG, old);
@@ -918,6 +983,10 @@ void do_install(struct state *s)
 		fail(xasprintf("the partition layout does not fit the disk: %s", place));
 	check_kept_esp(s);
 	old_table = disk_table(s->disk);
+	/* hours may lie between the choice and now, and a stick or a USB disk may be another one */
+	if (!getenv("CIG_INSTALL_DEMO") && strcasecmp(old_table ? old_table : "", s->lay.dump ? s->lay.dump : ""))
+		fail("the partitions on the disk are not the ones that were there when you chose it (was a disk plugged in or out?).\n"
+		     "Go to Disk again and look at what is on it now.");
 	{
 		char *script = table_script(&s->lay), *d = xasprintf("/dev/%s", s->disk);
 		logf_("%s", script);
@@ -977,8 +1046,14 @@ void do_install(struct state *s)
 	RUN("mount", "-t", "vfat", DEV_ESP, TARGET "/boot");
 	if (DEV_HOME)
 		RUN("mount", "-t", (char *)FS_HOME, DEV_HOME, TARGET "/home");
-	if (!keep_loader())
-		fail("the other system's EFI/BOOT/BOOTX64.EFI on the shared ESP cannot be kept (is the ESP damaged or read-only?)");
+	{   /* now, not after hours of compiling */
+		const char *t = TARGET "/boot/cig-test";
+		int fd = open(t, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+		if (fd < 0)
+			fail("the ESP cannot be written to (is it damaged, full or read-only?)");
+		close(fd);
+		unlink(t);
+	}
 	if (s->swap_file)
 		make_swap_file(s);
 
@@ -1155,6 +1230,7 @@ void do_install(struct state *s)
 		                s->l3_mode == 2 ? NULL : "-passin", "stdin", NULL };
 		if (run_input(gen, in) != 0 || chmod(key, 0600) != 0 || run_input(pub, in) != 0)
 			fail("Layer 3: the signing key could not be made");
+		explicit_bzero(in, strlen(in));
 		free(in);
 		setenv("CIG_KERNEL_IMA_KEY", WORKDIR "/ima.pub", 1);
 	}
@@ -1319,6 +1395,8 @@ void do_install(struct state *s)
 	RUN("mount", "-t", "proc", "proc", TARGET "/proc");
 	RUN("mount", "-t", "sysfs", "sysfs", TARGET "/sys");
 	RUN("mount", "-t", "tmpfs", "tmpfs", TARGET "/run");
+	if (!keep_loader())   /* the kernel's setup below takes its place */
+		fail("the other system's EFI/BOOT/BOOTX64.EFI on the shared ESP cannot be kept (is the ESP damaged or read-only?)");
 	{
 		char *argv[] = { "env", "SMOKE_ROOT=" TARGET, s->smoke, "hooks", "--all", NULL };
 		char *before = read_text(LOG);
@@ -1352,12 +1430,13 @@ void do_install(struct state *s)
 		char *argv[] = { "env", "SMOKE_ROOT=" TARGET, s->smoke, "sign", "--all", NULL };
 		if (run_input(argv, in) != 0)
 			fail("Layer 3: signing failed");
+		explicit_bzero(in, strlen(in));
 		free(in);
 		put_file(TARGET "/etc/cig/ima/active",
 		         "# Layer 3: smoke signs what it installs (src/smoke/ima.c). The kernel's policy:\n"
 		         "# /etc/cig/ima/policy (rc.init).\n", 0644);
 	}
-	memset(s->l3pass, 0, sizeof(s->l3pass));
+	explicit_bzero(s->l3pass, sizeof(s->l3pass));
 
 	step("UEFI boot entry");
 	for (int i = 0; i < s->lay.n; i++)
@@ -1397,13 +1476,13 @@ void do_install(struct state *s)
 		char *argv[] = { "chroot", TARGET, "chpasswd", "-c", "sha512", NULL };
 		if (run_input(argv, in) != 0)
 			fail("cannot set the user's password");
-		memset(in, 0, strlen(in));
+		explicit_bzero(in, strlen(in));
 		free(in);
 		if (!s->root_lock) {
 			in = xasprintf("root:%s\n", s->rootpass);
 			if (run_input(argv, in) != 0)
 				fail("cannot set the root password");
-			memset(in, 0, strlen(in));
+			explicit_bzero(in, strlen(in));
 			free(in);
 		}
 		char *ida[] = { "chroot", TARGET, "id", "-u", s->user, NULL }, *idg[] = { "chroot", TARGET, "id", "-g", s->user, NULL };
@@ -1415,16 +1494,18 @@ void do_install(struct state *s)
 		chmod(home, 0700);
 		/* a data partition that was just made belongs to the user; one that was there keeps its owners */
 		const struct part *data[MAX_PARTS];
-		for (int i = 0, n = data_parts(s, data); i < n; i++) {
-			if (!data[i]->format)
-				continue;
+		int nd = data_parts(s, data);
+		for (int i = 0; i < nd; i++) {   /* a folder before those in it, which are made on its partition */
 			char *at = xasprintf(TARGET "%s", data[i]->mount);
 			part_dev(s->disk, data[i]->num, dev, sizeof(dev));
+			mkdirs(at);
 			RUN("mount", "-t", (char *)eff_fs(data[i]), dev, at);
-			RUN("chown", own, at);
-			RUN("umount", at);
+			if (data[i]->format)
+				RUN("chown", own, at);
 			free(at);
 		}
+		while (nd-- > 0)
+			RUN("umount", xasprintf(TARGET "%s", data[nd]->mount));
 	}
 
 	step("Network");
@@ -1504,7 +1585,7 @@ void do_install(struct state *s)
 				ok = fclose(f) == 0 && ok;
 			}
 			if (net) {
-				memset(net, 0, strlen(net));
+				explicit_bzero(net, strlen(net));
 				free(net);
 			}
 			/* optional: a WiFi network that can't be set up is a warning, never a failed
@@ -1518,10 +1599,16 @@ void do_install(struct state *s)
 	}
 
 	step("Finishing");
-	unlink(LOADER_NOTE);   /* it stays kept: cig's kernel is in its place */
-	RUN("cp", (char *)LOG, TARGET "/var/log/cig-install.log");
+	{   /* the system is complete: a log that does not fit is no reason to undo it */
+		char *argv[] = { "cp", (char *)LOG, TARGET "/var/log/cig-install.log", NULL };
+		if (run(argv) != 0)
+			logf_("    ! the log could not be copied to the new system\n");
+	}
 	chmod(TARGET "/var/log/cig-install.log", 0600);
 	sync();
+	*s->installed = true;   /* from here on nothing is taken back */
+	unlink(LOADER_NOTE);   /* it stays kept: cig's kernel is in its place */
+	unlink(ENTRY_NOTE);
 	cleanup_mounts();
 	run_tick = NULL;
 }

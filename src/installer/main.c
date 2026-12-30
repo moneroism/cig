@@ -81,26 +81,29 @@ static bool ask_name(const char *question, bool user, char *out, size_t n)
 static bool password(const char *title, const char *who, char *out, size_t n)
 {
 	char a[256] = "", b[256] = "";
+	bool done = false;
 	for (;;) {
 		char *q = xasprintf("Password for %s:", who);
 		bool ok = ui_input(title, q, a, sizeof(a), true);
 		free(q);
 		if (!ok)
-			return false;
+			break;
 		if (!*a) {
 			ui_msg(title, "The password can't be empty.");
 			continue;
 		}
 		if (!ui_input(title, "The same password again:", b, sizeof(b), true))
-			return false;
-		if (!strcmp(a, b))
 			break;
+		if (!strcmp(a, b)) {
+			snprintf(out, n, "%s", a);
+			done = true;
+			break;
+		}
 		ui_msg(title, "The passwords did not match.");
 	}
-	snprintf(out, n, "%s", a);
-	memset(a, 0, sizeof(a));
-	memset(b, 0, sizeof(b));
-	return true;
+	explicit_bzero(a, sizeof(a));
+	explicit_bzero(b, sizeof(b));
+	return done;
 }
 
 static void identity_screen(struct state *s)
@@ -330,6 +333,7 @@ static void wifi_screen(struct state *s)
 {
 	static struct wifi_net nets[WIFI_MAX];
 	char ssid[64] = "", shown[136] = "";
+	bool hidden = false;
 	for (int sel = 0;;) {
 		ui_wait("Network: WiFi", "Looking for WiFi networks (up to 10 seconds)...");
 		int n = wifi_scan("wlan0", nets, WIFI_MAX);
@@ -370,6 +374,7 @@ static void wifi_screen(struct state *s)
 			if (!ok || !*ssid)
 				continue;
 			snprintf(shown, sizeof(shown), "%s", ssid);
+			hidden = true;
 		} else {
 			snprintf(ssid, sizeof(ssid), "%s", nets[c].ssid);
 			snprintf(shown, sizeof(shown), "%s", nets[c].shown);
@@ -387,10 +392,11 @@ static void wifi_screen(struct state *s)
 		if (len >= 8 && len <= 63) {
 			snprintf(s->psk, sizeof(s->psk), "%s", psk);
 			snprintf(s->ssid, sizeof(s->ssid), "%s", ssid);
-			memset(psk, 0, sizeof(psk));
+			s->hidden = hidden;
+			explicit_bzero(psk, sizeof(psk));
 			break;
 		}
-		memset(psk, 0, sizeof(psk));
+		explicit_bzero(psk, sizeof(psk));
 		ui_msg("Network: WiFi", "A WiFi password has 8 to 63 characters (letters, digits, symbols).");
 	}
 	free(q);
@@ -820,7 +826,8 @@ static void preflight(struct state *s)
 	}
 	if (!getenv("CIG_INSTALL_DEMO")) {
 		if (!lock_installer()) {
-			fputs("cig-install: another cig-install is running (on another console?)\n", stderr);
+			fprintf(stderr, "cig-install: %s\n", errno == EWOULDBLOCK ? "another cig-install is running (on another console?)"
+			        : "/run/cig-install.lock cannot be made (is /run full?)");
 			exit(1);
 		}
 		install_cleanup();   /* of one that was killed: its mounts would keep the disk busy */
@@ -852,7 +859,7 @@ static void preflight(struct state *s)
  *   alpine = jq htop      packages from Alpine Linux (prebuilt by Alpine; needs its key and a network)
  *   start = i2pd tor      chosen services that start at every boot (default: only installed)
  *   firmware = detected | none
- *   wifi_ssid = ...  wifi_psk = ...
+ *   wifi_ssid = ...  wifi_psk = ...  wifi_hidden = no | yes (it does not send its name)
  *   dns = tls | recursive | dhcp
  *   compile = yes | no    (no: the media's prebuilt packages)
  *   kernel = local | generic
@@ -1021,6 +1028,8 @@ static void read_answers(struct state *s, const char *path)
 			if (!*v || vn > 32)
 				bad_answer(path, ln, "a network name has 1 to 32 characters");
 			snprintf(s->ssid, sizeof(s->ssid), "%s", v);
+		} else if (!strcmp(k, "wifi_hidden")) {
+			s->hidden = yes_no(v, path, ln);
 		} else if (!strcmp(k, "wifi_psk")) {
 			bool ok = vn >= 8 && vn <= 63;
 			for (size_t i = 0; i < vn && ok; i++)
@@ -1064,7 +1073,7 @@ static void read_answers(struct state *s, const char *path)
 		} else {
 			bad_answer(path, ln, "unknown key");
 		}
-		memset(line, 0, len);   /* no password left in memory longer than needed */
+		explicit_bzero(line, len);   /* no password left in memory longer than needed */
 	}
 	free(text);
 	free(seen);
@@ -1110,14 +1119,16 @@ static void read_answers(struct state *s, const char *path)
 
 /* what a killed install started (smoke, tar) goes on writing to the disk, on a slow one for long, and
  * keeps it mounted. It belongs to this process now (PR_SET_CHILD_SUBREAPER): ended, and waited for */
-static void end_leftovers(void)
+static bool end_leftovers(void)
 {
 	char *list = xasprintf("/proc/self/task/%d/children", (int)getpid());
+	bool ended = false;
 	for (int i = 0; i < 300; i++) {   /* 30 s: a program that waits for the disk ends only after that */
 		pid_t r;
 		while ((r = waitpid(-1, NULL, WNOHANG)) > 0)
 			;
-		if (r < 0 && errno == ECHILD)
+		ended = r < 0 && errno == ECHILD;
+		if (ended)
 			break;
 		char *l = read_text(list), *next;   /* read again: the children of one that ended come here too */
 		for (char *t = l; t; t = next) {
@@ -1131,6 +1142,7 @@ static void end_leftovers(void)
 		usleep(100000);
 	}
 	free(list);
+	return ended;
 }
 
 /* the install, in a process of its own: whatever ends it (a failure, Ctrl-C, a crash), this one
@@ -1138,7 +1150,7 @@ static void end_leftovers(void)
 static int install_apart(struct state *s, bool screens)
 {
 	fflush(NULL);
-	*s->disk_changed = false;
+	*s->disk_changed = *s->installed = false;
 	char *before = install_table(s);   /* to put back, when partitions are only added */
 	/* Ctrl-C reaches every process on the terminal: only the install ends */
 	struct sigaction ign = { .sa_handler = SIG_IGN }, dfl = { .sa_handler = SIG_DFL }, was[2];
@@ -1166,10 +1178,16 @@ static int install_apart(struct state *s, bool screens)
 			;
 	ui_resume();
 	bool back = false;
-	if (st) {
+	if (st && *s->installed) {   /* only its last screen was cut off */
 		end_leftovers();
 		install_cleanup();
-		back = *s->disk_changed && before && install_undo(s, before);
+		st = 0;
+	} else if (st) {
+		bool ended = end_leftovers();   /* what still writes to the disk must not have it changed below it */
+		install_cleanup();
+		back = ended && *s->disk_changed && before && install_undo(s, before);
+		if (*s->disk_changed)
+			disk_remember(s);
 	}
 	free(before);
 	sigaction(SIGINT, &was[0], NULL);   /* only now: nothing stops the cleaning up halfway */
@@ -1374,12 +1392,13 @@ int main(int argc, char **argv)
 {
 	static struct state s;
 	signal(SIGPIPE, SIG_IGN);   /* a command that ends before it read its input is only a failed command */
-	bool *shared = mmap(NULL, sizeof(bool), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	bool *shared = mmap(NULL, 2 * sizeof(bool), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 	if (shared == MAP_FAILED) {
 		perror("cig-install");
 		return 1;
 	}
 	s.disk_changed = shared;
+	s.installed = shared + 1;
 	umask(022);   /* system files are world-readable, whatever the caller's umask (cig's profile: 027) */
 	settings(&s);
 	if (getenv("CIG_INSTALL_DEMO"))

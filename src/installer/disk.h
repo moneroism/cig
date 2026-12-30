@@ -57,6 +57,8 @@ struct layout {
 	struct part orig[MAX_PARTS];   /* the disk before editing (for "deleted") */
 	int norig;
 	uint64_t free;         /* unused space after placing (sectors) */
+	bool nofit;            /* no entries left in the table for all of cig's partitions */
+	char *dump;            /* the table it was made for, `sfdisk -d` (NULL: none) */
 	bool toomany;          /* the disk has more partitions than MAX_PARTS: never rewritten */
 };
 

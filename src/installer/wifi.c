@@ -115,7 +115,7 @@ static size_t hex(char *out, const char *s)
 /* WPA2: the psk wpa_passphrase derives. WPA3 (SAE) needs the passphrase itself: sae_password, in
  * a root-only file as with NetworkManager and iwd. Name and passphrase as hex: the config parser
  * can't take a '"' inside a quoted value */
-char *wpa_block(const char *ssid, const char *psk, char *derived)
+char *wpa_block(const char *ssid, const char *psk, bool hidden, char *derived)
 {
 	char *key = derived ? strstr(derived, "\n\tpsk=") : NULL, *b = NULL;
 	if (key && strspn(key += 6, "0123456789abcdef") == 64 && (key[64] == '\n' || !key[64])) {
@@ -126,10 +126,11 @@ char *wpa_block(const char *ssid, const char *psk, char *derived)
 		k += hex(b + k, ssid);
 		k += (size_t)snprintf(b + k, n - k, "\n\tpsk=%s\n\tsae_password=", key);
 		k += hex(b + k, psk);
-		snprintf(b + k, n - k, "\n\tkey_mgmt=WPA-PSK SAE\n\tieee80211w=1\n}\n");
+		/* a hidden network answers only to its name; for others the name is not sent around */
+		snprintf(b + k, n - k, "\n\tkey_mgmt=WPA-PSK SAE\n\tieee80211w=1\n%s}\n", hidden ? "\tscan_ssid=1\n" : "");
 	}
 	if (derived)
-		memset(derived, 0, strlen(derived));   /* #psk="<passphrase>" comes before psk= */
+		explicit_bzero(derived, strlen(derived));   /* #psk="<passphrase>" comes before psk= */
 	return b;
 }
 

@@ -2,11 +2,13 @@
 /* Copyright (C) 2026 moneroism */
 /* diskui.c - the disk screen: choose a disk, auto layout or the partition editor */
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <unistd.h>
 
 #include "osprobe.h"
 #include "state.h"
@@ -99,6 +101,25 @@ static void read_disk(struct layout *l, const char *disk)
 	free(d);
 	if (l->norig && !getenv("CIG_INSTALL_DEMO") && !disk_busy(disk))
 		probe_layout(l, WORKDIR "/probe");
+}
+
+/* no table was read, but there is something: a disk that does not answer is not an empty one */
+static bool unreadable(const struct layout *l)
+{
+	char *d = xasprintf("/dev/%s", l->disk), *sys = xasprintf("/sys/block/%s", l->disk), b[4096];
+	int fd = l->dump || getenv("CIG_INSTALL_DEMO") ? -2 : open(d, O_RDONLY | O_CLOEXEC);
+	bool bad = fd == -1 || (fd >= 0 && pread(fd, b, sizeof(b), 0) != (ssize_t)sizeof(b));
+	DIR *p = fd >= 0 && !bad ? opendir(sys) : NULL;
+	struct dirent *e;
+	while (p && !bad && (e = readdir(p)))
+		bad = !strncmp(e->d_name, l->disk, strlen(l->disk));   /* the kernel sees partitions */
+	if (p)
+		closedir(p);
+	if (fd >= 0)
+		close(fd);
+	free(d);
+	free(sys);
+	return bad;
 }
 
 static void load(struct state *s)
@@ -394,7 +415,7 @@ static bool ask_swap(struct state *s, unsigned max, unsigned max_file)
 {
 	static const char *const kinds[] = { "None", "A file on the system partition", "A partition" };
 	int sel = !s->swap_g ? 0 : s->swap_file ? 1 : 2;
-	if (!max) {
+	if (!max && !max_file) {
 		s->swap_g = 0;
 		s->swap_file = false;
 		return true;
@@ -404,9 +425,13 @@ static bool ask_swap(struct state *s, unsigned max, unsigned max_file)
 		k = ui_menu("Swap", "Room on the disk for what does not fit into RAM (it is not encrypted):", kinds, NULL, 3, &sel);
 		if (k < 0)
 			return false;
-		if (k != 1 || max_file)
+		if (!k || (k == 1 ? max_file : max))
 			break;
-		ui_msg("Swap", "The system partition has no room for a swap file besides the 20G the system needs. Go back (Esc) and "
+		if (k == 2)
+			ui_msg("Swap", "The disk has no room for a swap partition. Go back (Esc) and make the system partition smaller, "
+			               "or choose a swap file.");
+		else
+			ui_msg("Swap", "The system partition has no room for a swap file besides the 20G the system needs. Go back (Esc) and "
 		               "make it larger, or choose a swap partition.");
 	}
 	if (k == 1)
@@ -659,6 +684,8 @@ char *disk_auto(struct state *s)
 	if (s->sep_home && (s->root_g < 20 || s->root_g > max))
 		return xasprintf("root_size = %u is not possible on /dev/%s: 20 to %u", s->root_g, s->disk, max);
 	max = auto_max_swap(mib, s->sep_home, s->root_g);
+	if (s->swap_file && s->sep_home)
+		max = s->root_g - 20;   /* it lies on the system partition */
 	if (s->swap_g > max)
 		return xasprintf("swap = %u is not possible on /dev/%s next to the other partitions: 0 to %u", s->swap_g, s->disk, max);
 	if (s->alongside)
@@ -860,7 +887,8 @@ void disk_screen(struct state *s)
 		if (s->lay.norig)
 			text = xasprintf("%s%s", text, bar);
 		else
-			text = xstrdup("The disk is empty.");
+			text = xstrdup(unreadable(&s->lay) ? "What is on the disk could NOT be read (a damaged disk or table?): it may not be empty."
+			               : "The disk is empty.");
 		int m = same && mode >= 0 ? mode : not_beside || !probe_others(&s->lay) ? ERASE : ALONGSIDE;
 		m = ui_menu("Partitioning", text, modes, NULL, 4, &m);
 		free(text);

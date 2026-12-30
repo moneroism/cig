@@ -42,6 +42,7 @@ struct state {
 	struct drv *drvs;
 	int ndrv;
 	char ssid[64], psk[128];
+	bool hidden;              /* the WiFi network does not send its name */
 	enum dns { DNS_TLS, DNS_RECURSIVE, DNS_DHCP } dns;   /* DNS_TLS (0) is the default */
 
 	bool compile_pkgs;        /* compile everything (default) or prebuilt */
@@ -61,6 +62,7 @@ struct state {
 	unsigned accepted;        /* "continue anyway", one bit per check */
 	bool generic_kernel;      /* only if the media kernel finds root by name */
 	bool *disk_changed;       /* shared with the installing process: it began writing to the disk */
+	bool *installed;          /* the same: the new system is complete */
 };
 
 /* the DNS choice as a short value for the menu */
@@ -79,6 +81,7 @@ void do_install(struct state *s);
 void install_cleanup(void);         /* unmounts what an ended install left mounted */
 char *install_table(const struct state *s);   /* for install_undo; NULL: it can't be taken back */
 bool install_undo(struct state *s, const char *before);
+void disk_remember(struct state *s);   /* the table now is the one the layout was made for */
 char *other_cig(const struct state *s, bool *here);   /* a cig-root partition that stays, or NULL */
 const char *disk_busy(const char *disk);   /* why it can't be written to now, or NULL */
 bool needs_network(void);           /* a netinstall medium on the live system */

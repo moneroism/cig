@@ -49,7 +49,7 @@ sector-size: 512
 /dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
 /dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
 /dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
-/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home-old"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home"
 == keep-root
 problems:
 P the system partition (/) must be formatted
@@ -115,8 +115,8 @@ last-lba: 209715166
 sector-size: 512
 /dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
 /dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
-/dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root-old"
-/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-root"
+/dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-root-2"
 == root-to-home
 partition 1: /boot, keep
 partition 2: not used, keep
@@ -150,7 +150,7 @@ sector-size: 512
 /dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
 /dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
 /dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
-/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home-old"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home"
 == format-kept
 partition 1: /boot, keep
 partition 2: not used, keep
@@ -323,7 +323,7 @@ sector-size: 512
 /dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
 /dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
 /dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
-/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home-old"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home"
 == data-wrong
 partition 1: /boot, keep
 partition 2: not used, keep
@@ -340,7 +340,7 @@ sector-size: 512
 /dev/sda1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAA0001-0000-0000-0000-000000000001, name="EFI system partition", attrs="GUID:63"
 /dev/sda2 : start=      206848, size=   104857600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=AAAA0002-0000-0000-0000-000000000002, name="Basic data partition"
 /dev/sda3 : start=   105064448, size=    41943040, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0003-0000-0000-0000-000000000003, name="cig-root"
-/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home-old"
+/dev/sda4 : start=   147007488, size=    52428800, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=AAAA0004-0000-0000-0000-000000000004, name="cig-home"
 == erase-lists
 [ESP |ntfs 50G                      |ext4 20G      |ext4 25G        |free  ]
 [+ESP|+/ 40G                    |+swap |+/home 55.5G                       ]

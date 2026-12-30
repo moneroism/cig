@@ -138,6 +138,7 @@ void layout_clear(struct layout *l, const char *disk, uint64_t sect, uint64_t to
 	for (int i = 0; i < l->norig; i++)
 		free(l->orig[i].line);
 	free(l->header);
+	free(l->dump);
 	memset(l, 0, sizeof(*l));
 	copy(l->disk, sizeof(l->disk), disk);
 	geometry(l, sect, total);
@@ -149,6 +150,7 @@ void layout_copy(struct layout *dst, const struct layout *src)
 	layout_clear(dst, src->disk, src->sect, src->total);
 	*dst = *src;
 	dst->header = src->header ? xstrdup(src->header) : NULL;
+	dst->dump = src->dump ? xstrdup(src->dump) : NULL;
 	for (int i = 0; i < src->n; i++)
 		dst->p[i].line = src->p[i].line ? xstrdup(src->p[i].line) : NULL;
 	for (int i = 0; i < src->norig; i++)
@@ -280,6 +282,7 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 {
 	char *copyd, *save = NULL;
 	layout_clear(l, disk, sect, total);
+	l->dump = dump ? xstrdup(dump) : NULL;
 	/* no GPT: start from an empty disk. An MBR table's partitions are known, as what would be lost */
 	l->mbr = dump && strstr(dump, "label: dos");
 	if (!dump || (!l->mbr && !strstr(dump, "label: gpt")))
@@ -352,6 +355,7 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 static void add_own(struct layout *l, bool sep_home, unsigned root_g, unsigned swap_g)
 {
 	uint64_t sect = l->sect;
+	l->nofit = l->n + 2 + !!swap_g + sep_home > MAX_PARTS;
 	layout_new(l, K_ESP, (512ULL << 20) / sect, "/boot");
 	layout_new(l, K_LINUX, sep_home ? ((uint64_t)root_g << 30) / sect : 0, "/");
 	if (swap_g)
@@ -548,10 +552,15 @@ const char *eff_fs(const struct part *p)
 
 const char *part_name(const struct layout *l, int i)
 {
-	static char old[96];
 	const struct part *p = &l->p[i];
-	if (!strcmp(p->mount, "/"))
+	if (!strcmp(p->mount, "/")) {
+		/* another cig stays: a generic kernel finds its system by this name, which stays that one's.
+		 * This one's kernel goes by the partition's ID (two_cigs in main.c) */
+		for (int j = 0; j < l->n; j++)
+			if (j != i && !l->p[j].isnew && !*l->p[j].mount && !strcmp(l->p[j].name, "cig-root"))
+				return "cig-root-2";
 		return "cig-root";
+	}
 	if (!strcmp(p->mount, "/home"))
 		return "cig-home";
 	if (!strcmp(p->mount, "swap"))
@@ -560,11 +569,6 @@ const char *part_name(const struct layout *l, int i)
 		return p->isnew ? "ESP" : "";
 	if (*p->mount && p->isnew)
 		return "data";
-	/* old cig names elsewhere are renamed: a generic kernel finds root by name */
-	if (!strcmp(p->name, "cig-root") || !strcmp(p->name, "cig-home") || !strcmp(p->name, "cig-swap")) {
-		snprintf(old, sizeof(old), "%s-old", p->name);
-		return old;
-	}
 	return "";
 }
 
@@ -583,6 +587,8 @@ char *layout_check(struct layout *l)
 	const char *perr = layout_place(l);
 	if (l->toomany)
 		cat(&err, "this disk has more than %d partitions: its table can't be edited here\n", MAX_PARTS);
+	if (l->nofit)
+		cat(&err, "the disk's partition table has no room for all of cig's partitions (at most %d in all)\n", MAX_PARTS);
 	if (perr)
 		cat(&err, "%s\n", perr);
 	for (int i = 0; i < l->n; i++) {

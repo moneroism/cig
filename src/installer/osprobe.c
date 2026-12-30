@@ -98,8 +98,19 @@ static bool is_efi_file(const char *name)
 	return n > 4 && !strcasecmp(name + n - 4, ".efi");
 }
 
-/* does a folder of the ESP (or one below it) hold a program the firmware could start? */
-static bool has_loader(const char *dir, int depth)
+/* a boot loader by its usual name; other programs there are tools of the firmware's maker and the like */
+static bool is_loader(const char *name)
+{
+	static const char *const known[] = { "bootmgfw.efi", "shimx64.efi", "grubx64.efi", "systemd-bootx64.efi", "refind_x64.efi",
+	                                     "limine.efi", "BOOTX64.EFI", "elilo.efi", "vmlinuz.efi" };
+	for (size_t i = 0; i < sizeof(known) / sizeof(*known); i++)
+		if (!strcasecmp(name, known[i]))
+			return true;
+	return false;
+}
+
+/* does a folder of the ESP (or one below it) hold a program the firmware could start? known: a boot loader */
+static bool has_loader(const char *dir, int depth, bool known)
 {
 	DIR *d = opendir(dir);
 	struct dirent *e;
@@ -107,11 +118,11 @@ static bool has_loader(const char *dir, int depth)
 	while (d && !found && (e = readdir(d))) {
 		if (e->d_name[0] == '.')
 			continue;
-		found = is_efi_file(e->d_name);
+		found = known ? is_loader(e->d_name) : is_efi_file(e->d_name);
 		if (!found && depth) {
 			char *sub = xasprintf("%s/%s", dir, e->d_name);
 			struct stat st;
-			found = stat(sub, &st) == 0 && S_ISDIR(st.st_mode) && has_loader(sub, depth - 1);
+			found = stat(sub, &st) == 0 && S_ISDIR(st.st_mode) && has_loader(sub, depth - 1, known);
 			free(sub);
 		}
 	}
@@ -128,7 +139,7 @@ void probe_esp(const char *dir, struct part *p)
 	DIR *d = opendir(efi);
 	struct dirent *e;
 	bool fallback = false, cig = false;
-	int others = 0;
+	int others = 0, loaders = 0;
 	while (d && (e = readdir(d))) {
 		if (e->d_name[0] == '.')
 			continue;
@@ -144,7 +155,7 @@ void probe_esp(const char *dir, struct part *p)
 			free(f);
 		} else if (!strcasecmp(name, "cig")) {
 			cig = true;
-		} else if (has_loader(sub, 2) && ++others <= 4) {
+		} else if (loaders += has_loader(sub, 2, true), has_loader(sub, 2, false) && ++others <= 4) {
 			char *t = xasprintf("%s%s%s", list, *list ? ", " : "", !strcasecmp(name, "Microsoft") ? "Windows" : name);
 			free(list);
 			list = t;
@@ -155,7 +166,7 @@ void probe_esp(const char *dir, struct part *p)
 		closedir(d);
 	/* loaders outside EFI/<name>: systemd-boot's kernels are in loader/ and EFI/Linux */
 	p->other_loader = others > 0 || (fallback && !cig);
-	p->lone_loader = fallback && !cig && !others;
+	p->lone_loader = fallback && !cig && !loaders;
 	snprintf(p->os, sizeof(p->os), "%s%.40s%s", others || p->lone_loader || cig ? "starts " : "", *list ? list : p->lone_loader ? "another system" : "",
 	         cig ? *list ? ", cig" : "cig" : "");
 	free(list);

@@ -24,7 +24,7 @@ int wifi_parse(const char *results, struct wifi_net *nets, int max);
 /* the network block for wpa_supplicant.conf (malloc; the caller wipes it). derived: what
  * wpa_passphrase printed for this name and password (wiped here). NULL if
  * derived has no key */
-char *wpa_block(const char *ssid, const char *psk, char *derived);
+char *wpa_block(const char *ssid, const char *psk, bool hidden, char *derived);
 
 /* scan on ifname (through the running wpa_supplicant, or a temporary one); -1 if no scan
  * could be started, else as wifi_parse */

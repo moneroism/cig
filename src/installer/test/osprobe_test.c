@@ -90,6 +90,8 @@ int main(int argc, char **argv)
 	esp(argv[1], "lone", "EFI/BOOT/BOOTX64.EFI", "starts another system", true, true);
 	esp(argv[1], "cig", "EFI/BOOT/BOOTX64.EFI EFI/cig/vmlinuz-old.efi", "starts cig", false, false);
 	esp(argv[1], "both", "EFI/BOOT/BOOTX64.EFI EFI/cig/x EFI/Microsoft/Boot/bootmgfw.efi", "starts Windows, cig", true, false);
+	/* a program that is no boot loader (a firmware update tool): the fallback file is still all there is */
+	esp(argv[1], "tool", "EFI/BOOT/BOOTX64.EFI EFI/HP/fwupdx64.efi", "starts HP", true, true);
 	esp(argv[1], "nothing", "EFI/Dell/logs/a.txt", "", false, false);
 	if (!bad)
 		puts("systems on a disk: all checks pass");

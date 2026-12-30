@@ -51,10 +51,20 @@ char *xasprintf(const char *fmt, ...)
 	return s;
 }
 
+/* the log, root's alone from its first line on */
+static FILE *open_log(void)
+{
+	int fd = open(LOG, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+	FILE *f = fd >= 0 ? fdopen(fd, "a") : NULL;
+	if (fd >= 0 && !f)
+		close(fd);
+	return f;
+}
+
 void logf_(const char *fmt, ...)
 {
 	va_list ap;
-	FILE *f = fopen(LOG, "a");
+	FILE *f = open_log();
 	if (!f)
 		return;
 	va_start(ap, fmt);
@@ -86,6 +96,11 @@ char *read_text(const char *p)
 			buf = r;
 		}
 	}
+	if (ferror(f)) {   /* half a partition table is worse than none */
+		fclose(f);
+		free(buf);
+		return NULL;
+	}
 	fclose(f);
 	buf[len] = '\0';
 	return buf;
@@ -96,12 +111,12 @@ char *read_text(const char *p)
 bool lock_installer(void)
 {
 	int fd = open("/run/cig-install.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-	return fd < 0 || flock(fd, LOCK_EX | LOCK_NB) == 0;
+	return fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0;
 }
 
 static void log_argv(char *const argv[])
 {
-	FILE *f = fopen(LOG, "a");
+	FILE *f = open_log();
 	if (!f)
 		return;
 	fputs("+", f);
