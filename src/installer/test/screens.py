@@ -971,6 +971,7 @@ def _(_t):
                 t.tick("labwc")
                 t.key("tab")
                 t.tick("firefox-esr")
+                t.key("tab", "tab")       # back up to the first line of the part
             t.pick("SHOW ALL")
             t.see("Fetching", "Esc: cancel")
             t.key("down")                 # another key does nothing
@@ -979,7 +980,7 @@ def _(_t):
             t.wait_for("ALPINE PACKAGES BELOW", 2)
             if any(b"sleep\0%d\0" % nap == c for c in cmdlines()):
                 t.fail("the fetch still runs")
-        t.see("[x] firefox-esr")          # nothing ticked is lost
+        t.goto("[x] firefox-esr")         # nothing ticked is lost
         t.key("enter")
         in_menu_shows(t, "Components", "labwc", "Alpine: firefox-esr")
     finally:
@@ -1018,16 +1019,16 @@ def _(t):
     t.pick("SHOW ALL")
     t.wait_for("ALPINE PACKAGES BELOW", 90)
     t.no("SHOW ALL")
-    t.type("/cowsay")
+    t.type("/figlet")
     t.key("enter")
     t.see("All of Alpine")
-    t.tick("cowsay")
+    t.tick("figlet")
     t.key("esc")
     t.type("/Firefox web browser")
     t.no("All of Alpine")   # only among the well-known ones
     t.key("esc")
     t.key("enter")
-    in_menu_shows(t, "Components", "cowsay")
+    in_menu_shows(t, "Components", "figlet")
 
 
 # ---------------- the clock ----------------
