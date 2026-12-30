@@ -683,9 +683,9 @@ char *disk_auto(struct state *s)
 		s->root_g = root_fit(s->root_g, mib);
 	if (s->sep_home && (s->root_g < 20 || s->root_g > max))
 		return xasprintf("root_size = %u is not possible on /dev/%s: 20 to %u", s->root_g, s->disk, max);
+	if (s->swap_file && s->sep_home && s->swap_g + 20 > s->root_g)
+		return xasprintf("swap = %u: the file lies on the system partition, which then needs %uG: root_size", s->swap_g, s->swap_g + 20);
 	max = auto_max_swap(mib, s->sep_home, s->root_g);
-	if (s->swap_file && s->sep_home)
-		max = s->root_g - 20;   /* it lies on the system partition */
 	if (s->swap_g > max)
 		return xasprintf("swap = %u is not possible on /dev/%s next to the other partitions: 0 to %u", s->swap_g, s->disk, max);
 	if (s->alongside)

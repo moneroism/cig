@@ -1328,8 +1328,10 @@ def _(_t):
 
 def tables():
     """the first sectors of every disk: no case may write to one"""
-    out = {}
+    out, used = {}, open("/proc/mounts").read()
     for d in DISK.values():
+        if re.search(r"^/dev/%s\S* " % d, used, re.M):
+            continue   # in use here (a work disk with the packages, the logs): it changes by itself
         with open("/dev/" + d, "rb") as f:
             out[d] = f.read(1 << 20)
     return out
@@ -1376,6 +1378,11 @@ def main():
     if tables() != before:
         bad += 1
         print("FAIL a disk was written to")
+        now = tables()
+        for d in before:
+            at = [i for i in range(len(before[d])) if now.get(d, b"")[i:i + 1] != before[d][i:i + 1]]
+            if at:
+                print("    %s: %d bytes from %d to %d" % (d, len(at), at[0], at[-1]))
     print("screens: %d cases, %d failed, %d s" % (len(todo), bad, time.time() - t0))
     sys.exit(bool(bad))
 
