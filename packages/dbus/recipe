@@ -23,6 +23,10 @@ do_install() {
     # the activation helper starts system services on demand; cig starts them with runit, and
     # packaging (root:root) clears its setuid bit, so it could never run: left out
     rm -f "$DEST/usr/libexec/dbus-daemon-launch-helper"
+    # nor does the bus offer services to start: asked for one that was not up yet (gdm's and sddm's scripts ask
+    # for elogind) it tried, pledge ended it, and every program on it began again
+    sed -i '/<standard_system_servicedirs\/>/d; /<servicehelper>/d' "$DEST/usr/share/dbus-1/system.conf"
+    ! grep -q 'servicedir\|<servicehelper' "$DEST/usr/share/dbus-1/system.conf" || die "dbus: system.conf still names services to start"
     cp -R "$PKGDIR/files/etc" "$DEST/"
 }
 post_install() {

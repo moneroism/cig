@@ -1,6 +1,6 @@
 #!/bin/sh
 # rc.init - system startup, started by sinit (PID 1)
-PATH=/usr/bin:/usr/sbin
+export PATH=/usr/bin:/usr/sbin   # exported: /etc/rc.local uses it too
 umask 022
 
 mountpoint -q /proc || mount -t proc     -o nosuid,nodev,noexec proc /proc
