@@ -195,9 +195,9 @@ ed_verify() {
 # gpgv_verify <file> <signature entry>: the upstream signature, checked on this device with
 # gpgv against the recipe's own keys (keys/<fingerprint>.gpg in the repository) and no
 # others: a detached signature of the file, or a signed checksum file (sums=) that lists it.
-# Returns 2 when it cannot be checked here: no gpgv yet (bootstrap), no keys=, a signed tag
-# (needs git: checked through the pinned sha256), or a checksum file that cannot be fetched
-# (offline: the pinned sha256 decides, and a source without one is refused by the caller).
+# Returns 2 when it cannot be checked here: no gpgv yet (bootstrap), no keys=, or a signed
+# tag (needs git): the pinned sha256 decides then. A signature or checksum file that cannot be
+# fetched ends the build: both have to match.
 # A failed check leaves nothing in $CIG_VAR/sources that the next run would use again
 # (sig_drop): the signature or checksum list always goes (a broken download, or an older list
 # under the same name), the source too unless it matched a pinned sha256 (<pinned>).
@@ -221,14 +221,14 @@ gpgv_verify() {   # gpgv_verify <file> <signature entry> [<pinned sha256>]
     case "$e" in
         sums=*)
             url=${e#sums=}; sigf="$CIG_VAR/sources/${url##*/}"
-            get_local "$sigf" || fetch "$url" "$sigf" 2>/dev/null || { rm -rf "$d"; return 2; }
+            get_local "$sigf" || fetch "$url" "$sigf" || { rm -rf "$d"; die "$name: the signed checksum list cannot be downloaded: $url"; }
             if head -c 15 "$sigf" | grep -q '^-----BEGIN PGP'; then
                 # inline-signed: gpgv writes the signed text (to stdout: a file name leaves a .part)
                 gpgv --homedir "$d" --keyring "$d/keyring.gpg" --status-fd 3 --output - "$sigf" \
                     3> "$d/status" > "$d/plain" 2>/dev/null || true
             else
                 # plain text with a detached <url>.asc
-                get_local "$sigf.asc" || fetch "$url.asc" "$sigf.asc" 2>/dev/null || { rm -rf "$d"; return 2; }
+                get_local "$sigf.asc" || fetch "$url.asc" "$sigf.asc" || { rm -rf "$d"; die "$name: the checksum list's signature cannot be downloaded: $url.asc"; }
                 gpgv --homedir "$d" --keyring "$d/keyring.gpg" --status-fd 3 "$sigf.asc" "$sigf" \
                     3> "$d/status" 2>/dev/null || true
                 cp "$sigf" "$d/plain"

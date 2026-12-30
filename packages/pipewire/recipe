@@ -7,7 +7,7 @@
 # BLAKE2 sums in Arch's PKGBUILDs for the same releases (checked 2026-11-03).
 name=pipewire
 version=1.6.12
-rel=2
+rel=3
 _wpver=0.5.19
 license="MIT AND LGPL-2.1-or-later"
 source="pipewire-$version.tar.gz::https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/$version/pipewire-$version.tar.gz

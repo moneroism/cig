@@ -12,6 +12,9 @@
 # a running PipeWire holds its lock file
 lock=$XDG_RUNTIME_DIR/pipewire-0.lock
 if [ -e "$lock" ] && ! flock -n "$lock" true; then exit 0; fi
+# two launchers at the same moment: one goes on. Its programs do not keep the lock (9>&-)
+exec 9>"$XDG_RUNTIME_DIR/pipewire-launcher.lock"
+flock -n 9 || exit 0
 exec >"$XDG_RUNTIME_DIR/pipewire.log" 2>&1
 
 pids=
@@ -21,14 +24,14 @@ stop() {
 }
 trap stop INT TERM HUP
 
-pipewire & pids=$!
+pipewire 9>&- & pids=$!
 # the session manager and the PulseAudio server connect to PipeWire: wait for its socket
 i=0
 while [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ] && [ $i -lt 50 ]; do
     sleep 0.1; i=$((i + 1))
 done
-wireplumber & pids="$pids $!"
-pipewire-pulse & pids="$pids $!"
+wireplumber 9>&- & pids="$pids $!"
+pipewire-pulse 9>&- & pids="$pids $!"
 
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then
     case $WAYLAND_DISPLAY in
@@ -36,7 +39,7 @@ if [ -n "${WAYLAND_DISPLAY:-}" ]; then
         *)  sock=$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ;;
     esac
     # sleep in the background and wait for it, so a TERM is handled at once
-    while [ -S "$sock" ]; do sleep 5 & wait $!; done
+    while [ -S "$sock" ]; do sleep 5 9>&- & wait $!; done
     stop
 fi
 wait
