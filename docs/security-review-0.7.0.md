@@ -28,15 +28,18 @@ None let somebody from outside in. The ones that mattered most:
 | `pledge` | its test suite: programs in a box, files, network, sockets, signals | 50 of 50 for boxes, the rest passes |
 | Packages, releases, sources, the pool's index | `test/trust/run.sh`: tampered, unsigned, wrongly signed, older ones | 38 of 38 refused |
 | Installer | 23 installs that are disturbed: `kill -9`, Ctrl-C, disk full, no network, damaged packages, next to Windows and another Linux | 23 of 23: nothing else on the disk changed |
+| Update and back | the released 0.6.1 updated in two steps with a signed test pool and release, kernel made on the computer, restarted; rolled back, restarted | works both ways, after the fix below |
 | Ports | `netstat` on dwl, GNOME, Plasma | only the DNS resolver, on this computer's own address |
 | Setuid files | the installed systems | `doas`; with Plasma also `unix_chkpwd` (its lock screen's password check) |
 
-## Found by the attacks, not by reading
+## Found by the tests, not by reading
 
 - **The system message bus died at every start with GNOME and Plasma.** The login services asked whether elogind was
   there; that question told the bus to start it, which `pledge` forbids, so the bus was ended and everything began
   again, up to 38 times. A normal user could have ended the bus the same way. The bus no longer offers services to
   start (runit starts them). GNOME's and Plasma's login screens now come 10 to 12 seconds after the start; Plasma's took about 45.
+- `smoke rollback` across a kernel update went back to the old packages, but the computer went on starting the new kernel,
+  whose modules were gone: no network. smoke now puts the kernel it goes back to in place by its name.
 - `libtasn1` deleted three of its programs on the installed system instead of leaving them out of the package.
 - `smoke audit` now notices a missing file of a package, and its quick check of a system with Plasma takes 15 seconds instead of 23 to 41.
 

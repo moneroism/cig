@@ -577,6 +577,28 @@ void placing_undo(void)
 	free(f);
 }
 
+/* the kernel among these files onto the EFI partition, by its name: the kernel's own setup does not know which
+ * of two to take (cig-kernel-install before 0.7.0 took the newest, the one the rollback is leaving) */
+static bool deploy_kernel(const struct strv *files)
+{
+	const char *in = "usr/lib/modules/";
+	bool ok = false;
+	if (*ROOT)
+		return true;
+	for (size_t i = 0; i < files->n && !ok; i++) {
+		const char *f = files->v[i], *end = starts_with(f, in) ? strchr(f + strlen(in), '/') : NULL;
+		if (!end || strcmp(end, "/vmlinuz"))
+			continue;
+		char *kver = xasprintf("%.*s", (int)(end - f - (long)strlen(in)), f + strlen(in));
+		char *argv[] = { "cig-kernel-install", kver, NULL };
+		ok = run(argv, -1) == 0;
+		free(kver);
+	}
+	if (!ok)
+		warn("linux: the kernel gone back to is not on the EFI partition");
+	return ok;
+}
+
 /* smoke rollback: an earlier build, whose folder was kept, becomes the installed one again */
 void restore_pkg(const char *name, const char *version, const char *reason_in, const char *depends,
                  const char *sha, const char *folder)
@@ -606,7 +628,7 @@ void restore_pkg(const char *name, const char *version, const char *reason_in, c
 	on_disk(D);
 	inv_put(name, version, reason, depends, sha, folder);
 	placing_set(name, NULL);
-	bool ok = post_install(name, D);
+	bool ok = strcmp(name, "linux") ? post_install(name, D) : deploy_kernel(&files);
 	if (prevD && strcmp(prevD, D))
 		replaced(name, prev, ok);
 	free_meta(&m);
