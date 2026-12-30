@@ -1,0 +1,3 @@
+blacklist
+# The PC beeper as a sound card: it can become the first one, and programs then have no sound.
+# The plain beeper (pcspkr) stays. Delete this file to load it again.

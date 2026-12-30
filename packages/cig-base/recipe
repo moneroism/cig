@@ -15,7 +15,7 @@ makedepends="make"
 
 # files the user may edit: kept on reinstall, new version saved as *.new
 config_files="etc/sysctl.conf etc/mdev.conf etc/profile etc/shells etc/issue
-    etc/wpa_supplicant/wpa_supplicant.conf etc/pledge/default etc/acpi/power-button"
+    etc/wpa_supplicant/wpa_supplicant.conf etc/pledge/default etc/acpi/power-button etc/modules/snd_pcsp"
 
 do_build() {
     rm -rf "$WORK/src"
