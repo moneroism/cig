@@ -1003,6 +1003,8 @@ void do_install(struct state *s)
 	if (!getenv("CIG_INSTALL_DEMO")) {
 		if (wants_network(s))
 			live_network(s);
+		else   /* all is on the medium: asking the pool for each package, without a network, takes minutes each */
+			setenv("CIG_POOL_URL", "", 1);
 		char *missing = base_missing(s);
 		if (missing)
 			fail(xasprintf("cig's package pool does not have %s, which this version needs: a test image, or a\n"
