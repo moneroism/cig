@@ -239,7 +239,9 @@ if [ "${CIG_MEDIA_PACKAGES:-}" = yes ]; then
     for r in "$REPO"/packages/*/recipe; do
         p=${r%/recipe}; p=${p##*/}
         case $p in linux|linux-firmware|chromium|gn|go|esbuild|typescript-go|nodejs*|rust|rust-bindgen) continue ;; esac
-        f=$("$CIGBUILD" pkgfile "$p" 2>/dev/null) && [ -f "$f" ] || { echo "    not there: $p"; continue; }
+        var=$DEV_VAR
+        case " $REPO_PKGS " in *" $p "*) var=$MEDIA_VAR ;; esac   # built above, only there
+        f=$(CIG_VAR=$var "$CIGBUILD" pkgfile "$p" 2>/dev/null) && [ -f "$f" ] || { echo "    not there: $p"; continue; }
         cp "$f" "$STAGE/var/cig/pkgs/"
         [ ! -f "$f.sha256" ] || cp "$f.sha256" "$STAGE/var/cig/pkgs/"
     done
