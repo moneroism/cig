@@ -350,6 +350,7 @@ bool musl_itself(const char *name)
 int audit_libraries(const char *only)
 {
 	int before = problems;
+	symbols_forget_links();
 	for (size_t i = 0; i < inv_count(); i++) {
 		const struct inv_ent *e = inv_at(i);
 		if (only && strcmp(only, e->name))
@@ -680,6 +681,7 @@ int audit(bool quick)
 	}
 
 	sv_free(&ign); sv_free(&usr);
+	map_free(&owner); map_free(&copypat); map_free(&folder);
 	free(ignf);
 	if (problems == 0) {
 		puts("audit: clean");

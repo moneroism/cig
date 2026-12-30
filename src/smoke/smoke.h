@@ -186,6 +186,7 @@ bool musl_itself(const char *name);
 
 /* symbols.c */
 void missing_symbols(const char *path, struct strv *out);
+void symbols_forget_links(void);
 
 /* apart.c: Alpine's desktop programs, with their own libraries in /usr/lib/alpine */
 const char *lib_folder(const char *path);

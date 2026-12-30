@@ -22,6 +22,7 @@ struct obj {
 	size_t len;
 	bool program;
 	const char **def;          /* defined names, a hash table */
+	uint32_t *defh;            /* and their hashes: most other names differ there already */
 	size_t cap;
 	const char **undef;        /* names it must find */
 	size_t nundef;
@@ -52,12 +53,13 @@ static size_t hash(const char *s)
 	return h;
 }
 
-static bool defines(const struct obj *o, const char *s)
+/* h: hash(s), worked out once for all libraries asked */
+static bool defines(const struct obj *o, const char *s, size_t h)
 {
 	if (!o->cap)
 		return false;
-	for (size_t i = hash(s) & (o->cap - 1); o->def[i]; i = (i + 1) & (o->cap - 1))
-		if (!strcmp(o->def[i], s))
+	for (size_t i = h & (o->cap - 1); o->def[i]; i = (i + 1) & (o->cap - 1))
+		if (o->defh[i] == (uint32_t)h && !strcmp(o->def[i], s))
 			return true;
 	return false;
 }
@@ -124,6 +126,7 @@ static bool read_symbols(struct obj *o)
 			o->cap *= 2;
 		o->def = xmalloc(o->cap * sizeof(*o->def));
 		memset(o->def, 0, o->cap * sizeof(*o->def));
+		o->defh = xmalloc(o->cap * sizeof(*o->defh));
 		o->undef = xmalloc((n + 1) * sizeof(*o->undef));
 		for (size_t k = 1; k < n; k++) {
 			Elf64_Sym s;
@@ -138,10 +141,11 @@ static bool read_symbols(struct obj *o)
 					o->undef[o->nundef++] = name;
 				continue;
 			}
-			size_t j = hash(name) & (o->cap - 1);
+			size_t h = hash(name), j = h & (o->cap - 1);
 			while (o->def[j])
 				j = (j + 1) & (o->cap - 1);
 			o->def[j] = name;
+			o->defh[j] = (uint32_t)h;
 		}
 		read_copies(o, &eh, i, &sh, &st);
 		return true;
@@ -153,7 +157,7 @@ static void obj_free(struct obj *o)
 {
 	if (o->map)
 		munmap((void *)o->map, o->len);
-	free(o->path); free(o->def); free(o->undef); free(o->copies); free(o->all); free(o->open);
+	free(o->path); free(o->def); free(o->defh); free(o->undef); free(o->copies); free(o->all); free(o->open);
 	sv_free(&o->need); sv_free(&o->runpath);
 	free(o);
 }
@@ -183,13 +187,36 @@ static struct obj *obj_read(const char *path)
 	return o;
 }
 
+/* the links followed so far: every program asks for the same libraries again. A hash table; full, it
+ * takes no more. Links change between two checks (an update): each check starts anew */
+#define SEEN 16384
+static struct { char *in; struct obj *lib; } *seen;
+static size_t nseen;
+
+void symbols_forget_links(void)
+{
+	for (size_t i = 0; seen && i < SEEN; i++)
+		free(seen[i].in);
+	free(seen);
+	seen = NULL;
+	nseen = 0;
+}
+
+static size_t seen_at(const char *in)
+{
+	size_t i = hash(in) & (SEEN - 1);
+	while (seen[i].in && strcmp(seen[i].in, in))
+		i = (i + 1) & (SEEN - 1);
+	return i;
+}
+
 /* the library name, needed by o in the program top: from its RUNPATH, the program's, /usr/lib
  * (or Alpine's folder) */
 static struct obj *library(const struct obj *o, const struct obj *top, const char *name)
 {
-	char *at = musl_itself(name) ? root_resolve("/usr/lib/libc.so") : NULL;
+	char *at = NULL, *plain = musl_itself(name) ? xstrdup("/usr/lib/libc.so") : NULL;
 	const struct obj *who[] = { o, top };
-	for (size_t w = 0; w < 2 && !at; w++)
+	for (size_t w = 0; w < 2 && !at && !plain; w++)
 		for (size_t r = 0; r < who[w]->runpath.n && !at; r++) {
 			const char *d = who[w]->runpath.v[r];
 			char *dir = starts_with(d, "$ORIGIN")
@@ -201,43 +228,65 @@ static struct obj *library(const struct obj *o, const struct obj *top, const cha
 				at = root_resolve(in);
 			free(in); free(dir);
 		}
-	if (!at && strstr(o->path, "/lib/alpine/")) {   /* next to it (Mozilla's programs) */
+	if (!at && !plain && strstr(o->path, "/lib/alpine/")) {   /* next to it (Mozilla's programs) */
 		char *dir = dir_name(o->path), *in = xasprintf("%s/%s", dir, name);
 		at = root_resolve(in);
 		free(in); free(dir);
 	}
 	if (!at) {
-		char *in = *name == '/' ? xstrdup(name) : xasprintf("%s/%s", lib_folder(top->path), name);
-		at = root_resolve(in);
-		free(in);
-	}
-	if (!at)
-		return NULL;
-	for (size_t i = 0; i < nlibs; i++)
-		if (!strcmp(libs[i]->path, at)) {
-			free(at);
-			return libs[i];
+		if (!plain)
+			plain = *name == '/' ? xstrdup(name) : xasprintf("%s/%s", lib_folder(top->path), name);
+		if (!seen) {
+			seen = xmalloc(SEEN * sizeof(*seen));
+			memset(seen, 0, SEEN * sizeof(*seen));
 		}
-	libs = xrealloc(libs, (nlibs + 1) * sizeof(*libs));
-	libs[nlibs] = obj_read(at);
+		size_t i = seen_at(plain);
+		if (seen[i].in) {
+			free(plain);
+			return seen[i].lib;
+		}
+		at = root_resolve(plain);
+	}
+	if (!at) {
+		free(plain);
+		return NULL;
+	}
+	struct obj *lib = NULL;
+	for (size_t i = 0; i < nlibs && !lib; i++)
+		if (!strcmp(libs[i]->path, at))
+			lib = libs[i];
+	if (!lib) {
+		libs = xrealloc(libs, (nlibs + 1) * sizeof(*libs));
+		lib = libs[nlibs++] = obj_read(at);
+	}
+	if (plain && nseen < SEEN / 2) {
+		size_t i = seen_at(plain);
+		seen[i].in = plain;
+		seen[i].lib = lib;
+		nseen++;
+	} else {
+		free(plain);
+	}
 	free(at);
-	return libs[nlibs++];
+	return lib;
 }
 
 /* does anything loaded with o, from the first-th on, define s? musl also takes open64 and the like
  * for open (programs built for its older versions) */
 static bool found_in(const struct obj *o, const char *s, size_t first)
 {
+	size_t h = hash(s);
 	for (size_t j = first; j < o->nall; j++)
-		if (defines(o->all[j], s))
+		if (defines(o->all[j], s, h))
 			return true;
 	size_t n = strlen(s);
 	if (n < 3 || strcmp(s + n - 2, "64"))
 		return false;
 	char *plain = xasprintf("%.*s", (int)n - 2, s);
 	bool found = false;
+	h = hash(plain);
 	for (size_t j = first; j < o->nall && !found; j++)
-		found = ends_with(o->all[j]->path, "/libc.so") && defines(o->all[j], plain);
+		found = ends_with(o->all[j]->path, "/libc.so") && defines(o->all[j], plain, h);
 	free(plain);
 	return found;
 }
