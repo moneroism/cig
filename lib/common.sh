@@ -51,6 +51,10 @@ recipe_path() {
 
 load_recipe() {
     local f; f=$(recipe_path "$1")
+    # one written by hand as root is root's alone (umask 027), and the build runs as _cigbuild
+    if [ ! -f "$f" ] && [ -d "$CIG_VAR/local" ] && { [ ! -x "$CIG_VAR/local/packages" ] || [ -d "$CIG_VAR/local/packages/$1" ]; }; then
+        die "no readable recipe for $1; one of your own: chmod -R a+rX $CIG_VAR/local"
+    fi
     [ -f "$f" ] || die "no recipe: packages/$1/recipe"
     # reset everything a recipe may set
     name= version= rel=1 license= source= signature= sha256= depends= makedepends= style=
