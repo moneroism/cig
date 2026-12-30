@@ -408,7 +408,7 @@ def _(t):
     t.pick("Yes")
     t.see("20 to 20")
     t.enter("20")          # no swap question: nothing is left for it
-    t.no("Room on the disk")
+    t.no("Choose the type of swap")
     use(t)
     in_menu_shows(t, "Disk", DISK[22], "/ 20G", "/home 1.5G")
     t.open("Disk")
@@ -1153,7 +1153,7 @@ def _(t):
     t.pick("A file")
     t.see("no room for a swap file")
     t.key("enter")
-    t.see("Room on the disk")
+    t.see("Choose the type of swap")
 
 
 @case("by hand: a folder for data: only allowed places, no place twice")

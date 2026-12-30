@@ -422,7 +422,7 @@ static bool ask_swap(struct state *s, unsigned max, unsigned max_file)
 	}
 	int k;
 	for (;;) {
-		k = ui_menu("Swap", "Room on the disk for what does not fit into RAM (it is not encrypted):", kinds, NULL, 3, &sel);
+		k = ui_menu("Swap", "Choose the type of swap (not encrypted):", kinds, NULL, 3, &sel);
 		if (k < 0)
 			return false;
 		if (!k || (k == 1 ? max_file : max))
