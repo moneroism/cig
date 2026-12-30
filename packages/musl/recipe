@@ -2,7 +2,7 @@
 name=musl
 version=1.2.6
 upstream="https://musl.libc.org/releases.html"
-rel=5
+rel=6
 license="MIT"
 source="https://musl.libc.org/releases/musl-$version.tar.gz"
 signature="https://musl.libc.org/releases/musl-$version.tar.gz.asc"
@@ -17,7 +17,8 @@ keep_static=1   # libm.a, libpthread.a ... are stubs that -lm, -lpthread need
 # files/security: fixes made after this release (musl's own commits, as Alpine carries them);
 # drop them when a release has them. scripts/check-cves.sh compares with Alpine's list.
 #   CVE-2026-40200 qsort writes past its working array, CVE-2026-107891 regcomp integer overflows,
-#   CVE-2026-6042 iconv gb18030: a second per character; popen-toctou: closing other pipes
+#   CVE-2026-6042 iconv gb18030: a second per character; popen-toctou: closing other pipes;
+#   OVE-20261229-0001 getifaddrs believed netlink messages of other programs, not only the kernel's
 do_build() {
     local p
     for p in "$PKGDIR"/files/security/*.patch; do patch -p1 < "$p"; done
