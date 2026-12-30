@@ -1495,7 +1495,7 @@ int main(int argc, char **argv)
 		v[1] = *s.user ? xasprintf("host %s, user %s, root %s", s.host, s.user, s.root_lock ? "locked" : "with password")
 		               : xstrdup("not set");
 		v[2] = xstrdup(s.zone);
-		v[3] = s.alpine && *s.alpine ? xasprintf("%s; Alpine:%s", pk, s.alpine) : xstrdup(pk);
+		v[3] = s.alpine && *s.alpine ? xasprintf("Alpine:%s; %s", s.alpine, pk) : xstrdup(pk);
 		free(pk);
 		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
