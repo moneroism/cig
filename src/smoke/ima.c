@@ -185,31 +185,13 @@ static void load_key(void)
 	free(cp);
 }
 
-static bool hash_file(const char *p, unsigned char md[32])
-{
-	int fd = open(p, O_RDONLY | O_CLOEXEC);
-	if (fd < 0)
-		return false;
-	EVP_MD_CTX *c = EVP_MD_CTX_new();
-	unsigned char b[65536];
-	ssize_t n;
-	unsigned int l = 0;
-	bool ok = c && EVP_DigestInit_ex(c, EVP_sha256(), NULL) == 1;
-	while (ok && (n = read(fd, b, sizeof(b))) > 0)
-		ok = EVP_DigestUpdate(c, b, (size_t)n) == 1;
-	ok = ok && n == 0 && EVP_DigestFinal_ex(c, md, &l) == 1 && l == 32;
-	EVP_MD_CTX_free(c);
-	close(fd);
-	return ok;
-}
-
 void ima_sign(const char *path)
 {
 	unsigned char md[32], sig[9 + 1024];
 	size_t sl = sizeof(sig) - 9;
 	load_key();
 	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(key, NULL);
-	if (!hash_file(path, md) || !ctx || EVP_PKEY_sign_init(ctx) <= 0 ||
+	if (!sha256_raw(path, md) || !ctx || EVP_PKEY_sign_init(ctx) <= 0 ||
 	    EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_PADDING) <= 0 ||
 	    EVP_PKEY_CTX_set_signature_md(ctx, EVP_sha256()) <= 0 || EVP_PKEY_sign(ctx, sig + 9, &sl, md, 32) <= 0)
 		die("Layer 3: cannot sign %s", path);

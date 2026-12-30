@@ -70,6 +70,7 @@ bool matches_any(const char *p, const char *globs);  /* p matches g or g/... */
 
 /* sha256.c */
 bool sha256_file(const char *path, char hex[65]);
+bool sha256_raw(const char *path, unsigned char md[32]);
 void sha256_hex(const void *data, size_t len, char hex[65]);
 
 /* inventory.c: one line per package
@@ -102,6 +103,10 @@ void install_pkg(const char *name, const char *reason);
 void restore_pkg(const char *name, const char *version, const char *reason, const char *depends,
                  const char *sha, const char *folder);   /* smoke rollback */
 bool has_file_list(const struct inv_ent *e);
+char *placing(const char *name);
+void placing_undo(void);
+void drop_stale(const char *name);
+void drop_folder(const char *name, const char *folder);
 const struct strv *installs_under_way(void);
 char *pkgfile_of(const char *name, bool build);
 char *link_owner(const char *path);
@@ -116,6 +121,7 @@ void pending_end(void);
 void pending_forget(void);
 bool pending_rollback(void);
 bool pending_update(void);
+bool pending_any(void);
 void pending_nothing_to_do(const char *what);
 
 /* rollback.c: undo the last update (optional: rollback=yes in /etc/smoke/smoke.conf) */
@@ -150,6 +156,7 @@ char *taken_by(const char *a, const struct strv *files);
 char *taken_by_installed(const char *a);
 char *depends_renamed(const char *list, const char *a, const char *b);
 void take_over(const char *name);
+void take_over_all(void);
 
 /* plan.c: worked out from the recipes before anything changes */
 void plan_load(const struct strv *names, bool makedeps);

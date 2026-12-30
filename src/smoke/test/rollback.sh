@@ -116,5 +116,38 @@ s rollback -y; st=$?
 ok "going back keeps the library for the older program" '[ $st = 0 ] && [ "$(ver alpine-f) $(ver q)" = "1-1 1-1" ] && [ "$(have)" = "alpine-f q z9" ] && [ -e "$R/usr/pkg/z9" ] && grep -q "^alpine-f 1-1 [^ ]* z9 " "$R/usr/pkg/INVENTORY"'
 ok "and clean" clean
 
+# the kernel is not in the pool: made on this computer at the end of an update, it goes back like the rest
+new; on; pkg linux 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k"'; pkg o; s add -p -y linux; s add -p -y o; before=$(snap)
+pkg linux version=2 nopool=1 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k"'; pkg o version=2; s update -p -y; st=$?
+ok "a kernel made here: the one before it is kept" '[ $st = 0 ] && [ "$(ver linux)" = 2-1 ] && [ "$(builds linux)" = 2 ] && [ -L "$R/usr/lib/modules/1" ]'
+s rollback -y; st=$?
+ok "and goes back" '[ $st = 0 ] && [ "$(ver linux) $(ver o)" = "1-1 1-1" ] && [ "$(snap)" = "$before" ]'
+
+# cut off while a package's links were being switched: the inventory still has the old build
+new; on; pkg a 'files="usr/share/a usr/share/a1"'; pkg o; s add -p -y a; s add -p -y o; before=$(snap); cp "$R/usr/pkg/INVENTORY" "$T/inv"; cp "$R/usr/pkg/INVENTORY.sha256" "$T/inv.sum"; cp "$R/usr/pkg/INVENTORY.sealed" "$T/inv.sealed"
+pkg a version=2 'files="usr/share/a usr/share/a2"' 'depends="n"'; pkg n; s update -p -y
+new2=$(basename "$(ls -d "$R"/usr/pkg/a/2-1-*)")
+cp "$T/inv" "$R/usr/pkg/INVENTORY"; cp "$T/inv.sum" "$R/usr/pkg/INVENTORY.sha256"; cp "$T/inv.sealed" "$R/usr/pkg/INVENTORY.sealed"
+printf 'smoke update\na\no\n' > "$R/usr/pkg/PENDING"; printf 'a %s\nn %s\n' "$new2" "$(ls "$R/usr/pkg/n")" > "$R/usr/pkg/PLACING"
+s rollback -y; st=$?
+ok "cut off between two links: rollback puts the old ones back" '[ $st = 0 ] && [ "$(says a)" = "a 1" ] && [ "$(snap)" = "$before" ] && [ ! -e "$R/usr/pkg/PLACING" ]'
+ok "and nothing is left of the new one" 'clean && [ "$(builds a) $(builds n)" = "1 0" ]'
+
+# the kept build lost its file list
+new; on; pkg a; s add -p -y a; pkg a version=2; s update -p -y; f=$(ls -d "$R"/usr/pkg/a/1-1-*); : > "$f/.meta/FILES"; now=$(snap)
+s rollback -y; st=$?
+ok "a kept build without its file list: refused, nothing changes" '[ $st != 0 ] && [ "$(snap)" = "$now" ] && [ "$(says a)" = "a 2" ]'
+
+# the inventory was written, a power cut came before its checksum; and a change that is not smoke's
+new; pkg a; s add -p -y a; cp "$R/usr/pkg/INVENTORY" "$T/inv"; pkg b; cp "$R/usr/pkg/INVENTORY.sha256" "$T/inv.sum"; s add -p -y b
+cp "$T/inv.sum" "$R/usr/pkg/INVENTORY.sha256"; cp "$R/usr/pkg/INVENTORY" "$R/usr/pkg/INVENTORY.next"; pkg c; s add -p -y c; st=$?
+ok "an inventory without its checksum yet: smoke goes on" '[ $st = 0 ] && [ "$(have)" = "a b c" ] && [ ! -e "$R/usr/pkg/INVENTORY.next" ]'
+echo "# x" >> "$R/usr/pkg/INVENTORY"; pkg d; s add -p -y d; st=$?
+ok "one changed by hand is still refused" '[ $st != 0 ] && [ "$(have)" = "a b c" ]'
+
+# a program whose link is gone
+new; pkg a 'files="usr/bin/a usr/share/a"'; s add -p -y a; rm "$R/usr/bin/a"; s audit
+ok "the audit names a file that is missing in /usr" 'grep -q "/usr/bin/a.*missing" "$T/out"'
+
 echo "$((count - fails)) of $count passed"
 [ $fails = 0 ]

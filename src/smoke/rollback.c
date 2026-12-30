@@ -102,7 +102,7 @@ bool rollback_on(void)
 }
 
 /* an old build's folder, and the whole-folder links into it (the modules of the kernel before) */
-static void drop_folder(const char *name, const char *folder)
+void drop_folder(const char *name, const char *folder)
 {
 	char *into = xasprintf("/usr/pkg/%s/%s/", name, folder), *D = xasprintf("%s%s", ROOT, into);
 	char *lp = xasprintf("%s.meta/LAYOUT", D), *ff = xasprintf("%s.meta/FILES", D), *layout = read_file(lp);
@@ -315,9 +315,10 @@ bool rollback(bool yes)
 	for (size_t i = 0; i < old.n; i++) {
 		char *n = field(old.v[i], 0), *d = field(old.v[i], 5);
 		const struct inv_ent *e = inv_get(n);
-		if (e && strcmp(e->folder, d))
+		char *half = placing(n);   /* cut off between its links: they may lead into either build */
+		if (e && (strcmp(e->folder, d) || half))
 			sv_push(&back, old.v[i]);
-		free(n); free(d);
+		free(n); free(d); free(half);
 	}
 	for (size_t i = 0; i < added.n; i++) {
 		const struct inv_ent *e = inv_get(added.v[i]);
@@ -349,7 +350,9 @@ bool rollback(bool yes)
 		struct strv w = { 0 }, files = { 0 }, deps = { 0 };
 		sv_words(&w, back.v[i]);
 		char *D = xasprintf("%s/%s/%s", PKGROOT, w.v[0], w.v[5]), *ff = xasprintf("%s/.meta/FILES", D);
-		if (!is_real_dir(D) || !intact(D)) {
+		const struct inv_ent kept = { .name = w.v[0], .folder = w.v[5] };
+		char *lp = xasprintf("%s/.meta/LAYOUT", D);
+		if (!is_real_dir(D) || !is_file(lp) || !has_file_list(&kept) || !intact(D)) {
 			warn("%s %s: its old files are not all there", w.v[0], w.v[1]);
 			bad = true;
 		}
@@ -370,7 +373,7 @@ bool rollback(bool yes)
 			free(at); free(o);
 		}
 		sv_free(&w); sv_free(&files); sv_free(&deps);
-		free(D); free(ff);
+		free(D); free(ff); free(lp);
 	}
 	if (bad)
 		die("this update cannot be undone as a whole (above): nothing changed");
@@ -409,6 +412,7 @@ bool rollback(bool yes)
 	}
 	for (size_t i = gone.n; i-- > 0; )
 		remove_pkg(gone.v[i], true);
+	placing_undo();
 	unlink(f);
 	if (is_file(p) && rename(p, f) != 0)   /* it had failed: the one before can be undone again */
 		die("cannot rename %s", p);

@@ -617,6 +617,29 @@ int audit(bool quick)
 		free(full);
 	}
 
+	/* the other way round: what a package has in /usr is there (a folder that is one link: that link) */
+	for (size_t i = 0; i < inv_count(); i++) {
+		const struct inv_ent *e = inv_at(i);
+		char *meta = xasprintf("%s/%s/%s/.meta", PKGROOT, e->name, e->folder);
+		char *ff = xasprintf("%s/FILES", meta), *lp = xasprintf("%s/LAYOUT", meta), *layout = read_file(lp);
+		char *globs = layout ? meta_field(layout, "link_dirs") : NULL, *last = NULL;
+		struct strv files = { 0 };
+		read_lines(ff, &files);
+		for (size_t j = 0; j < files.n; j++) {
+			if (!starts_with(files.v[j], "usr/"))
+				continue;
+			char *top = globs && *globs ? link_dir_top(files.v[j], globs) : NULL;
+			char *p = xasprintf("/%s", top ? top : files.v[j]), *full = xasprintf("%s%s", ROOT, p);
+			if (!(last && !strcmp(last, p)) && !exists(full) && !is_link(full) && !sv_has(&ign, p))
+				flag("%s: missing (it belongs to %s; smoke add %s puts it back)", p, e->name, e->name);
+			free(last);
+			last = p;
+			free(top); free(full);
+		}
+		sv_free(&files);
+		free(last); free(meta); free(ff); free(lp); free(layout); free(globs);
+	}
+
 	puts("-- libraries");
 	audit_libraries(NULL);
 

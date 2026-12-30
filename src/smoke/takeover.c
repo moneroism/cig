@@ -174,3 +174,15 @@ void take_over(const char *name)
 	}
 	sv_free(&gone);
 }
+
+/* a command that did not finish may have been cut off in the middle of it: gone on with for every package */
+void take_over_all(void)
+{
+	struct strv names = { 0 };
+	for (size_t i = 0; i < inv_count(); i++)
+		if (!starts_with(inv_at(i)->name, "alpine-"))
+			sv_push(&names, inv_at(i)->name);
+	for (size_t i = 0; i < names.n; i++)
+		take_over(names.v[i]);
+	sv_free(&names);
+}

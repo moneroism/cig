@@ -131,6 +131,15 @@ void pending_forget(void)
 	file = NULL;
 }
 
+/* did any command not finish? */
+bool pending_any(void)
+{
+	char *f = xasprintf("%s/PENDING", PKGROOT);
+	bool yes = exists(f);
+	free(f);
+	return yes;
+}
+
 /* is there an update that did not finish? */
 bool pending_update(void)
 {

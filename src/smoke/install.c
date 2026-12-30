@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* install.c - unpack a package into its own folder and link it into the system */
+#define _GNU_SOURCE   /* syncfs */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -331,6 +332,59 @@ const struct strv *installs_under_way(void)
 	return &active;
 }
 
+/* /usr/pkg/PLACING: the packages (with the folder of the new build) whose links are being switched.
+ * The inventory names the build before until all of them are: after a power cut in between it is
+ * this file that says so. placing: that folder, NULL: none */
+char *placing(const char *name)
+{
+	char *f = xasprintf("%s/PLACING", PKGROOT), *folder = NULL;
+	struct strv l = { 0 };
+	read_lines(f, &l);
+	for (size_t i = 0; i < l.n && !folder; i++) {
+		struct strv w = { 0 };
+		sv_words(&w, l.v[i]);
+		if (w.n == 2 && !strcmp(w.v[0], name) && w.v[1][0] != '.' && !strchr(w.v[1], '/'))
+			folder = xstrdup(w.v[1]);
+		sv_free(&w);
+	}
+	sv_free(&l);
+	free(f);
+	return folder;
+}
+
+/* folder NULL: all its links are switched */
+static void placing_set(const char *name, const char *folder)
+{
+	char *f = xasprintf("%s/PLACING", PKGROOT), *out = folder ? xasprintf("%s %s\n", name, folder) : xstrdup("");
+	struct strv l = { 0 };
+	read_lines(f, &l);
+	for (size_t i = 0; i < l.n; i++) {
+		size_t n = strlen(name);
+		if (!strncmp(l.v[i], name, n) && l.v[i][n] == ' ')
+			continue;
+		char *t = xasprintf("%s%s\n", out, l.v[i]);
+		free(out);
+		out = t;
+	}
+	if (*out)
+		write_file(f, out);
+	else
+		unlink(f);
+	sv_free(&l);
+	free(f); free(out);
+}
+
+/* everything written so far is on the disk. For another root (the installer) that comes at the end */
+static void on_disk(const char *dir)
+{
+	int fd = *ROOT ? -1 : open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	if (syncfs(fd) != 0)
+		die("cannot write %s to the disk: %s", dir, strerror(errno));
+	close(fd);
+}
+
 /* the package folder D becomes the installed build: its links and its files outside /usr, then what
  * only the build before it (prevD, NULL: none) had goes */
 static void place(const char *name, const char *D, const struct meta *m, const struct strv *files, const char *prevD)
@@ -405,7 +459,6 @@ static void place(const char *name, const char *D, const struct meta *m, const s
 		struct meta om = { 0 };
 		char *of = xasprintf("%s/.meta/FILES", prevD);
 		char *lp = xasprintf("%s/.meta/LAYOUT", prevD), *layout = read_file(lp);
-		bool kept = rollback_keeps(name, strrchr(prevD, '/') + 1);
 		char *into = xasprintf("%s/", prevD + strlen(ROOT));   /* what its links start with */
 		if (layout)
 			parse_assignments(layout, &om, NULL);
@@ -417,12 +470,12 @@ static void place(const char *name, const char *D, const struct meta *m, const s
 			char *dst = xasprintf("%s/%s", ROOT, p);
 			if (starts_with(p, "usr/")) {
 				/* below one of its link_dirs the link is the folder itself: it goes if it
-				 * still points into the old build (the modules of the kernel before; kept for
-				 * smoke rollback they stay, so that kernel still works from the boot menu) */
+				 * still points into the old build. Not the modules of the kernel before: they
+				 * go with its folder (drop_folder), once the new kernel is where it starts */
 				char *top = om.linkdirs ? link_dir_top(p, om.linkdirs) : NULL;
 				if (top) {
 					char *tdst = xasprintf("%s/%s", ROOT, top), *t = read_link(tdst);
-					if (t && starts_with(t, into) && !(kept && starts_with(top, "usr/lib/modules/")))
+					if (t && starts_with(t, into) && !starts_with(top, "usr/lib/modules/"))
 						unlink(tdst);
 					free(tdst); free(t);
 				} else if (owned_by(dst, name)) {
@@ -448,17 +501,80 @@ static void place(const char *name, const char *D, const struct meta *m, const s
 	sv_free(&done_dirs);
 }
 
-static void post_install(const char *name, const char *D)
+/* true: done, or there is nothing to do here */
+static bool post_install(const char *name, const char *D)
 {
+	bool ok = true;
 	if (*ROOT)
-		return;
+		return ok;
 	char *inst = xasprintf("%s/.meta/INSTALL", D);
 	if (is_file(inst)) {
 		char *argv[] = { "bash", "-c", ". \"$0\"; post_install", inst, NULL };
-		if (run(argv, -1) != 0)
+		ok = run(argv, -1) == 0;
+		if (!ok)
 			warn("%s: post_install failed", name);
 	}
 	free(inst);
+	return ok;
+}
+
+/* the builds of a package that are neither installed nor kept for smoke rollback */
+void drop_stale(const char *name)
+{
+	const struct inv_ent *e = inv_get(name);
+	char *pd = xasprintf("%s/%s", PKGROOT, name);
+	DIR *d = e ? opendir(pd) : NULL;
+	struct dirent *de;
+	struct strv old = { 0 };
+	while (d && (de = readdir(d)))
+		if (de->d_name[0] != '.' && strcmp(de->d_name, e->folder) && !rollback_keeps(name, de->d_name))
+			sv_push(&old, de->d_name);
+	if (d)
+		closedir(d);
+	for (size_t i = 0; i < old.n; i++)
+		drop_folder(name, old.v[i]);
+	sv_free(&old);
+	free(pd);
+}
+
+/* the build before goes, after the new one's post_install. A kernel that did not get onto the EFI
+ * partition: the one before still starts, and needs its modules (smoke hooks linux tries again) */
+static void replaced(const char *name, const char *folder, bool ok)
+{
+	if (!ok && !strcmp(name, "linux")) {
+		warn("this computer still starts the kernel before this one: its modules stay. Make room on the EFI partition "
+		     "(or connect it), then: smoke hooks linux");
+		return;
+	}
+	if (!strcmp(name, "linux"))
+		drop_stale(name);
+	else if (!rollback_keeps(name, folder))
+		drop_folder(name, folder);
+}
+
+/* new packages whose links an update that was cut off had begun to make: undone */
+void placing_undo(void)
+{
+	char *f = xasprintf("%s/PLACING", PKGROOT);
+	struct strv l = { 0 }, none = { 0 };
+	struct meta m = { .config = (char *)"", .linkdirs = (char *)"", .copy = (char *)"" };
+	read_lines(f, &l);
+	for (size_t i = 0; i < l.n; i++) {
+		struct strv w = { 0 };
+		sv_words(&w, l.v[i]);
+		char *folder = w.n == 2 && valid_name(w.v[0]) && !inv_get(w.v[0]) ? placing(w.v[0]) : NULL;
+		if (folder) {
+			char *no = xasprintf("%s/%s/-", PKGROOT, w.v[0]), *D = xasprintf("%s/%s/%s", PKGROOT, w.v[0], folder);
+			place(w.v[0], no, &m, &none, D);
+			drop_folder(w.v[0], folder);
+			free(no); free(D);
+		}
+		free(folder);
+		sv_free(&w);
+	}
+	unlink(f);
+	sv_free(&l);
+	free(f);
 }
 
 /* smoke rollback: an earlier build, whose folder was kept, becomes the installed one again */
@@ -467,7 +583,8 @@ void restore_pkg(const char *name, const char *version, const char *reason_in, c
 {
 	const struct inv_ent *e = inv_get(name);
 	char *D = xasprintf("%s/%s/%s", PKGROOT, name, folder);
-	char *prevD = e ? xasprintf("%s/%s/%s", PKGROOT, name, e->folder) : NULL;
+	char *half = placing(name), *prev = half ? half : e ? xstrdup(e->folder) : NULL;
+	char *prevD = prev ? xasprintf("%s/%s/%s", PKGROOT, name, prev) : NULL;
 	char *reason = xstrdup(e && !strcmp(e->reason, "explicit") ? "explicit" : reason_in);
 	char *ff = xasprintf("%s/.meta/FILES", D), *lp = xasprintf("%s/.meta/LAYOUT", D), *layout = read_file(lp);
 	struct strv files = { 0 };
@@ -486,13 +603,15 @@ void restore_pkg(const char *name, const char *version, const char *reason_in, c
 			die("%s: unsafe path: %s", ff, files.v[i]);
 	info("%s: back to %s", name, version);
 	place(name, D, &m, &files, prevD);
+	on_disk(D);
 	inv_put(name, version, reason, depends, sha, folder);
-	if (prevD && strcmp(prevD, D) && !rollback_keeps(name, strrchr(prevD, '/') + 1))
-		rm_rf(prevD);
-	post_install(name, D);
+	placing_set(name, NULL);
+	bool ok = post_install(name, D);
+	if (prevD && strcmp(prevD, D))
+		replaced(name, prev, ok);
 	free_meta(&m);
 	sv_free(&files);
-	free(D); free(prevD); free(reason); free(ff); free(lp); free(layout);
+	free(D); free(prevD); free(prev); free(reason); free(ff); free(lp); free(layout);
 }
 
 void install_pkg(const char *name, const char *reason_in)
@@ -522,7 +641,8 @@ void install_pkg(const char *name, const char *reason_in)
 	f = pkgfile_of(name, true);
 	if (!sha256_file(f, hex))
 		die("cannot read %s", f);
-	if ((e = inv_get(name)) && !strcmp(e->sha, hex) && has_file_list(e)) {
+	char *half = placing(name);
+	if (!half && (e = inv_get(name)) && !strcmp(e->sha, hex) && has_file_list(e)) {
 		if (!strcmp(reason, "explicit") && strcmp(e->reason, "explicit")) {
 			char *v = xstrdup(e->version), *d = xstrdup(e->depends), *fo = xstrdup(e->folder);
 			inv_put(name, v, "explicit", d, hex, fo);
@@ -533,6 +653,7 @@ void install_pkg(const char *name, const char *reason_in)
 		free(f); free(reason);
 		return;
 	}
+	free(half);
 	char *by = taken_by_installed(name);
 	if (by) {
 		info("%s: not needed, %s has its libraries", name, by);
@@ -635,6 +756,8 @@ void install_pkg(const char *name, const char *reason_in)
 		/* the same build again (its file list was lost, or a power cut came before the
 		 * inventory): the links may lead into this folder already, musl's loader among them,
 		 * so the two folders change places in one step */
+		/* on the disk before anything leads to it: a power cut would leave empty files */
+		on_disk(Dpart);
 		if (is_real_dir(D) && syscall(SYS_renameat2, AT_FDCWD, Dpart, AT_FDCWD, D, 2 /* RENAME_EXCHANGE */) == 0)
 			rm_rf(Dpart);
 		else if (is_real_dir(D))
@@ -644,20 +767,23 @@ void install_pkg(const char *name, const char *reason_in)
 		free(root); free(usr);
 	}
 
+	placing_set(name, id);
 	place(name, D, &m, &files, prevD);
+	on_disk(D);
 
 	{
 		char *d = join_depends(m.depends);
 		inv_put(name, m.version, reason, d, hex, id);
 		free(d);
 	}
+	placing_set(name, NULL);
 	take_over(name);
-	/* only now: until here the inventory names the previous folder and its file list */
-	if (prevD && strcmp(prevD, D) && !rollback_keeps(name, strrchr(prevD, '/') + 1))
-		rm_rf(prevD);
 	rm_rf(tmp);
 
-	post_install(name, D);
+	bool ok = post_install(name, D);
+	/* only now: until here the inventory names the previous folder and its file list */
+	if (prevD && strcmp(prevD, D))
+		replaced(name, strrchr(prevD, '/') + 1, ok);
 	info("%s %s: installed (%s)", name, m.version, reason);
 
 	free_meta(&m);

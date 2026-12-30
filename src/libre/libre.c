@@ -493,7 +493,7 @@ char *libre_report(const struct libre *l)
 	if (nn - sug > 0)
 		bprintf(&b, "  Non-free firmware without a free replacement can be left out on the firmware\n"
 		            "  screen; its device then may not work.\n");
-	else if (!sug)
+	else if (!sug && !nu)
 		bprintf(&b, "  none: everything counted is free software\n");
 
 	bprintf(&b, "\nOutside cig and not counted: the UEFI firmware, Intel ME / AMD PSP, firmware\n"

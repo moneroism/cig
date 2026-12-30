@@ -69,6 +69,16 @@ static bool order(int num, int after, bool in)
 	return efi_write("BootOrder", out, k);
 }
 
+static bool in_order(int num)
+{
+	unsigned char o[516];
+	size_t n = efi_read("BootOrder", o, sizeof(o));
+	for (size_t i = 4; i + 1 < n; i += 2)
+		if ((o[i] | o[i + 1] << 8) == num)
+			return true;
+	return false;
+}
+
 /* the firmware's variables can be read and written (mounted here when they are not: *mounted) */
 static bool efivars_on(bool *mounted)
 {
@@ -119,7 +129,7 @@ bool boot_entry(const char *desc, const char *file, const struct efi_part *esp, 
 		ok = order(have, -1, false) && unlink(v) == 0;
 		free(v);
 	} else {
-		ok = !file || (have >= 0 && (!again || order(have, first ? FIRST : find_entry(EFI_MAIN, esp->guid), true)));
+		ok = !file || (have >= 0 && ((!again && in_order(have)) || order(have, first ? FIRST : find_entry(EFI_MAIN, esp->guid), true)));
 	}
 	if (mounted)
 		umount(EFIVARS);

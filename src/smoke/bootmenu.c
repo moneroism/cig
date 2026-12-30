@@ -171,6 +171,9 @@ char *menu_text(const char *old, const struct strv *titles, const struct strv *p
 	for (size_t i = 0; i < titles->n; i++) {
 		bool fw = entry && !strcmp(titles->v[i], "Windows");
 		char *t = b ? old_name(b, e, fw ? "entry: " : "path: ", fw ? entry : paths->v[i]) : NULL;
+		/* it changes between the two with BitLocker: a changed name goes along */
+		if (b && !t && !strcmp(titles->v[i], "Windows"))
+			t = old_name(b, e, fw ? "path: " : "entry: ", fw ? paths->v[i] : EFI_WINDOWS);
 		const char *title = t ? t : titles->v[i];
 		if (fw)
 			n = xasprintf("%s/%s\n    protocol: efi_boot_entry\n    entry: %s\n    # encrypted (BitLocker): the firmware starts it, "
@@ -288,7 +291,7 @@ static int write_menu(bool say)
 	if (!boot_entry(EFI_MENU, "\\EFI\\cig\\limine.efi", &esp, true, say))
 		warn("the firmware did not take an entry for the boot menu: cig starts without it");
 	if (say) {
-		puts("The boot menu shows:");
+		puts(text ? "The boot menu shows:" : "Systems found (the menu shows what limine.conf says):");
 		for (size_t i = 0; i < titles.n; i++)
 			printf("  %-36s %s\n", titles.v[i], paths.v[i]);
 	}

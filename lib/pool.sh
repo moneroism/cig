@@ -53,11 +53,11 @@ pool_index() {
     local idx="$CIG_VAR/pool/INDEX" d rc old new
     [ -n "$CIG_POOL_URL${CIG_POOL_DIR:-}" ] || return 1
     mkdir -p "$CIG_VAR/pool"
-    if [ -s "$idx" ] && [ -n "$(find "$idx" -mmin -10 2>/dev/null)" ]; then return 0; fi
+    if [ -s "$idx" ] && [ -n "$(find "$idx" -mmin -10 2>/dev/null)" ]; then pool_depends_check; return 0; fi
     d=$(mktemp -d "${TMPDIR:-/tmp}/cig-pool.XXXXXX")
     if ! pool_get INDEX "$d/INDEX" || ! pool_get INDEX.sig "$d/INDEX.sig"; then
         rm -rf "$d"
-        if [ -s "$idx" ]; then warn "cig's package pool cannot be reached: using the index checked before"; pool_age; return 0; fi
+        if [ -s "$idx" ]; then warn "cig's package pool cannot be reached: using the index checked before"; pool_depends_check; pool_age; return 0; fi
         warn "cig's package pool cannot be reached (offline?): ${CIG_POOL_DIR:-$CIG_POOL_URL}"; return 1
     fi
     rc=0; release_verify "$d/INDEX.sig" "$d/INDEX" > /dev/null || rc=$?
@@ -79,6 +79,13 @@ pool_index() {
     pool_depends_get
     pool_age
     return 0
+}
+
+# pool_depends_check: a kept DEPENDS that is not the one this index names goes (cut off between the two)
+pool_depends_check() {
+    local f="$CIG_VAR/pool/DEPENDS"
+    [ -f "$f" ] || return 0
+    grep -qx "# depends $(sha256sum "$f" | cut -d' ' -f1)" "$CIG_VAR/pool/INDEX" || rm -f "$f"
 }
 
 # pool_depends_get: the DEPENDS the verified index names, in $CIG_VAR/pool/DEPENDS. Without it
@@ -127,6 +134,10 @@ prebuilt_get() {
     local f=$1
     [ ! -f "$f" ] || return 0
     [ -n "${CIG_PKG_MIRROR:-}" ] || return 1
-    if [ -f "$CIG_PKG_MIRROR/${f##*/}" ]; then cp "$CIG_PKG_MIRROR/${f##*/}" "$f"; return 0; fi
+    if [ -f "$CIG_PKG_MIRROR/${f##*/}" ]; then
+        # whole or not at all: a full disk must not leave half a package under its name
+        cp "$CIG_PKG_MIRROR/${f##*/}" "$f.part" && mv "$f.part" "$f" && return 0
+        rm -f "$f.part"; return 1
+    fi
     pool_fetch "$f"
 }

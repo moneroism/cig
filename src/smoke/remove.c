@@ -145,6 +145,7 @@ void remove_pkg(const char *name, bool force)
 		free(layout);
 		free(lp);
 	}
+	inv_del(name);   /* before its folder goes: cut off here, the same command finishes it or only the folder is left */
 	rm_rf(D);
 	rollback_forget(name);   /* and the build before it, kept for smoke rollback */
 	{
@@ -152,7 +153,6 @@ void remove_pkg(const char *name, bool force)
 		rmdir(pd);
 		free(pd);
 	}
-	inv_del(name);
 	info("%s: removed", name);
 	sv_free(&users); sv_free(&files); sv_free(&dirs);
 	free(D); free(ff);

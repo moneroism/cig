@@ -102,6 +102,13 @@ int main(int argc, char **argv)
 	w = strstr(lock, "/Windows\n");
 	hand = xasprintf("%.*s/Work\n%s", (int)(w - lock), lock, w + strlen("/Windows\n"));
 	is("its changed name stays", menu_text(hand, &t, &p, EFI_WINDOWS), hand);
+	/* BitLocker switched off and on: the changed name goes along */
+	char *open_ = menu_text(hand, &t, &p, NULL);
+	if (!strstr(open_, "/Work\n    protocol: efi\n    path: guid(G):")) {
+		printf("FAIL a changed name after BitLocker was switched off:\n%s", open_);
+		bad++;
+	}
+	is("and back", menu_text(open_, &t, &p, EFI_WINDOWS), hand);
 	is("a file without the marks is the user's", menu_text("timeout: 3\n/cig\n", &t, &p, NULL), NULL);
 	printf("boot menu: %s\n", bad ? "FAILED" : "all checks pass");
 	return bad != 0;

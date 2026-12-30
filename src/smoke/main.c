@@ -850,6 +850,8 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	bool alpine = starts_with(name, "alpine-") && !starts_with(recipe, CIG_REPO);   /* imported earlier */
 	free(recipe);
 
+	if (pending_any() && inv_sealed())
+		take_over_all();
 	if ((e = inv_get(name)) && compile != YES) {
 		f = pkgfile_of(name, false);
 		if (is_file(f) && sha256_file(f, hex) && !strcmp(hex, e->sha) && has_file_list(e)) {
@@ -1105,6 +1107,8 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	struct strv names = { 0 }, todo = { 0 }, from = { 0 }, to = { 0 };
 	if (!local && !repo_from_env && !*ROOT)
 		sync_repo(check);
+	if (!check && pending_any() && inv_sealed())
+		take_over_all();
 	for (int i = 0; i < argc; i++) {
 		char *n = installed_name(argv[i]);
 		if (!inv_get(n))
@@ -1284,7 +1288,11 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	orphans(&left);
 	bool unfinished = pending_update();
 	pending_begin(what);
-	rollback_begin(what, &going, unfinished);
+	struct strv all = { 0 };   /* the kernel made here too */
+	for (size_t i = 0; i < going.n + here.n; i++)
+		sv_push(&all, i < going.n ? going.v[i] : here.v[i - going.n]);
+	rollback_begin(what, &all, unfinished);
+	sv_free(&all);
 	free(what);
 	for (size_t i = 0; i < going.n; i++) {
 		claims_coming(&going, i + 1, compile == NO);
@@ -1338,6 +1346,8 @@ static bool run_hook(const char *name)
 		} else {
 			char *argv[] = { "bash", "-c", ". \"$0\"; post_install", rel, NULL };
 			ok = run(argv, -1) == 0;
+			if (ok && !strcmp(name, "linux"))   /* on the EFI partition now: the one before is not needed */
+				drop_stale(name);
 		}
 	}
 	free(rel);
@@ -1597,6 +1607,26 @@ static _Noreturn void as_root(int argc, char **argv)
 	die("%s: %s", doas, strerror(errno));
 }
 
+/* one command at a time changes the system: two would write the inventory and the same links over each
+ * other. What this one starts (cigbuild, and its smoke) belongs to it. Another root (the installer,
+ * tests) has only the one that made it */
+static void one_at_a_time(void)
+{
+	if (*ROOT || getenv("SMOKE_LOCKED"))
+		return;
+	int fd = open("/run/smoke.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+	if (fd < 0)
+		die("cannot open /run/smoke.lock: %s", strerror(errno));
+	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+		fprintf(stderr, "==> another smoke is changing the system: waiting for it to end\n");
+		while (flock(fd, LOCK_EX) != 0)
+			if (errno != EINTR)
+				die("cannot lock /run/smoke.lock: %s", strerror(errno));
+	}
+	setenv("SMOKE_LOCKED", "1", 1);   /* the file stays open, and locked, until smoke ends */
+	inv_reload();
+}
+
 int main(int argc, char **argv)
 {
 	const char *cmd = argc > 1 ? argv[1] : "";
@@ -1619,6 +1649,10 @@ int main(int argc, char **argv)
 	}
 	if (need_root && !check_only && geteuid() != 0 && !*ROOT)
 		as_root(argc, argv);
+	static const char *const changing[] = { "add", "install", "remove", "autoremove", "update", "rollback", "mark", "seal", "hooks", "sign" };
+	for (size_t i = 0; i < sizeof(changing) / sizeof(*changing) && !check_only; i++)
+		if (!strcmp(cmd, changing[i]))
+			one_at_a_time();
 
 	if (!strcmp(cmd, "add")) {
 		enum compile compile = ASK;

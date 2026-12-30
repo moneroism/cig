@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "smoke.h"
 
@@ -70,6 +71,9 @@ static void seal(void)
 	line = xasprintf("%s\n", hex);
 	write_file(sumf, line);
 	write_file(copyf, data);
+	char *next = xasprintf("%s.next", INV);
+	unlink(next);
+	free(next);
 	free(line);
 	free(copyf);
 	free(sumf);
@@ -142,9 +146,22 @@ void inv_reseal(void)
 	unload();
 }
 
+/* INVENTORY.next is there from before smoke writes the inventory until its checksum is written: a
+ * power cut in between leaves smoke's own text without its checksum, and only that is sealed here */
+static void finish_write(void)
+{
+	char *f = xasprintf("%s.next", INV), *next = read_file(f), *now = next ? read_file(INV) : NULL;
+	if (now && !strcmp(next, now))
+		seal();
+	else if (next)
+		unlink(f);
+	free(f); free(next); free(now);
+}
+
 void inv_init(void)
 {
 	mkdir_p(PKGROOT);
+	finish_write();
 	if (!exists(INV)) {
 		write_file(INV, "# smoke inventory: every installed package and why it is installed.\n"
 		                "# name version reason depends package-sha256 folder\n");
@@ -208,6 +225,9 @@ static void save(const char *skip, const char *extra)
 		p += sprintf(p, "%s\n", header.v[i]);
 	for (size_t i = 0; i < body.n; i++)
 		p += sprintf(p, "%s\n", body.v[i]);
+	char *next = xasprintf("%s.next", INV);
+	write_file(next, out);
+	free(next);
 	write_file(INV, out);
 	seal();
 	free(out);
