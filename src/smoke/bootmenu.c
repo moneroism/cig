@@ -288,7 +288,8 @@ static int write_menu(bool say)
 		warn("%s has no part of smoke's any more: it stays as it is", conf);
 	else if (!old || strcmp(old, text))
 		write_file(conf, text);
-	if (!boot_entry(EFI_MENU, "\\EFI\\cig\\limine.efi", &esp, true, say))
+	bool entry = boot_entry(EFI_MENU, "\\EFI\\cig\\limine.efi", &esp, true, say);
+	if (!entry)
 		warn("the firmware did not take an entry for the boot menu: cig starts without it");
 	if (say) {
 		puts(text ? "The boot menu shows:" : "Systems found (the menu shows what limine.conf says):");
@@ -299,7 +300,7 @@ static int write_menu(bool say)
 	free(text);
 	sv_free(&titles);
 	sv_free(&paths);
-	return 0;
+	return say && !entry;   /* asked for the menu (the installer too): it will not show */
 }
 
 int boot_menu(bool say)

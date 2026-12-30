@@ -101,6 +101,14 @@ keyring() {
     KEYRING=$out
 }
 
+# pinned <pkg> <file>: also exactly the file the recipe names, not only one signed by its key
+pinned() {
+    case " $(rvar "$1" sha256 | tr '\n' ' ') " in
+        *" $(sha256sum "$2" | cut -d' ' -f1) "*) ;;
+        *) die "$2 is not the file the recipe of $1 pins (sha256)" ;;
+    esac
+}
+
 download_and_verify() {
     cd "$SRC"
     local v
@@ -120,6 +128,7 @@ download_and_verify() {
         gpgv --homedir "$GNUPGHOME_TMP" --keyring "$KEYRING" \
             "$(basename "$p").sig" "$(basename "$p")" \
             || die "SIGNATURE CHECK FAILED: $(basename "$p")"
+        pinned "$n" "$(basename "$p")"
     done
 
     fetch "https://busybox.net/downloads/busybox-$BUSYBOX_VER.tar.bz2"

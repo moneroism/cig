@@ -1148,9 +1148,9 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	update_order(&todo, compile != NO, &going);
 
 	/* 2. upstream: newest stable releases (cigbuild latest checks several at a time) */
-	info("checking upstream releases of %zu package(s)...", names.n);
 	struct strv lines = { 0 };
-	{
+	if (!local) {
+		info("checking upstream releases of %zu package(s)...", names.n);
 		char **av = xmalloc((names.n + 3) * sizeof(*av));
 		av[0] = (char *)CIGBUILD;
 		av[1] = "latest";
@@ -1180,7 +1180,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 			unknown++;
 		}
 	}
-	if (!newer)
+	if (!newer && !local)
 		puts("No newer upstream releases found.");
 	if (unknown)
 		printf("(%d package(s) could not be checked: offline, or the recipe needs upstream=)\n", unknown);

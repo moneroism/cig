@@ -520,6 +520,8 @@ static void key_procs(int c)
     else if ((c == '\n' || c == KEY_ENTER || c == 'n') && nprocs) {
         const char *name = procs[sel].name;
         if (c == 'n' && !need_root()) return;
+        /* a process may call itself anything, ../passwd too */
+        if (!valid_name(name)) { say("not a program name: %s", name); return; }
         char f[PATH_MAX];
         snprintf(f, sizeof f, "%s/%s", PLEDGE_PROFILES, name);
         if (access(f, F_OK) == 0 || c == 'n') open_edit(name);

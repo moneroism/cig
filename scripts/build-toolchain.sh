@@ -111,6 +111,14 @@ keyring() {
     KEYRING=$out
 }
 
+# pinned <pkg> <file>: also exactly the file the recipe names, not only one signed by its key
+pinned() {
+    case " $(rvar "$1" sha256 | tr '\n' ' ') " in
+        *" $(sha256sum "$2" | cut -d' ' -f1) "*) ;;
+        *) die "$2 is not the file the recipe of $1 pins (sha256)" ;;
+    esac
+}
+
 download_and_verify() {
     cd "$SRC"
     info "versions: binutils $BINUTILS_VER, gcc $GCC_VER, musl $MUSL_VER, kernel headers $KVER"
@@ -144,7 +152,9 @@ download_and_verify() {
     keyring linux
     xz -dc "linux-$KVER.tar.xz" | gpgv --homedir "$gh" --keyring "$KEYRING" \
         "linux-$KVER.tar.sign" - || die "SIGNATURE CHECK FAILED: linux"
-    info "all signatures OK"
+    pinned binutils "binutils-$BINUTILS_VER.tar.xz"; pinned gcc "gcc-$GCC_VER.tar.xz"
+    pinned musl "musl-$MUSL_VER.tar.gz"; pinned linux "linux-$KVER.tar.xz"
+    info "all signatures and checksums OK"
 
     # Pin versions and record checksums: the start of the distro's build record
     cat > "$SRC/VERSIONS" <<EOF

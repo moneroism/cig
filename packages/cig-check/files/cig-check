@@ -11,7 +11,7 @@
 #     --out     where the report goes (default: the medium's CIG-DATA partition, else /root)
 #
 # The report leaves out personal data: MAC addresses keep only their vendor half, WiFi network
-# names are not recorded (only how many and how strong), no serial numbers.
+# names are not recorded (only how many and how strong), no serial numbers or disk UUIDs.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
@@ -671,6 +671,13 @@ if [ -z "$dest" ]; then
         mountpoint -q /mnt/cig-data && dest=/mnt/cig-data
     fi
 fi
+# the kernel's messages name full MAC addresses, USB serial numbers and disk UUIDs: out of every file
+for f in "$WORK"/*.txt "$REPORT"; do
+    [ -f "$f" ] || continue
+    sed -E 's/(([0-9A-Fa-f]{2}:){3})([0-9A-Fa-f]{2}:){2}[0-9A-Fa-f]{2}/\1xx:xx:xx/g
+        s/(SerialNumber: ).*/\1(left out)/
+        s/[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}/(UUID)/g' "$f" > "$f.new" && mv "$f.new" "$f"
+done
 tar -C /root -czf "/root/cig-check-$STAMP.tar.gz" "cig-check-$STAMP" 2>/dev/null ||
     { rm -f "/root/cig-check-$STAMP.tar.gz"; echo "The archive could not be written (is /root full?): only the folder is there."; dest=; }
 if [ -n "$dest" ] && cp "/root/cig-check-$STAMP.tar.gz" "$REPORT" "$dest/" 2>/dev/null; then

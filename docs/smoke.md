@@ -206,7 +206,7 @@ cig's own system packages are recipes in the cig repository.
   version or `rel` changed are updated, after the same question as always (`-y` skips it, `--check`
   only reports and keeps nothing). One that does not verify stops the update; no release key, no
   gpgv or no network leave the installed recipes (a warning). A checkout given as `CIG_REPO`
-  (development) and `smoke update --local` skip the download. A new release key arrives in an
+  (development) and `smoke update --local` skip the download (`--local` uses no network at all to look for updates). A new release key arrives in an
   update signed by a key that is already trusted.
   - cig-tools (smoke, cigbuild, the recipes) is new with each of them: `0.7.0-39.202612281405`. When only
     recipes changed nothing is compiled: the programs are taken from the installed package, or, if

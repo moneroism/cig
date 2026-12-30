@@ -3,15 +3,14 @@
 # Copyright (C) 2026 moneroism
 # prepare-base.sh - run on VOID (not in the chroot), as your normal user.
 #
-# The chroot has no network, so anything new is fetched here and copied in.
-# Fetches sinit (pinned tag), copies build-base.sh into /mnt/cig/sources.
+# The chroot has no network, so anything new is fetched here and copied in: sinit, the release that
+# its recipe pins, and build-base.sh, into /mnt/cig/sources.
 
 set -euo pipefail
 
 SYS=/mnt/cig
-SINIT_TAG=v1.1
 HERE="$(cd "$(dirname "$0")" && pwd)"
-STAGE="$HERE/../stage"
+REPO=$(cd "$HERE/.." && pwd)
 
 die() { echo "!! $*" >&2; exit 1; }
 
@@ -19,26 +18,20 @@ die() { echo "!! $*" >&2; exit 1; }
 mountpoint -q "$SYS" || die "$SYS is not mounted"
 [ -f "$SYS/etc/.handed-to-root" ] || die "enter the chroot once first (enter-chroot.sh)"
 [ -f "$HERE/build-base.sh" ] || die "build-base.sh must be next to this script"
-command -v git >/dev/null || die "git is not installed"
 
-mkdir -p "$STAGE"
-rm -rf "$STAGE/sinit"
-echo "==> fetching sinit $SINIT_TAG"
-git clone --quiet --depth 1 --branch "$SINIT_TAG" https://git.suckless.org/sinit "$STAGE/sinit"
-SINIT_COMMIT=$(git -C "$STAGE/sinit" rev-parse HEAD)
-echo "==> sinit $SINIT_TAG = commit $SINIT_COMMIT"
-rm -rf "$STAGE/sinit/.git"
+V=${CIG_VAR:-$HOME/.cache/cig}
+CIG_VAR=$V "$REPO/cigbuild" fetch sinit   # checks it against the recipe's sha256
+TAG=$(sed -n 's/^version=/v/p' "$REPO/packages/sinit/recipe")
 
 echo "==> copying into $SYS/sources (sudo)"
 sudo rm -rf "$SYS/sources/sinit"
-sudo cp -r "$STAGE/sinit" "$SYS/sources/sinit"
+sudo mkdir -p "$SYS/sources/sinit"
+sudo tar -xzf "$V/sources/sinit-${TAG#v}.tar.gz" -C "$SYS/sources/sinit" --strip-components=1 --no-same-owner
 sudo install -m 755 "$HERE/build-base.sh" "$SYS/sources/build-base.sh"
 
 if ! sudo grep -q '^SINIT_TAG=' "$SYS/sources/VERSIONS"; then
-    printf 'SINIT_TAG=%s\nSINIT_COMMIT=%s\n' "$SINIT_TAG" "$SINIT_COMMIT" \
-        | sudo tee -a "$SYS/sources/VERSIONS" >/dev/null
+    echo "SINIT_TAG=$TAG" | sudo tee -a "$SYS/sources/VERSIONS" >/dev/null
 fi
-sudo chown -R root:root "$SYS/sources/sinit"
 
 echo
 echo "==> ready. Now:"

@@ -67,9 +67,10 @@ suggests them, or delete them by hand.
 - **Windows' files from cig:** `doas mount -t ntfs3 -o ro /dev/<partition> /mnt`. Read-only is the safe choice: with *Fast
   Startup* on, Windows only hibernates when it is shut down, and its disk must not be changed then.
 - **Two cigs on one disk** need the kernel compiled for the machine: the generic one finds its system by the partition
-  name `cig-root`, which both have. The installer refuses that combination.
+  name `cig-root`. The second one's is named `cig-root-2`, which that kernel does not look for: the installer refuses that combination.
 - **Removing cig:** delete its partitions (`cig-root`, `cig-home`, `cig-swap` and its ESP) with the other system's tool, and the
-  entry "cig" in the firmware's settings. If the ESP is shared, rename `BOOTX64.before-cig.EFI` back.
+  entry "cig" in the firmware's settings. If the ESP is shared, rename `BOOTX64.before-cig.EFI` back (with
+  several installs the newest is `BOOTX64.before-cig-2.EFI` and so on: the log of each names the one it kept).
 
 ## What was tested
 

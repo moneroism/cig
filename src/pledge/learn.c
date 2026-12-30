@@ -302,13 +302,20 @@ static void tidy(void)
     }
 }
 
+/* the program chose its file names: one with a line break would write lines of the profile itself */
+static int one_line(const char *s)
+{
+    for (; *s; s++) if ((unsigned char)*s < 32 || *s == 127) return 0;
+    return 1;
+}
+
 static void write_profile(FILE *f, char **cmd, uint64_t chosen)
 {
     time_t t = time(NULL);
     char when[32];
     strftime(when, sizeof when, "%Y-%m-%d", localtime(&t));
     fprintf(f, "# learned by pledge -L on %s from:", when);
-    for (char **a = cmd; *a; a++) fprintf(f, " %s", *a);
+    for (char **a = cmd; *a; a++) fprintf(f, " %s", one_line(*a) ? *a : "...");
     fprintf(f, "\n# check it: a program asks for more on paths it did not take while learning\n");
     fprintf(f, "promises");
     for (int b = 0; b < 64; b++) if (chosen & PBIT(b) && pledge_name(b)) fprintf(f, " %s", pledge_name(b));
@@ -317,6 +324,7 @@ static void write_profile(FILE *f, char **cmd, uint64_t chosen)
     size_t hl = home && strcmp(home, "/") ? strlen(home) : 0;
     for (int i = 0; i < npaths; i++) {
         if (!paths[i].perms[0]) continue;
+        if (!one_line(paths[i].path)) { fprintf(f, "# a path with control characters in its name: left out\n"); continue; }
         char perms[5] = "";
         for (const char *o = "rwxc"; *o; o++) if (strchr(paths[i].perms, *o)) add_perm(perms, *o);
         const char *p = paths[i].path;
