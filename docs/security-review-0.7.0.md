@@ -36,9 +36,9 @@ None let somebody from outside in. The ones that mattered most:
 - **The system message bus died at every start with GNOME and Plasma.** The login services asked whether elogind was
   there; that question told the bus to start it, which `pledge` forbids, so the bus was ended and everything began
   again, up to 38 times. A normal user could have ended the bus the same way. The bus no longer offers services to
-  start (runit starts them). Plasma's login screen now comes after 10 seconds instead of about 45.
+  start (runit starts them). GNOME's and Plasma's login screens now come 10 to 12 seconds after the start; Plasma's took about 45.
 - `libtasn1` deleted three of its programs on the installed system instead of leaving them out of the package.
-- `smoke audit` now notices a missing file of a package.
+- `smoke audit` now notices a missing file of a package, and its quick check of a system with Plasma takes 15 seconds instead of 23 to 41.
 
 ## Known holes in packages
 
