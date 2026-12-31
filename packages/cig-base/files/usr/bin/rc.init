@@ -167,6 +167,12 @@ if [ -f /etc/lock-modules ]; then
     n=0
     while [ $n -lt 50 ] && ls -d /sys/bus/pci/drivers/iwlwifi/*:* > /dev/null 2>&1 &&
         ! ls -d /sys/module/iwl[md]?[dm] > /dev/null 2>&1; do sleep 0.1; n=$((n + 1)); done
+    # the kernel asks for WPA's encryption only while it connects, iwd's service for its own later still
+    if [ -d /sys/module/cfg80211 ]; then
+        for m in ccm gcm ctr cmac; do modprobe -q $m 2>/dev/null; done
+        [ ! -e /usr/lib/iwd/iwd ] || for m in algif_hash algif_skcipher ecb cbc des_generic md5 sha1 hmac pkcs8_key_parser; do
+            modprobe -q $m 2>/dev/null; done
+    fi
     echo 1 > /proc/sys/kernel/modules_disabled
 fi
 
