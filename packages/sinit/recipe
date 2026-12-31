@@ -1,11 +1,12 @@
 # sinit - PID 1, about 100 lines. Runs /bin/rc.init and /bin/rc.shutdown.
 name=sinit
 version=1.1
-rel=2
+rel=3
 license="MIT"
 source="https://dl.suckless.org/sinit/sinit-$version.tar.gz"
 sha256="545a6dd100e17a089b009562a946d76ff0578d060c237d94d39fadc555f7b549"
 style=custom
-do_build()   { cp config.def.h config.h; make CC=cc CFLAGS="$CFLAGS -fPIE" LDFLAGS="-static-pie $LDFLAGS"; }
+# files/busybox-signals.patch: BusyBox's poweroff and reboot work too (USR2, TERM; sinit alone ignores them)
+do_build()   { patch -p1 < "$PKGDIR/files/busybox-signals.patch"; cp config.def.h config.h; make CC=cc CFLAGS="$CFLAGS -fPIE" LDFLAGS="-static-pie $LDFLAGS"; }
 do_install() { make PREFIX=/usr DESTDIR="$DEST" install; }
 group="base"
