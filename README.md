@@ -549,7 +549,7 @@ phone with "USB tethering" switched on) when it finds them. By hand, as root (`d
 ip link                          # which interfaces there are
 ip link set usb0 up              # a phone; eth0 for a cable
 udhcpc -i usb0                   # address, route and DNS by DHCP (BusyBox; there is no dhcpcd)
-ln -s /etc/sv/udhcpc-usb0 /etc/service/     # do it at every boot
+ln -s /etc/sv/udhcpc-usb0 /etc/service/     # do it at every boot, from the next one on
 ```
 
 `wlan0` is there but nothing connects: the system has no saved WiFi network (none was chosen in the
@@ -568,6 +568,9 @@ save_config                                   # only now it is kept for the next
 quit
 ```
 
+- `Failed to connect to ... wpa_supplicant`: use `doas`; or its service is off, because the installer saw no WiFi card. Switch it on
+  and restart (`/etc/service` is read at the start): `doas ln -sfn /etc/sv/wpa_supplicant /etc/service/wpa_supplicant`, then
+  `doas ln -sfn /etc/sv/udhcpc-wlan0 /etc/service/udhcpc-wlan0`.
 - Without a password: `set_network 0 key_mgmt NONE` instead of the three lines from `psk` on.
 - A network that hides its name also needs `set_network 0 scan_ssid 1`.
 - `pre-shared key may be incorrect`: the password is wrong; set `psk` again, then `enable_network 0`.

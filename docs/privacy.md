@@ -13,7 +13,7 @@ default. None of them makes a computer anonymous by being installed.
 | `keepassxc`, `thunderbird`, `librewolf` | passwords and authenticator codes, mail, browser | from Alpine Linux, not compiled by cig ([alpine.md](alpine.md)); Alpine's stable release can be months behind on the last two, security fixes included. LibreWolf runs without hardened_malloc: it crashes with it |
 
 Tor and I2P run in the background. The installer asks whether a chosen one starts at every boot.
-Later: `ln -s /etc/sv/tor /etc/service/` starts it now and at every boot, removing that link ends it.
+Later: `ln -s /etc/sv/tor /etc/service/` starts it at every boot, from the next one on; removing that link ends it.
 
 ## Mullvad, Proton and other WireGuard VPNs
 
