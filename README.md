@@ -31,7 +31,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
-> **Status:** 0.7.0 (beta): Tor, I2P, WireGuard and other privacy tools as optional components, updates that
+> **Status:** 0.7.0 (beta), **daily driveable**: Tor, I2P, WireGuard and other privacy tools as optional components, updates that
 > can be undone (`smoke rollback`), file conflicts found before anything changes, cig's own kernel
 > configuration. Signed releases since 0.4.1.
 > The netinstall medium (hybrid ISO: CD/DVD or USB stick) runs a live system, and its installer
@@ -41,7 +41,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 > Chromium, LibreWolf) come from Alpine Linux.
 > Tested in QEMU (UEFI) and installed on a laptop (ASUS E210MA, eMMC: WiFi, Chromium, about 100 MB
 > of RAM with dwl). Installed systems update themselves from signed updates, without waiting for a release (`smoke update`).
-> Not for daily use yet. See [`ROADMAP.md`](ROADMAP.md).
+> What is still open is in [`ROADMAP.md`](ROADMAP.md).
 
 ## Screenshots
 
@@ -90,8 +90,8 @@ A version is `X.Y.Z`:
 
 | Part | Meaning | Example |
 |---|---|---|
-| **X**.y.z | a **stable** release, ready for daily use on real hardware; 1.0.0 is the first | 1.0.0, 2.0.0 |
-| x.**Y**.z | a **beta** release: one more phase of the [roadmap](ROADMAP.md) reached; runs on hardware but is not stable yet | 0.3.0, 0.4.0 |
+| **X**.y.z | a **stable** release, production-ready on real hardware; 1.0.0 is the first | 1.0.0, 2.0.0 |
+| x.**Y**.z | a **beta** release: one more phase of the [roadmap](ROADMAP.md) reached; daily driveable since 0.7.0, but not stable yet | 0.3.0, 0.4.0 |
 | x.y.**Z** | a **patch** to that stable or beta release: fixes and small additions that don't work towards the next version (like a hotfix) | 0.3.1, 1.0.1 |
 
 The current version is in [`VERSION`](VERSION); every installed system has it in

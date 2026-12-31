@@ -24,7 +24,7 @@ hardware waits until cig has booted on real hardware.
 | Version | Meaning |
 |---|---|
 | **X**.y.z | stable release, production-ready on real hardware (1.0.0 = first stable) |
-| x.**Y**.z | beta / testing release: one more phase reached; may run on hardware, but unstable |
+| x.**Y**.z | beta / testing release: one more phase reached; daily driveable since 0.7.0, but not stable yet |
 | x.y.**Z** | patch: hotfixes and small additions to that stable or beta release, not working towards the next version (0.3.1, 1.0.1) |
 
 The current version is in `VERSION` in the repository root; `cig-base` writes it
@@ -41,7 +41,7 @@ into `/usr/lib/os-release` of every installed system.
 | 0.5.0 | Phase 5: security layers |
 | 0.6.0 | Phase 6 work: pledge for every user program, hardened_malloc, unprivileged builds |
 | 0.6.1 | fixes: Intel WiFi firmware and USB tethering (issue #3), security fixes for musl and BusyBox, the idle lock locks again (0.6.0's default pledge profile stopped it), smoke plans an install or update before it changes anything, faster boot, updates |
-| 0.7.0 | Phase 6 work: privacy tools (Tor, I2P, WireGuard, programs from Alpine), smoke finds file conflicts first and can undo an update, an installer that asks about skipped steps, cig's own kernel configuration ← current |
+| 0.7.0 | Phase 6 work: privacy tools (Tor, I2P, WireGuard, programs from Alpine), smoke finds file conflicts first and can undo an update, an installer that asks about skipped steps, cig's own kernel configuration; the first one called daily driveable ← current |
 | 1.0.0 | stable on real hardware |
 
 ## Names
