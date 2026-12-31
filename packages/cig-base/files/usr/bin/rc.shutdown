@@ -10,10 +10,10 @@ mkdir -p /var/lib/cig && touch /var/lib/cig/clock   # rc.init never starts earli
 sync
 swapoff -a 2>/dev/null
 umount -a -r -t ext4,vfat,tmpfs 2>/dev/null   # real filesystems only, keep /proc
+# refused while a program that runs was replaced (an update of sinit or musl): the journal repairs that at the
+# next start. Never force it (SysRq u): the kernel then could not mount / any more (VM, 2026-12-31)
 mount -o remount,ro / 2>/dev/null
 sync
-# still writable (something held it): the kernel makes everything read-only
-if grep -Eq ' (ext4|vfat) rw' /proc/mounts; then echo u > /proc/sysrq-trigger; sleep 1; fi
 # BusyBox directly: plain poweroff/reboot are the wrappers that signal sinit
 case "$1" in
     reboot) busybox reboot -f ;;
