@@ -8,7 +8,7 @@
 # not shown, nor one that does not start here (WebKit, Qt WebEngine). One per line: <category>|<package>|<description>
 Web browsers|firefox|Firefox
 Web browsers|firefox-esr|Firefox, the long-term version: fewer changes
-Web browsers|chromium|Chromium
+Web browsers|chromium|Chromium; not shut in a box like the others: it sees your home folder
 Web browsers|librewolf|Firefox without telemetry; runs without hardened_malloc; can be months behind on security fixes
 Mail and chat|thunderbird|mail and calendar; can be months behind on security fixes
 Mail and chat|claws-mail|mail, small and fast

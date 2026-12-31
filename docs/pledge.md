@@ -108,7 +108,7 @@ starts by name or from a launcher that has no profile of its own:
   `swayidle`: up to 0.6.0 the idle lock never locked, because `swaylock` could not check the
   password under it),
   doas, su and cig's own tools (they need doas), debuggers, and programs with a sandbox of
-  their own (Chromium).
+  their own (Chromium: its helper is setuid root).
 - A line `off` in a profile turns it off; an own profile that is off falls back to the default.
 
 **The links.** `pledge -U` (root) makes `/etc/pledge/bin` again: a link for every program in

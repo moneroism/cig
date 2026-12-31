@@ -120,6 +120,9 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
   the next login, so log out and in once. cig's own `dbus` is used instead when it is installed.
 - **They run in a box** ([box.md](box.md)): each has a home folder of its own and does not see your files, except
   `~/Shared` and what you open with it. File managers and terminals have none.
+- **Chromium has no box**: it sees your home folder. It shuts its pages in itself, and for that needs a small helper
+  that is setuid root (`chrome-sandbox`, Alpine's build, the only such file from Alpine): cig's kernel gives users no
+  namespaces, and under `pledge` the helper would gain nothing. Firefox runs in its box and needs no setuid program.
 - **Programs that show pages with WebKit or Qt WebEngine do not work** (tried 2026-12-31: GNOME Web/Epiphany,
   Foliate as soon as a book is opened, Falkon, qutebrowser). WebKit insists on bubblewrap, Qt WebEngine's sandbox
   on namespaces of its own: both need user namespaces, which `pledge` refuses. Firefox, Thunderbird and

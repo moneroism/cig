@@ -249,6 +249,11 @@ EOF
     chmod 755 "$DEST/usr/bin/fusermount3"
 }
 ALPINE_NO_HARDENED_MALLOC="librewolf firefox firefox-esr glycin-image-rs glycin-svg glycin-heif glycin-jxl"
+# Chromium has a sandbox of its own, which the box of pledge would keep from starting: cig's kernel gives users no
+# namespaces, so its small helper is setuid root (it sets the sandbox up and drops root), and under pledge nothing
+# gains privileges. So: no box, it sees the home folder. The program itself is a real copy: it looks for its data
+# in its own folder, and two other packages of Alpine's have some of it
+ALPINE_OWN_SANDBOX="chromium"
 ALPINE_ROOT=/usr/lib/alpine      # known to src/smoke/apart.c too
 
 # alpine_top <Alpine's name>: is it the program asked for, or one of a set's programs?
@@ -406,7 +411,12 @@ apart_box() {
 # apart_programs: /usr/bin/<program> for each of the package's own, its settings and menu entries
 apart_programs() {
     local f own box R=$DEST$ALPINE_ROOT
-    box=$(apart_box "$R")
+    box="pledge -$(apart_box "$R") ${name#alpine-} -- "
+    case " $ALPINE_OWN_SANDBOX " in *" ${name#alpine-} "*)
+        box=; f=$R/lib/${name#alpine-}/${name#alpine-}-launcher.sh   # it would follow its link into the package's folder
+        grep -q '^PROGDIR=' "$f" && [ -f "${f%/*}/chrome-sandbox" ] || die "$name: Alpine's package has changed"
+        sed -i "s|^PROGDIR=.*|PROGDIR=$ALPINE_ROOT/lib/${name#alpine-}|" "$f" ;;
+    esac
     mkdir -p "$DEST/usr/bin"
     # Mozilla's programs load libraries from a folder of their own
     own=$(cd "$R/lib" 2>/dev/null && for f in */libxul.so; do [ ! -f "$f" ] || echo "export LD_LIBRARY_PATH=\$A/lib/${f%/*}"; done) || own=
@@ -434,7 +444,7 @@ case "\$PATH" in /usr/lib/cig/glycin:*) ;; *) export PATH="/usr/lib/cig/glycin:\
 # ICU looks for its data only where Alpine has it (Thunderbird crashes without)
 for d in \$A/share/icu/*/icudt*.dat; do [ ! -f "\$d" ] || export ICU_DATA="\${d%/*}"; done
 $own
-exec pledge -$box ${name#alpine-} -- \$A/bin/${f##*/} "\$@"
+exec $box\$A/bin/${f##*/} "\$@"
 EOF
         chmod 755 "$DEST/usr/bin/${f##*/}"
     done
@@ -754,7 +764,12 @@ EOF
         [ "$P" != musl ] || echo "    ln -s ld-musl-x86_64.so.1 \"\$DEST$ALPINE_ROOT/lib/ldp.so\""
         ! alpine_top "$P" || echo "    apart_programs"
         echo "}"
-        ! alpine_top "$P" || apart_caches
+        ! alpine_top "$P" || case " $ALPINE_OWN_SANDBOX " in
+            *" $P "*)
+                echo "copy_files=\"${ALPINE_ROOT#/}/lib/$P/$P\""
+                apart_caches | sed "s|^post_install() {\$|&\n    chown root:root $ALPINE_ROOT/lib/$P/chrome-sandbox \&\& chmod 4755 $ALPINE_ROOT/lib/$P/chrome-sandbox \|\| return 1|" ;;
+            *) apart_caches ;;
+        esac
     fi >> "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe"
     if [ -n "$keep" ]; then
         mkdir -p "$keep"; echo "$deps" > "$keep/deps"; echo "$walk" > "$keep/walk"; cp "$ALPINE_OUT/$n/recipe" "$keep/recipe"
