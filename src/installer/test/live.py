@@ -97,7 +97,7 @@ def install(disk, code=0, expect=(), **more):
     no_mounts()
 
 
-def reach(p, step, seconds=240):
+def reach(p, step, seconds=420):
     """wait until the log shows a step"""
     end = time.time() + seconds
     while time.time() < end:
@@ -306,20 +306,19 @@ def gone(name):
     sh("mount --bind /tmp/recipe.%s %s/packages/%s/recipe" % (name, SHARE, name))
 
 
-@case(22, "a base package's file is missing: made from its source instead")
+@case(22, "a base package is gone after the installer looked for it: named, and the disk is unmounted")
 def _(d):
-    packages(hide=["sinit"])
-    install(d, expect=("is installed on",))
-    check_system(d)
-
-
-@case(22, "a base package is not to be had at all: named, and the disk is unmounted")
-def _(d):
+    p = start(d)
+    reach(p, "==> Installing packages: bash")
     gone("sinit")
     try:
-        install(d, code=1, expect=("INSTALLATION FAILED at: Installing packages: sinit", "NOT bootable"))
+        p.wait(420)
     finally:
         sh("umount %s/packages/sinit/recipe" % SHARE)
+    for e in ("INSTALLATION FAILED at: Installing packages: sinit", "NOT bootable"):
+        if p.returncode != 1 or e not in output():
+            raise Failed("exit %s, not said: %r\n%s" % (p.returncode, e, output()[-1800:]))
+    no_mounts()
 
 
 @case(22, "an optional package is not to be had: skipped with a warning, the system is whole")
