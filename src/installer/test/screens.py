@@ -993,7 +993,7 @@ def _(t):
     t.no("ALPINE PACKAGES BELOW", "Fetching")   # Alpine's server is not asked by itself
     t.key("tab")
     t.see("=" * 40, "ALPINE PACKAGES BELOW", "SHOW ALL", "Web browsers")
-    t.tick("falkon")
+    t.tick("claws-mail")
     t.key("tab")
     t.no("ALPINE PACKAGES BELOW")
     t.type("/gimp")
@@ -1001,14 +1001,14 @@ def _(t):
     t.key("enter")
     t.tick("gimp")
     t.key("esc")
-    t.see("falkon")
+    t.see("claws-mail")
     t.key("enter")
-    in_menu_shows(t, "Components", "Alpine: ", "falkon", "gimp")
+    in_menu_shows(t, "Components", "Alpine: ", "claws-mail", "gimp")
     t.open("Components")
     t.key("tab")
-    t.tick("[x] falkon")
+    t.tick("[x] claws-mail")
     t.key("enter")
-    if "falkon" in t.value("Components"):
+    if "claws-mail" in t.value("Components"):
         t.fail("still chosen")
 
 

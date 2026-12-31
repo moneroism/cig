@@ -5,13 +5,10 @@
 # the Components page below cig's own packages, so that nobody has to know a package's name.
 # Suggestions only: none is ticked by default; "SHOW ALL" adds Alpine's whole list. Prebuilt by Alpine, checked
 # against its signed index, not compiled here (docs/alpine.md). A program cig has a recipe for is
-# not shown. One per line: <category>|<package>|<description>
+# not shown, nor one that does not start here (WebKit, Qt WebEngine). One per line: <category>|<package>|<description>
 Web browsers|firefox|Firefox
 Web browsers|firefox-esr|Firefox, the long-term version: fewer changes
 Web browsers|librewolf|Firefox without telemetry; runs without hardened_malloc; can be months behind on security fixes
-Web browsers|falkon|KDE's browser
-Web browsers|epiphany|GNOME's browser, simple
-Web browsers|qutebrowser|driven by the keyboard, like vim
 Mail and chat|thunderbird|mail and calendar; can be months behind on security fixes
 Mail and chat|claws-mail|mail, small and fast
 Mail and chat|telegram-desktop|Telegram
@@ -24,7 +21,6 @@ Office and reading|gnumeric|a small spreadsheet
 Office and reading|evince|PDF reader, simple
 Office and reading|okular|PDF and e-book reader with notes
 Office and reading|zathura|PDF reader driven by the keyboard
-Office and reading|foliate|e-book reader
 Office and reading|xournalpp|handwritten notes, also on PDF files
 Pictures|gimp|edit photos and pictures
 Pictures|inkscape|vector drawings
