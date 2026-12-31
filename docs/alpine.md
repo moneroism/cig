@@ -71,6 +71,7 @@ Any mismatch stops with a message, and a package that fails is deleted.
 | a package name with a cig recipe | cig's package |
 | any other package name | Alpine's, imported too |
 | a name another package provides (`pkgconfig`: `pkgconf`) | that package |
+| `ncurses-terminfo` | cig's `ncurses`, which has the same files |
 | `pc:…` | ignored (only for building) |
 
 ## Desktop programs are kept apart

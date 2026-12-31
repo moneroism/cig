@@ -692,6 +692,7 @@ alpine_import() {
                 prov=$(field P "$FOUND_REC")
                 alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")" ;;
             pc:*) ;;                       # build-time only
+            ncurses-terminfo*) deps="$deps ncurses" ;;   # fish: the same files are in cig's ncurses
             /*) [ -e "${SMOKE_ROOT:-}$dn" ] || warn "$P wants $dn, which this system does not have" ;;
             *)
                 if [ -f "$CIG_REPO/packages/$dn/recipe" ]; then deps="$deps $dn"

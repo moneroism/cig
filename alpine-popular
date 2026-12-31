@@ -50,6 +50,8 @@ Writing code|kate|KDE's editor
 Writing code|neovim|vim, renewed
 Writing code|emacs|Emacs
 Writing code|helix|editor for the terminal
+Shells|zsh|like bash, with more completion; bash stays the login shell (README: Another shell)
+Shells|fish|suggests as you type, its language is not sh's; bash stays the login shell
 Terminal|btop|what the computer is doing, with graphs
 Terminal|mc|file manager with two panes
 Terminal|ncdu|what fills the disk
