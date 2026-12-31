@@ -381,6 +381,11 @@ file. The previous kernel stays as `EFI/cig/vmlinuz-old.efi`. With `rollback=yes
 `/etc/smoke/smoke.conf` it also has an entry in the firmware's boot menu ("cig previous
 kernel") and keeps its modules until the next update.
 
+To change the firmware's boot entries by hand: `smoke add efibootmgr` (Alpine's), then
+`doas mount -t efivarfs efivarfs /sys/firmware/efi/efivars` and `doas efibootmgr`. cig does not keep that folder
+mounted, because root can change the firmware's settings through it; it is gone again after a restart. The installer
+and smoke mount it only while they need it.
+
 ### Libre-meter
 
 Before installing (main menu, "Libre-meter") and on an installed system (`smoke libre`),
