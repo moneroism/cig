@@ -27,7 +27,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 |---|---|
 | **Base** | musl, BusyBox, sinit (PID 1, ~100 lines) + BusyBox runit, mdev, no systemd / udev / logind / X11 |
 | **Kernel** | linux-hardened 6.18 LTS, configured for the machine it runs on, signed modules, lockdown, booted by EFISTUB |
-| **Desktop** | Wayland: dwl + foot by default; sway, SwayFX, labwc, Hyprland, Alacritty, kitty, Chromium, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
+| **Desktop** | Wayland: dwl + foot by default; sway, SwayFX, labwc, Hyprland, Alacritty, kitty, PipeWire, Bluetooth, launchers (wmenu, fuzzel, rofi) and more as optional components |
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
@@ -37,7 +37,8 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 > The netinstall medium (hybrid ISO: CD/DVD or USB stick) runs a live system, and its installer
 > installs a system that boots on its own with its own linux-hardened kernel, signed modules and
 > lockdown, and a Wayland desktop with the components chosen (sway, labwc, PipeWire, Bluetooth,
-> Chromium, ...): prebuilt packages from cig's signed package pool, or compiled on the machine.
+> ...): prebuilt packages from cig's signed package pool, or compiled on the machine; browsers (Firefox,
+> Chromium, LibreWolf) come from Alpine Linux.
 > Tested in QEMU (UEFI) and installed on a laptop (ASUS E210MA, eMMC: WiFi, Chromium, about 100 MB
 > of RAM with dwl). Installed systems update themselves from signed updates, without waiting for a release (`smoke update`).
 > Not for daily use yet. See [`ROADMAP.md`](ROADMAP.md).

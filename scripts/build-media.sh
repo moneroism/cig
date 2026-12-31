@@ -29,7 +29,7 @@
 # generic install kernel and the package sizes for the installer. Logins: root and cig, both with
 # the password ciglinux (only at the keyboard: nothing on the live system listens on the network).
 # CIG_MEDIA_PACKAGES=yes: a test image before the release, whose packages are not in the pool yet:
-# it carries them (all but Chromium and its build tools), and installs without a network.
+# it carries them (all but the largest build tools), and installs without a network.
 # The live system starts only the logins and seatd, whatever the dev system has switched on.
 
 set -euo pipefail
@@ -238,7 +238,7 @@ if [ "${CIG_MEDIA_PACKAGES:-}" = yes ]; then
     step "Packages on the medium"
     for r in "$REPO"/packages/*/recipe; do
         p=${r%/recipe}; p=${p##*/}
-        case $p in linux|linux-firmware|chromium|gn|go|esbuild|typescript-go|nodejs*|rust|rust-bindgen) continue ;; esac
+        case $p in linux|linux-firmware|go|nodejs*|rust|rust-bindgen) continue ;; esac
         var=$DEV_VAR
         case " $REPO_PKGS " in *" $p "*) var=$MEDIA_VAR ;; esac   # built above, only there
         f=$(CIG_VAR=$var "$CIGBUILD" pkgfile "$p" 2>/dev/null) && [ -f "$f" ] || { echo "    not there: $p"; continue; }

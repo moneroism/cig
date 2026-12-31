@@ -1,4 +1,4 @@
-# go - the Go toolchain: a build tool (Chromium needs esbuild, which is written in Go). Not
+# go - the Go toolchain: a build tool (kitty is partly written in Go). Not
 # offered in the installer.
 # Built from source alone, no binary seed: Go 1.4 is the last Go written in C, and each later
 # Go is built by the one before (1.4 -> 1.17 -> 1.20 -> 1.22 -> 1.24 -> this). Only the last is

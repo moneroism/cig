@@ -69,12 +69,9 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | glslang, fastfetch, wl-clipboard, jq, htop, dwl, vulkan-loader, brightnessctl, rofi | lightweight tags (cannot be signed), releases unsigned (jq: Sigstore attestation, htop: a SHA256 file on the same host) | Sigstore verification for jq |
 | go | Go's source releases are not GPG-signed (the pins match go.dev's checksum list, same host); built from source alone, from Go 1.4 (C) up | signed releases |
 | nasm | upstream publishes no signatures (the pin matches Arch's checksum); builds limine only, never on an installed system | none upstream |
-| gn | no releases or signed tags; gn.googlesource.com generates archives per download (never byte-identical): the pin matches cig's cached copy, a fresh download fails | a git source type pinned by commit |
 | nss (+ nspr) | Mozilla publishes only a SHA256SUMS file on the same host (the pin matches it) | signed releases |
 | at-spi2-core, gdk-pixbuf | GNOME does not sign tarballs (its .sha256sum on the same host matches the pin) | signed git tags with a published key |
-| esbuild | tag archives on GitHub, unsigned; golang.org/x/sys at the commit esbuild's go.mod names | none upstream |
-| rust-bindgen, chromium, alacritty (crates) | crates.io has no signatures; every .crate pin matches the checksum in the Cargo.lock that names it (bindgen 71, crubit + gnrt 336, alacritty 288) | crates.io signing (not available) |
-| chromium | Google's official tarball is unsigned (a hashes file on the same host matches the pin); crubit is a GitHub commit archive; the musl patches are Alpine's (aports commit 7628bce8) and copium's (157.1), refreshed for patch without fuzz | signed releases |
+| rust-bindgen, alacritty (crates) | crates.io has no signatures; every .crate pin matches the checksum in the Cargo.lock that names it (bindgen 71, alacritty 288) | crates.io signing (not available) |
 | rust (patches) | Alpine's musl patches from aports at a pinned commit (the compiler and the seed themselves are signed) | signed aports commits |
 | python | since 3.14 upstream signs only with Sigstore; its git tags are unsigned. 3.14.11: the SHA-512 is the one in Alpine's and Gentoo's packages | GPG signatures again, or a Sigstore check cig can do |
 | python-mako, -markupsafe, -packaging, -pyyaml | PyPI: no GPG signatures | Sigstore (PEP 740) attestations |
@@ -108,9 +105,6 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | ca-certificates | curl.se | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | cairo | cairographics.org | signed git tag (archive = tag tree) |
 | cava | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| chromium | commondatastorage.googleapis.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| chromium | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| chromium | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | chrony | chrony-project.org | upstream GPG signature |
 | cmake | github.com | signed checksum file |
 | compiler-rt | github.com | upstream GPG signature |
@@ -122,7 +116,6 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | elfutils | sourceware.org | upstream GPG signature |
 | elfutils | gitlab.alpinelinux.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | elogind | github.com | signed git tag (archive = tag tree) |
-| esbuild | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | expat | github.com | upstream GPG signature |
 | fastfetch | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | fcft | codeberg.org | signed git tag (archive = tag tree) |
@@ -142,7 +135,6 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | glib | download.gnome.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | glslang | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | gmp | ftp.gnu.org | upstream GPG signature |
-| gn | gn.googlesource.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | gnutls | www.gnupg.org | upstream GPG signature |
 | go | dl.google.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | gperf | ftp.gnu.org | upstream GPG signature |
@@ -262,8 +254,6 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | tor | dist.torproject.org | signed checksum file |
 | torsocks | gitlab.torproject.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | tree | oldmanprogrammer.net | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| typescript-go | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| typescript-go | proxy.golang.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | tzdata | data.iana.org | upstream GPG signature |
 | unbound | nlnetlabs.nl | upstream GPG signature |
 | util-linux | cdn.kernel.org | upstream GPG signature |
