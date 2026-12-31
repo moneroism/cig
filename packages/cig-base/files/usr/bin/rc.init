@@ -161,8 +161,14 @@ for f in /sys/class/leds/*/brightness; do [ -e "$f" ] && chgrp input "$f" && chm
 # sound: the saved mixer state, or ALSA's unmuted defaults the first time
 command -v alsactl >/dev/null && alsactl restore 2>/dev/null
 
-# optional: no further kernel modules until reboot
-[ -f /etc/lock-modules ] && echo 1 > /proc/sys/kernel/modules_disabled
+# optional: no further kernel modules until reboot. Intel WiFi asks for its second module (iwlmvm, iwlmld or
+# iwldvm) only when its firmware is loaded, in the background: locked before that, there is no wlan0
+if [ -f /etc/lock-modules ]; then
+    n=0
+    while [ $n -lt 50 ] && ls -d /sys/bus/pci/drivers/iwlwifi/*:* > /dev/null 2>&1 &&
+        ! ls -d /sys/module/iwl[md]?[dm] > /dev/null 2>&1; do sleep 0.1; n=$((n + 1)); done
+    echo 1 > /proc/sys/kernel/modules_disabled
+fi
 
 # /var/run, the old name of /run: some programs still use it (iwd's D-Bus library looks for
 # the system bus at /var/run/dbus/system_bus_socket)
