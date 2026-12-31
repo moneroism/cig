@@ -1453,6 +1453,11 @@ int main(int argc, char **argv)
 			                  "Packages come from the network (this medium carries none):\n"
 			                  "plug in a network cable, or a phone with USB tethering on,\n"
 			                  "before you choose Install.");
+		else if (!s.cable)
+			ui_msg("Network", "No WiFi card was found, and no network cable is plugged in.\n\n"
+			                  "cig installs without a network: this medium carries cig's packages. GNOME, Plasma\n"
+			                  "and Alpine's programs need one. The new system has no network until you set it up:\n"
+			                  "README, \"No network after booting\".");
 	} else if ((offline ? ui_yesno("Network", "No network cable found. Packages come from the network (this medium "
 	                                         "carries none).\n\nChoose a WiFi network now? The new system keeps it.",
 	                              true)
@@ -1497,7 +1502,7 @@ int main(int argc, char **argv)
 		v[2] = xstrdup(s.zone);
 		v[3] = s.alpine && *s.alpine ? xasprintf("Alpine:%s; %s", s.alpine, pk) : xstrdup(pk);
 		free(pk);
-		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", *s.ssid ? s.ssid : "not set",
+		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", !s.wifi_card ? "no card found" : *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
 		v[5] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
 		                 "Layer 3 (only signed files run) %s, module lock %s", s.noexec ? "on" : "off",
