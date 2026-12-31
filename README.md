@@ -545,6 +545,21 @@ A press shuts the computer down properly. With GNOME or Plasma the desktop decid
 BusyBox' `acpid` runs `/etc/acpi/power-button`, a script of one line that is yours to change: `exit 0` in it turns
 the button off.
 
+### Another shell (zsh, fish)
+
+bash is the login shell. `smoke add zsh` or `smoke add fish` adds another one (Alpine's builds; also in the installer
+under Components, "Shells"). Installing it does not switch to it. Try it first by typing its name, then, for the user
+`ann`:
+
+```
+doas sed -i '/^ann:/s|[^:]*$|/usr/bin/zsh|' /etc/passwd     # or /usr/bin/fish; back: /bin/bash
+grep ^ann: /etc/passwd                                      # the line must end in a program that exists
+```
+
+It counts from the next login. Leave root on bash, and go back to bash before removing the shell: a user whose
+shell is gone cannot log in. The desktop, `PATH` and pledge work the same with all three; in fish
+`/etc/fish/conf.d/00-cig-profile.fish` sees to that, because fish does not read `/etc/profile`.
+
 ### No network after booting
 
 The installer sets up a network cable (`eth0`), WiFi (`wlan0`) and USB tethering (`usb0`: an Android

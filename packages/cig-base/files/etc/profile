@@ -1,7 +1,7 @@
 # /etc/pledge/bin first: a program with a profile there starts under pledge (docs/pledge.md)
 export PATH=/etc/pledge/bin:/usr/bin:/usr/sbin
 umask 027
-PS1='\u@\h:\w\$ '
+[ -n "${ZSH_VERSION:-}" ] || PS1='\u@\h:\w\$ '   # zsh writes its prompt differently: its own default
 [ -d "/run/user/$(id -u)" ] && export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 for f in /etc/profile.d/*.sh; do [ -r "$f" ] && . "$f"; done
 export PYTHONDONTWRITEBYTECODE=1
