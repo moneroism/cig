@@ -1349,7 +1349,6 @@ void do_install(struct state *s)
 		free(skipped);
 	}
 	unsetenv("CIG_SOURCE_MIRROR");
-	unsetenv("CIG_PKG_MIRROR");
 
 	/* packages from Alpine Linux (alpineui.c): checked against Alpine's signed index and
 	 * unpacked into cig packages by cigbuild alpine, for the new system (its libraries decide
@@ -1379,6 +1378,7 @@ void do_install(struct state *s)
 		free(skipped);
 		free(list);
 	}
+	unsetenv("CIG_PKG_MIRROR");   /* until here: such a program may need one of cig's too (fish, btop: gcc-libs) */
 
 	/* build tools chosen: the medium's meson and Python (and what they need that the new system
 	 * lacks) wait in its /var/cig/pkgs, not installed. smoke installs them for a build that needs
