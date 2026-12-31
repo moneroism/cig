@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/new-year.gif" alt="a countdown from 10, then fireworks: happy new year 2027" width="100%">
+</p>
+
 <h1 align="center">cig</h1>
 
 <p align="center">
