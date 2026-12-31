@@ -944,6 +944,34 @@ def _(_t):
         t.end()
 
 
+# no network at all: a network of its own with nothing in it
+ALONE = "mount --make-rprivate /; mount -t sysfs sysfs /sys; mount -t tmpfs t /run; mount -t tmpfs t /tmp; %sexec " + PROGRAM
+
+
+@case("no WiFi card and no cable, packages on the medium: said, and that it installs without", tui=False)
+def _(_t):
+    t = Installer("/usr/bin/unshare", args=["-n", "-m", "sh", "-c", ALONE % ""])
+    try:
+        t.wait_for("No WiFi card was found", 30)
+        t.see("carries cig's packages")
+        t.key("enter")
+        if "no card found" not in t.value("Hardware"):
+            t.fail("the menu does not say so")
+    finally:
+        t.end()
+
+
+@case("no WiFi card and no cable, a medium without packages: said that they come from the network", tui=False)
+def _(_t):
+    t = Installer("/usr/bin/unshare", args=["-n", "-m", "sh", "-c", ALONE % "mount -t tmpfs t /var/cig/pkgs; "])
+    try:
+        t.wait_for("no WiFi device found", 30)
+        t.see("carries none", "USB tethering")
+        t.no("carries cig's packages")
+    finally:
+        t.end()
+
+
 # ---------------- Alpine's list over a network that does not answer ----------------
 
 def cmdlines():

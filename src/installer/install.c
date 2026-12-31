@@ -825,6 +825,9 @@ static void live_network(struct state *s)
 	if (!up && lease)
 		fail(s->compile_pkgs ? "the network gave an address, but the sources' sites do not answer (see the log).\n"
 		                       "Check the connection, or use another network."
+		   : medium_has_packages() ? "the network gave an address, but the packages' server does not answer (see the log).\n"
+		                             "Only GNOME, Plasma and Alpine's programs need it, cig's packages are on this medium:\n"
+		                             "leave those out (Components), try again later, or use another network."
 		                     : "cig's package pool did not answer with a verified index (see the log).\n"
 		                       "Try again later, use another network, or choose to compile the packages here.");
 	if (!up)

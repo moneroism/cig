@@ -857,6 +857,19 @@ def back():
     sh("ip link set %s up; udhcpc -n -q -i %s" % (eth(), eth()), ok=False)
 
 
+@case(0, "a network that gives an address and then answers nothing, an Alpine program chosen: said soon, nothing changed")
+def _(d):
+    sh("ip link add hole type dummy; ip link set hole up; ip route add 0.0.0.0/1 dev hole; ip route add 128.0.0.0/1 dev hole")
+    t = time.time()
+    try:
+        install(d, code=1, alpine="jq", expect=("does not answer", "cig's packages are on this medium", "Nothing on /dev/%s was changed" % d))
+    finally:
+        sh("ip link del hole")
+        back()
+    if time.time() - t > 240:
+        raise Failed("it took %d s" % (time.time() - t))
+
+
 @case(0, "the network goes away for 20 s during Alpine's downloads: taken up again, nothing skipped")
 def _(d):
     p = start(d, alpine="htop jq")
