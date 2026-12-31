@@ -6,11 +6,14 @@ killall5 -15; sleep 2; killall5 -9
 command -v alsactl >/dev/null && mkdir -p /var/lib/alsa && alsactl store 2>/dev/null   # mixer state
 hwclock -w -u 2>/dev/null
 mkdir -p /var/lib/cig && touch /var/lib/cig/clock   # rc.init never starts earlier than this
+[ -f /etc/cig/live ] || seedrng > /dev/null 2>&1   # a random seed for the next start
 sync
 swapoff -a 2>/dev/null
 umount -a -r -t ext4,vfat,tmpfs 2>/dev/null   # real filesystems only, keep /proc
 mount -o remount,ro / 2>/dev/null
 sync
+# still writable (something held it): the kernel makes everything read-only
+if grep -Eq ' (ext4|vfat) rw' /proc/mounts; then echo u > /proc/sysrq-trigger; sleep 1; fi
 # BusyBox directly: plain poweroff/reboot are the wrappers that signal sinit
 case "$1" in
     reboot) busybox reboot -f ;;

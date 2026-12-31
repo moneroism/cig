@@ -107,6 +107,8 @@ else
 fi
 mount -a
 swapon -a 2>/dev/null
+# the kernel's random numbers: the seed kept from the last run, and a new one for the next
+[ -f /etc/cig/live ] || seedrng > /dev/null 2>&1 || echo "rc.init: no random seed kept (seedrng)"
 
 # Layer 1 (optional, on when /etc/cig/noexec exists; the installer asks): only installed
 # programs run. Nothing in a place users or services write can be executed or mapped
