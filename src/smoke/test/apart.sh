@@ -34,6 +34,7 @@ printf '[Desktop Action new]\nExec=/usr/lib/app/prog --new\n[Desktop Action help
 ln "$F/usr/bin/prog" "$F/usr/bin/prog2"   # one file, two names (unzip, zipinfo)
 mkdir -p "$F/usr/share/app"; printf '#!/usr/bin/gjs -m\nf({prefix: %s, libdir: "/usr/lib", x: %s})\n' "'/usr'" "'/usr/local'" > "$F/usr/share/app/js"; chmod 755 "$F/usr/share/app/js"
 ln -s ../share/app/js "$F/usr/bin/js"; printf '#!/usr/bin/env python3\n' > "$F/usr/bin/py"; chmod 755 "$F/usr/bin/py"
+mkdir -p "$F/usr/lib/python3.14"; echo python > "$F/usr/bin/python3.14"; echo no > "$F/usr/bin/python3.14-config"; ln -s python3.14 "$F/usr/bin/python3"
 mkdir -p "$F/usr/sbin"; printf '#!/bin/sh\n' > "$F/usr/sbin/unix_chkpwd"; chmod 755 "$F/usr/sbin/unix_chkpwd"   # Alpine's, without rights here
 printf 'the program\n' > "$F/usr/bin/adm"; ln -s /usr/bin/adm "$F/usr/sbin/adm"; printf 'the daemon\n' > "$F/usr/sbin/dmn"; ln -s ../sbin/dmn "$F/usr/bin/dmn"   # eudev's udevadm
 for x in own.gresource own.data; do printf "GVariant--------------------------------------------------------'/usr/share/own' '/usr/share/fonts' '/usr/libexec'\n" > "$F/usr/share/own/$x"; done
@@ -59,6 +60,7 @@ is "its own data" "$(strings "$R/bin/prog" | grep -E '^/(usr/share|lib/share)/' 
 is "nothing else is changed" "$(cmp -l "$F/usr/bin/prog" "$R/bin/prog" | awk '{print $2 ">" $3}' | sort | uniq -c | awk '$1 > 3 {print $2}' | sort | tr '\n' ' ')" "162>142 163>151 165>154 "
 is "whole strings" "$(strings "$R/bin/prog" | grep -E "^/(usr/lib|usr/libexec|lib/lib|lib/libexec)$" | sort | tr '\n' ' ')" "/lib/lib /lib/libexec "
 is "a script's interpreter" "$(head -n 1 "$R/share/app/js") $(head -n 1 "$R/bin/py") $(head -n 1 "$R/bin/script")" "#!/usr/lib/alpine/bin/gjs -m #!/usr/lib/alpine/bin/python3 #!/bin/sh"
+is "Python finds the other packages' modules" "$(cd "$R/lib" && grep -rh . python3*/site-packages) $(stat -c %a "$R/lib/python3.14/site-packages/cig.pth") $(ls "$R/lib" | grep -c python)" "/usr/lib/alpine/lib/python3.14/site-packages 644 1"
 is "a script's folders" "$(tail -n 1 "$R/share/app/js")" "f({prefix: '/usr/lib/alpine', libdir: \"/usr/lib/alpine/lib\", x: '/usr/local'})"
 is "its own data in quotes, its helpers" "$(strings "$R/bin/prog" | grep -E "^'|exec/own" | tr '\n' ' ')" "'/lib/share/own' /lib/libexec/own/help "
 # the portals of KDE and GNOME never hear that an app wants its answer remembered; a version without that option: no ScreenCast

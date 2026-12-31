@@ -350,6 +350,14 @@ apart_place() {
         cp -a "$from/${d%:*}/." "$R/${d#*:}/"
     done
     rm -rf "$R"/share/{doc,man,info,gtk-doc}
+    # Python looks for modules next to its real file, where only its own package's are: the folder of them all
+    for l in "$R"/bin/python3.*; do
+        d=$R/lib/${l##*/}
+        [ -f "$l" ] && [ -d "$d" ] || continue
+        install -d -m 755 "$d/site-packages"
+        echo "$ALPINE_ROOT/lib/${l##*/}/site-packages" > "$d/site-packages/cig.pth"
+        chmod 644 "$d/site-packages/cig.pth"
+    done
     while read -r l; do
         case "$(head -c 2 "$l" | tr -d '\000')" in '#!') ;; *) continue ;; esac
         # what runs it (JavaScript, Python; a shell is a shell), then its paths, whole ones in quotes too
