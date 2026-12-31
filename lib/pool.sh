@@ -139,5 +139,6 @@ prebuilt_get() {
         cp "$CIG_PKG_MIRROR/${f##*/}" "$f.part" && mv "$f.part" "$f" && return 0
         rm -f "$f.part"; return 1
     fi
+    case "${f##*/}" in alpine-*) return 1 ;; esac   # Alpine's packages are never in cig's pool
     pool_fetch "$f"
 }

@@ -52,6 +52,16 @@ mv "$T/pool/INDEX" "$T/away"; later; cb depends -p a
 ok "the pool out of reach, the kept index old: both said" 'grep -q "cannot be reached" "$T/err" && grep -q "61 days ago" "$T/err" && grep -qx "a 1-1 a-1-1.tar.gz b c" "$T/out"'
 mv "$T/away" "$T/pool/INDEX"
 
+# what lies on the install medium, and what is Alpine's: the pool is not asked (without a network: minutes)
+mkdir -p "$T/medium" "$T/repo/packages/alpine-x"; touch "$T/medium/a-1-1.tar.gz" "$T/medium/b-1-1.tar.gz"
+printf 'name=alpine-x\nversion=1\nstyle=custom\n' > "$T/repo/packages/alpine-x/recipe"
+mv "$T/pool/INDEX" "$T/away"; rm -rf "$T/var/pool"
+CIG_PKG_MIRROR="$T/medium" cb depends -p a alpine-x
+ok "all on the medium or Alpine's: the pool is not asked" 'grep -qx "a 1-1 a-1-1.tar.gz b" "$T/out" && grep -q "^alpine-x 1-1" "$T/out" && [ ! -s "$T/err" ]'
+CIG_PKG_MIRROR="$T/medium" cb depends -p a c b
+ok "one is missing there, no pool: asked once, said once" '[ "$(grep -c "cannot be reached" "$T/err")" = 1 ] && [ "$(wc -l < "$T/out")" = 3 ]'
+mv "$T/away" "$T/pool/INDEX"; rm -rf "$T/var/pool"
+
 # compilers at once, by memory
 jobs() { local cpus=$3; (export CIG_VAR="$T/var" CIG_REPO="$R"; . "$R/lib/common.sh"; nproc() { echo "$cpus"; }; printf 'MemTotal: %s kB\n' "$1" > "$T/mem"; MEMINFO="$T/mem" jobs_for "$2"); }
 ok "large C++ files: 4 GB, 4 processors: 2 at once; 32 GB: all 4; 1 GB: 1" '[ "$(jobs 4010000 1800 4) $(jobs 32000000 1800 4) $(jobs 1000000 1800 4)" = "2 4 1" ]'

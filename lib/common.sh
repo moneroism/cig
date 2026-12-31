@@ -1069,12 +1069,12 @@ pkg_info() {
 # are going in: what the pool's signed list says they need (its Mesa is built for every GPU: more
 # than the recipe says on this machine)
 pkg_depends() {
-    local m= pool= p l v first seen=" "
+    local m= pre= asked= pool= p l v f d first seen=" "
     first=$(_step_one)
     [ -z "$first" ] || echo "$STEP_ONE" >&2
     case "${1:-}" in
         -m) m=1; shift ;;
-        -p) shift; ! pool_index || pool=1 ;;
+        -p) shift; pre=1 ;;
     esac
     while [ $# -gt 0 ]; do
         p=$1; shift
@@ -1085,8 +1085,18 @@ pkg_depends() {
                    makedepends=$(load_recipe "$split_from" > /dev/null 2>&1
                                  for l in $depends $makedepends; do [ "$l" = "$p" ] || echo "$l"; done)
                fi
-               if [ -n "$pool" ] && l=$(pool_depends "${PKGFILE##*/}"); then depends=$l; fi
                echo "$version-$rel ${PKGFILE##*/}" $depends ${m:+"|" $makedepends}); then
+            if [ -n "$pre" ]; then
+                # the pool is asked once, and only about what is not here (the install medium) and may be
+                # there: without a network that takes minutes
+                f=${l#* }; f=${f%% *}
+                case "$f" in alpine-*) ;; *)
+                    if [ ! -f "${CIG_PKG_MIRROR:-/var/empty}/$f" ]; then
+                        [ -n "$asked" ] || { asked=1; ! pool_index || pool=1; }
+                        if [ -n "$pool" ] && d=$(pool_depends "$f"); then l=$(echo ${l%% *} $f $d); fi
+                    fi ;;
+                esac
+            fi
             v=$(_held_back "$p" "$first"); [ -z "$v" ] || l="$v ${l#* }"
             echo "$p $l"
             set -- "$@" $(set -- $l; shift 2; for l in "$@"; do [ "$l" = "|" ] || echo "$l"; done)
