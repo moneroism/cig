@@ -690,6 +690,19 @@ static void alpine_import(const char *what)
 	unsetenv("CIG_ALPINE_QUIET");
 }
 
+/* a set's recipes name what was missing here when they were written: since then one of cig's packages may have
+ * brought it (an install that failed half-way, then GTK: alpine-gdk-pixbuf beside gdk-pixbuf). Installed: kept */
+static bool set_stale(const char *recipe)
+{
+	struct stat r, i;
+	if (inv_get(recipe))
+		return false;
+	char *p = recipe_path(recipe);
+	bool stale = p && stat(p, &r) == 0 && stat(INV, &i) == 0 && r.st_mtime < i.st_mtime;
+	free(p);
+	return stale;
+}
+
 /* one of cig's packages may need a set of Alpine's (plasma: alpine-set-plasma, alpine-sets), whose
  * recipes are written on this machine: before anything can be planned. false: not wanted */
 static bool alpine_sets(const char *name, bool yes)
@@ -701,7 +714,7 @@ static bool alpine_sets(const char *name, bool yes)
 	plan_names(&all);
 	for (size_t i = 0; go && i < all.n; i++) {
 		const char *set = all.v[i] + strlen("alpine-");
-		if (!starts_with(all.v[i], "alpine-set-") || plan_version(all.v[i]))
+		if (!starts_with(all.v[i], "alpine-set-") || (plan_version(all.v[i]) && !set_stale(all.v[i])))
 			continue;
 		alpine_notice("NOTICE: most of this comes from alpine's pool, it has not been independently verified.");
 		printf("  %s needs Alpine Linux's packages for it%s\n", name,

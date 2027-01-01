@@ -4,6 +4,7 @@
 name=python
 version=3.14.11
 track=3.14
+rel=2
 license="PSF-2.0"
 source="https://www.python.org/ftp/python/$version/Python-$version.tar.xz"
 sha256="700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335"
@@ -12,6 +13,12 @@ style=custom
 # python finds its library by resolving its own path: install it as a real copy
 copy_files="usr/bin/python3.[0-9]*"
 do_build() {
+    # Python looks for its folder beside its library first: with Alpine's desktop programs there is a /usr/lib/lib, where
+    # Alpine's own Python lies, and cig's took that one's modules (kitty, meson: no "fcntl"). /lib and /usr/lib are
+    # never the place above lib/python3.x here
+    sed -i -e "s|^\( *\)if any(test(joinpath(prefix, f)) for f in landmarks):|\1if prefix not in ('/lib', '/usr/lib') and any(test(joinpath(prefix, f)) for f in landmarks):|" \
+        -e "s|^\( *\)if any(isfile(joinpath(library_dir, f)) for f in STDLIB_LANDMARKS):|\1if library_dir not in ('/lib', '/usr/lib') and any(isfile(joinpath(library_dir, f)) for f in STDLIB_LANDMARKS):|" Modules/getpath.py
+    [ "$(grep -c "not in ('/lib', '/usr/lib') and any" Modules/getpath.py)" -ge 2 ] || die "python: getpath.py has changed"
     # zstd: 3.14 takes the library when the building machine has it; cig's Python does without, as without bz2 and sqlite
     py_cv_module__zstd=n/a ./configure --prefix=/usr --enable-shared --without-ensurepip \
         --disable-test-modules --with-system-expat=no

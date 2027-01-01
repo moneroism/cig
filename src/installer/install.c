@@ -1342,10 +1342,29 @@ void do_install(struct state *s)
 				skipped = n;
 			}
 		}
+		if (*skipped) {   /* once more, when all else is there: the network, or the pool while it was being renewed */
+			char *again = skipped, *av = NULL;
+			skipped = xstrdup("");
+			/* its list of packages counts as old: fetched anew (not deleted: an older one than it is refused) */
+			const struct timespec old[2] = { { 0 }, { 0 } };
+			utimensat(AT_FDCWD, TARGET "/var/cig/pool/INDEX", old, 0);
+			for (char *p = strtok_r(again, " ", &av); p; p = strtok_r(NULL, " ", &av)) {
+				char *argv[] = { s->smoke, "add", s->compile_pkgs ? "-c" : "-p", "-y", p, NULL };
+				step("Installing packages: %s, second try", p);
+				if (import_set(s, p) && run(argv) == 0)
+					continue;
+				logf_("    ! %s failed again and was skipped\n", p);
+				char *n = xasprintf("%s %s", skipped, p);
+				free(skipped);
+				skipped = n;
+			}
+			free(again);
+		}
 		if (*skipped)
 			snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-			         "Not installed (failed, see /var/log/cig-install.log):%s\n"
-			         "Try again after the first boot: smoke add <name>\n", skipped);
+			         "Not installed (failed, see /var/log/cig-install.log%s):%s\n"
+			         "Try again after the first boot: smoke add <name>\n",
+			         log_to_medium() ? ", also on the medium's CIG-DATA partition" : "", skipped);
 		free(skipped);
 	}
 	unsetenv("CIG_SOURCE_MIRROR");
