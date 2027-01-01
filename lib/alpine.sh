@@ -153,11 +153,20 @@ alpine_find() {
 
 field() { sed -n "s/^$1://p" <<< "$2" | head -n1; }
 
+# alpine_tmp: a folder to unpack in, on the disk: /tmp is memory, and a game's data are larger than that
+# (SuperTuxKart: 700 MB). In a build it is the build's own, which the build user may write to
+alpine_tmp() {
+    if [ -n "${WORK:-}" ] && [ -d "$WORK" ] && [ -w "$WORK" ]; then mktemp -d "$WORK/apk.XXXXXX"; return; fi
+    mkdir -p "$CIG_VAR/tmp" || return 1
+    find "$CIG_VAR/tmp" -maxdepth 1 -name 'alpine.*' -mtime +1 -exec rm -rf {} + 2>/dev/null || true   # an import cut off
+    mktemp -d "$CIG_VAR/tmp/alpine.XXXXXX"
+}
 # alpine_unpack <apk> <C: value> <dest>: the package's checks again, then its files into dest
 # (used by the local recipes at build time)
+# (ends with 2 when the package is good but could not be unpacked: no space)
 alpine_unpack() {
     local apk=$1 sum=$2 dest=$3 t have want
-    t=$(mktemp -d)
+    t=$(alpine_tmp) || die "${apk##*/}: no folder to unpack in"
     gz_split "$apk" 3 "$t/m" || { rm -rf "$t"; die "${apk##*/}: not an Alpine package (three gzip streams)"; }
     have="Q1$(openssl dgst -sha1 -binary "$t/m.1" | openssl base64 -A)"
     [ "$have" = "$sum" ] || { rm -rf "$t"; die "${apk##*/}: control part does not match the signed index ($have, index $sum)"; }
@@ -167,7 +176,8 @@ alpine_unpack() {
     [ -n "$want" ] && [ "$want" = "$have" ] \
         || { rm -rf "$t"; die "${apk##*/}: data part does not match its signed datahash"; }
     mkdir -p "$dest"
-    gzip -dc "$t/m.2" | tar -C "$dest" -xf - || { rm -rf "$t"; die "${apk##*/}: cannot unpack"; }
+    gzip -dc "$t/m.2" | tar -C "$dest" -xf - \
+        || { rm -rf "$t"; warn "${apk##*/}: cannot unpack (is the disk full? df -h $CIG_VAR)"; exit 2; }
     gzip -dc "$t/m.1" | tar -tf - 2>/dev/null | grep -E '^\.(pre|post)-(install|upgrade|deinstall)$' \
         | sed "s/^/   ! ${apk##*/}: Alpine script NOT run: /" >&2 || true
     rm -rf "$t"
@@ -320,7 +330,7 @@ alpine_extras() {
 # apart_place <unpacked files> <loader>: into $DEST below $ALPINE_ROOT, with /lib and /usr/lib as
 # one lib and all programs in bin; links, scripts and binaries then name that folder
 apart_place() {
-    local from=$1 loader=$2 R=$DEST$ALPINE_ROOT d l t
+    local from=$1 loader=$2 R=$DEST$ALPINE_ROOT d l t theirs=
     _apart_path() {
         case "$1" in
             /usr/lib/*) echo "$ALPINE_ROOT/lib/${1#/usr/lib/}" ;;
@@ -380,7 +390,11 @@ apart_place() {
     # KDE's packages (a folder with a metadata.json: effects, applets, System Monitor's graphs): KDE takes
     # none whose files lead out of the folder, as links to each do, so the whole folder is one link
     link_dirs="${link_dirs:-} $(cd "$DEST" && { find "${ALPINE_ROOT#/}/share" -name metadata.json ! -path '*/share/icons/*' 2>/dev/null || true; } | sed 's,/metadata.json$,,' | sort | awk '!p || index($0, p "/") != 1 { print; p = $0 }')"
+    for d in ${3:-}; do   # folders of its data packages: named here while smoke corrects the paths to them
+        [ -e "$R/share/$d" ] || { mkdir -p "$R/share/$d"; theirs="$theirs $d"; }
+    done
     "$SMOKE" _apart "$R" "$loader" || die "$name: cannot set its loader"
+    for d in $theirs; do rmdir "$R/share/$d"; done
     # KDE's and GNOME's portals: no app sees the screen again without a question (src/smoke/apart.c). A version
     # where that could not be done does not offer the screen to apps at all
     for f in kde gnome; do
@@ -415,7 +429,14 @@ apart_programs() {
     case " $ALPINE_OWN_SANDBOX " in *" ${name#alpine-} "*)
         box=; f=$R/lib/${name#alpine-}/${name#alpine-}-launcher.sh   # it would follow its link into the package's folder
         grep -q '^PROGDIR=' "$f" && [ -f "${f%/*}/chrome-sandbox" ] || die "$name: Alpine's package has changed"
-        sed -i "s|^PROGDIR=.*|PROGDIR=$ALPINE_ROOT/lib/${name#alpine-}|" "$f" ;;
+        sed -i "s|^PROGDIR=.*|PROGDIR=$ALPINE_ROOT/lib/${name#alpine-}|" "$f"
+        # KDE's wallet never answers it, and no page loads (2027-01-01, laptop): its own store there, as without KDE
+        mkdir -p "$R/etc/${name#alpine-}"
+        cat > "$R/etc/${name#alpine-}/cig.conf" <<'EOF'
+# On KDE Chromium waits for the wallet for ever. Its own store: saved passwords are then as safe as your home folder
+case "${XDG_CURRENT_DESKTOP:-}" in *KDE*) CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic" ;; esac
+EOF
+        chmod 644 "$R/etc/${name#alpine-}/cig.conf" ;;
     esac
     mkdir -p "$DEST/usr/bin"
     # Mozilla's programs load libraries from a folder of their own
@@ -593,7 +614,7 @@ alpine_settle() {
         r="${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe"
         sed -i "s|^depends=.*|depends=\"$deps\"|" "$r"
         # packed earlier, when this system had other libraries: the package must name today's
-        file2="$CIG_VAR/pkgs/$n-$(sed -n 's/^version=//p' "$r")-$ALPINE_REL.tar.gz"
+        file2="$CIG_VAR/pkgs/$n-$(sed -n 's/^version=//p' "$r")-$(sed -n 's/^rel=//p' "$r").tar.gz"
         if [ -f "$file2" ] && [ "$(tar -xzOf "$file2" ./.PKGINFO | sed -n 's/^depends="\(.*\)"$/\1/p')" != "$deps" ]; then
             rm -f "$file2" "$file2.sha256"
         fi
@@ -608,6 +629,21 @@ ALPINE_KEPT=
 # the rel of what is imported: higher when cig places Alpine's files in another way, so that
 # smoke update puts the same version in again. 2: the folder of their own (0.6.2), 3: Qt's strings
 ALPINE_REL=3
+# and one more for these alone (0.7.1: a game's data in a package of their own; Chromium beside KDE's wallet)
+ALPINE_REL_MORE="chromium supertuxkart supertux luanti blender okular"
+alpine_rel() { case " $ALPINE_REL_MORE " in *" $1 "*) echo $((ALPINE_REL + 1)) ;; *) echo "$ALPINE_REL" ;; esac; }
+# alpine_shares <a recipe's depends>: the folders of share that a program's data packages bring
+# (supertuxkart-data, luanti-common): the program names them, and its own package does not have them
+alpine_shares() {
+    local d r f
+    for d in $1; do
+        case "$d" in alpine-app-*-data|alpine-app-*-common|alpine-app-*-shared|alpine-app-*-assets) ;; *) continue ;; esac
+        r="${ALPINE_OUT:-$CIG_VAR/local/packages}/$d/recipe"
+        f="$CIG_VAR/sources/$(sed -n 's/^source="\([^:"]*\)::.*/\1/p' "$r")"
+        # the system's own folders stay the system's; the names go into a recipe: nothing odd
+        { gzip -dc "$f" | tar -tf - 2>/dev/null || true; } | sed -n 's,^\(\./\)\{0\,1\}usr/share/\([A-Za-z0-9+._-]*\)/.*,\2,p'
+    done | sort -u | { grep -vxE 'applications|bash-completion|config.kcfg|dbus-1|doc|fish|fonts|glib-2.0|help|icons|info|licenses|locale|man|metainfo|appdata|mime|pixmaps|qlogging-categories6|zoneinfo|zsh' || true; } | tr '\n' ' '
+}
 # alpine_checked <name> <C: value> <apk>: this very file passed all checks when an earlier import
 # wrote its recipe (hundreds for a desktop program; the build checks each again)
 alpine_checked() {
@@ -616,7 +652,7 @@ alpine_checked() {
 }
 # alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
 alpine_import() {
-    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra walk= keep=
+    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra walk= keep= shares=
     case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
     ALPINE_DONE="$ALPINE_DONE$want "
     if [ -n "$ALPINE_KEPT" ] && [ -n "$ALPINE_APART" ] && ! alpine_top "$want"; then
@@ -647,9 +683,14 @@ alpine_import() {
         info "$P: downloading $file (Alpine $ALPINE_BRANCH $repo)"
         fetch "$url" "$CIG_VAR/sources/$file" || die "download failed: $url"
     fi
-    t=$(mktemp -d)
+    t=$(alpine_tmp) || die "$P: no folder to unpack in"
+    d=0
     if ! alpine_top "$P" && alpine_checked "$(alpine_name "$P")" "$C" "$CIG_VAR/sources/$file"; then :
-    elif ! (alpine_unpack "$CIG_VAR/sources/$file" "$C" "$t/files"); then
+    else (alpine_unpack "$CIG_VAR/sources/$file" "$C" "$t/files") || d=$?; fi
+    if [ $d = 2 ]; then   # the file itself is good: kept
+        rm -rf "$t"
+        die "$P: not unpacked"
+    elif [ $d != 0 ]; then
         rm -rf "$t" "$CIG_VAR/sources/$file"
         die "$file failed its checks: deleted"
     fi
@@ -740,7 +781,7 @@ alpine_import() {
 # for a newer version.
 name=$n
 version=${V//-/_}
-rel=$ALPINE_REL
+rel=$(alpine_rel "$P")
 license="$L"
 source="$file::$url"
 sha256="$sum"
@@ -757,10 +798,11 @@ EOF
         [ "$P" != fuse3 ] || extra=" alpine_fusermount;"
         echo "do_install() { alpine_unpack \"\$CIG_VAR/sources/$file\" \"\$alpine_sum\" \"\$DEST\";$extra }"
     else
+        ! alpine_top "$P" || shares=$(alpine_shares "$deps")
         echo "nostrip=1"
         echo "do_install() {"
         echo "    alpine_unpack \"\$CIG_VAR/sources/$file\" \"\$alpine_sum\" \"\$WORK/apk\""
-        echo "    apart_place \"\$WORK/apk\" $loader"
+        echo "    apart_place \"\$WORK/apk\" $loader${shares:+ \"$shares\"}"
         [ "$P" != musl ] || echo "    ln -s ld-musl-x86_64.so.1 \"\$DEST$ALPINE_ROOT/lib/ldp.so\""
         ! alpine_top "$P" || echo "    apart_programs"
         echo "}"
@@ -817,7 +859,7 @@ alpine_set() {
 alpine_outdated() {
     local r idx=()
     for r in $ALPINE_REPOS; do idx+=("$CIG_VAR/alpine/$ALPINE_BRANCH/$r/APKINDEX"); done
-    awk -v rel="$ALPINE_REL" '
+    awk -v rel="$ALPINE_REL" -v more=" $ALPINE_REL_MORE " '
         /^P:/ { p = tolower(substr($0, 3)) }
         /^V:/ { if (!(p in v)) { v[p] = substr($0, 3); gsub(/-/, "_", v[p]) } }
         FILENAME ~ /INVENTORY$/ && !/^#/ { have[$1] = $2; needs[$1] = $4; order[++c] = $1; if ($3 != "dependency") todo[++t] = $1 }
@@ -832,8 +874,9 @@ alpine_outdated() {
                 n = substr(p, 8)
                 if (!(n in v) && n ~ /^app-/) n = substr(n, 5)
                 else if (n ~ /^app-/ && substr(n, 5) in v) n = substr(n, 5)
+                r = rel + (index(more, " " n " ") > 0)
                 if (!(n in v)) print p, have[p], "-"
-                else if (have[p] != v[n] "-" rel) print p, have[p], v[n] "-" rel
+                else if (have[p] != v[n] "-" r) print p, have[p], v[n] "-" r
             }
         }' "${idx[@]}" "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"
 }

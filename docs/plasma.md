@@ -59,7 +59,7 @@ Desktop programs run in their boxes here too ([box.md](box.md)); Plasma's own pa
 
 ## What does not work
 
-- WiFi in Plasma's settings: it needs NetworkManager, which cig does not run. Use `doas wpa_cli` (the steps: README, "No network after booting").
+- WiFi in Plasma's settings: it needs NetworkManager, which cig does not run. With iwd: `iwctl` (`station wlan0 scan`, `station wlan0 connect "<name>"`); with wpa_supplicant: `doas wpa_cli` (the steps: README, "No network after booting").
 - Settings for the whole system, which would need an administrator's password: Plasma has no window for it here.
 - Settings that Plasma changes through a root helper of its own over D-Bus, such as battery charge limits: cig has
   no program that starts such helpers.
