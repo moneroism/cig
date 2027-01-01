@@ -816,7 +816,8 @@ EOF
     if [ -n "$keep" ]; then
         mkdir -p "$keep"; echo "$deps" > "$keep/deps"; echo "$walk" > "$keep/walk"; cp "$ALPINE_OUT/$n/recipe" "$keep/recipe"
     fi
-    info "$n: recipe $CIG_VAR/local/packages/$n/recipe (depends: ${deps:-nothing})"
+    # in an update one line for each program instead (alpine_refresh): hundreds of these looked like a new system
+    [ -n "$ALPINE_KEPT" ] || info "$n: recipe $CIG_VAR/local/packages/$n/recipe (depends: ${deps:-nothing})"
 }
 
 # alpine_set <name>: several packages that belong together (alpine-sets: Plasma's), as the one package
@@ -881,6 +882,31 @@ alpine_outdated() {
         }' "${idx[@]}" "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"
 }
 
+# alpine_touched: of the programs and sets installed, those that are in alpine_outdated's list (stdin) or need one
+# that is; and a set that alpine-sets now gives another package. Only they are read again: one program's new
+# rel had the hundreds of Plasma's read, and a line for each, as if the whole system were updated (0.7.0)
+alpine_touched() {
+    awk '
+        FILENAME == "-" { if ($3 != "-") hit[$1]; next }
+        /^#/ { next }
+        FILENAME ~ /alpine-sets$/ { lists[$1] = lists[$1] " " $2; next }
+        { needs[$1] = $4; if ($1 ~ /^alpine-set-/ || ($1 ~ /^alpine-/ && $1 !~ /^alpine-app-/ && $3 == "explicit")) top[++c] = $1 }
+        function touched(t,    todo, seen, n, k, j, m, d) {
+            todo[n = 1] = t; seen[t]
+            for (k = 1; k <= n; k++) {
+                if (todo[k] in hit) return 1
+                m = split(needs[todo[k]], d, ",")
+                for (j = 1; j <= m; j++) if (!(d[j] in seen)) { seen[d[j]]; todo[++n] = d[j] }
+            }
+            if (t !~ /^alpine-set-/) return 0
+            m = split(tolower(lists[substr(t, 12)]), d, " ")
+            for (j = 1; j <= m; j++) if (index("," needs[t] ",", ",alpine-" d[j] ",") + index("," needs[t] ",", ",alpine-app-" d[j] ",") == 0) return 1
+            return 0
+        }
+        END { for (k = 1; k <= c; k++) if (touched(top[k])) print substr(top[k], 8) }
+    ' - "$CIG_REPO/alpine-sets" "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"
+}
+
 # alpine_refresh [--check]: for smoke update. The recipes of the installed programs from Alpine as
 # Alpine has them today; smoke then updates what differs. A program that cannot be read any more
 # (gone from Alpine) keeps the recipes it has
@@ -900,12 +926,13 @@ alpine_refresh() {
         return 0
     fi
     mkdir -p "$CIG_VAR/local"; ALPINE_KEPT=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
-    for top in $(awk '/^alpine-set-/ || (/^alpine-/ && !/^alpine-app-/ && $3 == "explicit") { print substr($1, 8) }' "${SMOKE_ROOT:-}/usr/pkg/INVENTORY"); do
+    for top in $(alpine_touched <<< "$list"); do
         case "$top" in set-*) p=$top ;; *)
         p=$(for r in $ALPINE_REPOS; do sed -n 's/^P://p' "$CIG_VAR/alpine/$ALPINE_BRANCH/$r/APKINDEX"; done |
             awk -v n="$top" '!f && tolower($0) == n { print; f = 1 }')   # to the end: sed must not lose its reader
         [ -n "$p" ] || continue ;;
         esac
+        info "$top: reading its recipes and those of what it needs again (nothing is installed yet)"
         # beside the recipes in use: all of a program's are taken over, or none
         out=$(mktemp -d "$CIG_VAR/local/refresh.XXXXXX")
         if ( ALPINE_OUT=$out; alpine_read "$p" ); then

@@ -35,7 +35,7 @@ nothing running that isn't needed, and nothing hardcoded to one machine.
 | **Packages** | `cigbuild` builds from recipes, `smoke` installs, audits and updates; every source pinned and, where upstream signs, GPG-checked |
 | **Footprint** | about 100 MB of RAM after boot with dwl |
 
-> **Status:** 0.7.0 (beta), **daily driveable**: Tor, I2P, WireGuard and other privacy tools as optional components, updates that
+> **Status:** 0.7.1 (beta), **daily driveable**: Tor, I2P, WireGuard and other privacy tools as optional components, updates that
 > can be undone (`smoke rollback`), file conflicts found before anything changes, cig's own kernel
 > configuration. Signed releases since 0.4.1.
 > The netinstall medium (hybrid ISO: CD/DVD or USB stick) runs a live system, and its installer
@@ -474,6 +474,8 @@ signature by a key listed in `release-key`, and never when it is older than what
 
 Coming from 0.6.1 or older to 0.7.0, run `smoke update` twice: the first run updates only smoke, the second
 the rest (it says so; why: docs/smoke.md, "Updates").
+
+0.7.0 without `gawk` refused the updates of that version as "older than the installed cig"; 0.7.1 it takes by itself.
 
 With finished packages (`smoke update -p`) two are still made on your computer, because each computer has its own: the kernel,
 which is compiled, and `linux-firmware` (a large download; only the files this computer needs are kept). smoke says so before

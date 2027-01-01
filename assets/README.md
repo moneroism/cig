@@ -30,6 +30,7 @@ ASCII one for the Linux console. Colours are fastfetch placeholders, the same in
 | `cig.txt` | normal | a cigarette being smoked (the default) |
 | `cig-butt.txt` | normal | a butt stubbed out in the ashtray |
 | `cig-ascii.txt` | normal | the cigarette in plain ASCII (console) |
+| `fat.txt` | normal | a penguin after the holidays, plain ASCII (`fatfetch`) |
 
 Large (the cigarette just being lit) is still to be drawn.
 
