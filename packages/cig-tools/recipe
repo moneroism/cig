@@ -5,7 +5,7 @@
 # (src/pledge: OpenBSD-style pledge and unveil, docs/pledge.md).
 name=cig-tools
 version=$(cat "$CIG_REPO/VERSION")
-rel=44
+rel=45
 # an update of cig without a new version (lib/sync.sh): the same programs, newer recipes. The pool
 # has the package without the update's number, 0.7.0-39; the device makes 0.7.0-39.202612281405
 if [ -f "$CIG_REPO/UPDATE" ]; then rel=$rel.$(cat "$CIG_REPO/UPDATE"); fi

@@ -1199,10 +1199,12 @@ versions_list() {
 # ver_sort: version lines, oldest first, the same with GNU and BusyBox (their sort -V differ:
 # BusyBox put 6.18.hardened1 after 6.18.54.hardened1). Numbers compare as numbers and sort
 # above words, so the base release v6.18-hardened1 is older than 6.18.54.hardened1.
+# Padded as text, never with %d: BusyBox awk has 32 bits there, and an update's date
+# (202701012047) became a negative number: systems without gawk refused every update.
 ver_sort() {
     awk '{ k = ""; s = $0
            while (s != "") {
-               if (match(s, /^[0-9]+/)) k = k "1" sprintf("%012d", substr(s, 1, RLENGTH) + 0)
+               if (match(s, /^[0-9]+/)) { n = substr(s, 1, RLENGTH); sub(/^0+/, "", n); k = k "1" sprintf("%20s", n) }
                else if (match(s, /^[a-z]+/)) k = k "0" substr(s, 1, RLENGTH)
                else { k = k substr(s, 1, 1); RLENGTH = 1 }
                s = substr(s, RLENGTH + 1)

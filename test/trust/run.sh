@@ -79,6 +79,10 @@ rm "$T/rel"/*; rel 5.0.0 "$GOOD"; t "is older than the installed" "the version a
 up 4.9.9 202801010000 "$GOOD"; t "is older than the installed" "a later update of an older version" cb sync --check
 rm "$T/rel"/*; rel 5.0.1 "$GOOD"; t accept "the next version, after an update" cb sync --check
 rm "$CIG_REPO/UPDATE"
+# BusyBox awk has 32 bits for %d, an update's date needs more: without gawk 0.7.0 refused every update. The host's GNU
+# awk does not show it, so look at the code
+no_32_bits() ( . "$CIG_REPO/lib/common.sh"; ! declare -f ver_sort | grep -E '%[0-9]*[di]' )
+t accept "versions are sorted without awk's 32 bit numbers" no_32_bits
 
 # ---- upstream sources
 export CIG_SOURCE_MIRROR=$T/src
