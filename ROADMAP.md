@@ -619,6 +619,27 @@ After everything is running:
 
 **Exit criteria:** every package has a recorded sanitizer/strict-flags result.
 
+### Phase 8 – NVIDIA graphics – planned (0.8.0)
+
+Decided 2027-01-02: cig draws on NVIDIA cards too, with Mesa's own driver. Until then such a computer starts, and dwl and sway are
+drawn by the processor; kitty, Alacritty, SwayFX and the desktops that need a graphics card do not work there.
+
+- The driver is **NVK** (Vulkan) with Zink on top (OpenGL), on the kernel's `nouveau`. Mesa supports GeForce 600 and newer; from
+  GeForce 16 and RTX 20 on, NVK with Zink is its default for OpenGL.
+- Not NVIDIA's own driver (proprietary, made for glibc), and not nvdriver (looked at 2027-01-02: it replaces only the kernel's
+  half and needs NVIDIA's proprietary libraries to draw; its authors say it is not for daily use yet).
+- [ ] Mesa: `nouveau` among the Vulkan drivers where `has_gpu nvidia` (and in the prebuilt packages). Its shader compiler is written
+  in Rust: rust, rust-bindgen and mesa-clc are packages of cig already, new are six small crates, pinned like rust-bindgen's.
+  Only to build Mesa: nothing of it is installed on a system
+- [ ] `nouveau` in the kernel: checked in cig's own configuration and on the medium
+- [ ] firmware: GeForce 16 and RTX need NVIDIA's GSP firmware (not free, tens of megabytes, from linux-firmware). Found by driver
+  like all firmware, shown by the libre-meter, never installed without being asked for
+- [ ] older cards (GeForce 600 to GTX 10): whether NVK with Zink is enough, or the old OpenGL driver is needed as well
+- [ ] wlroots, and the notices of kitty, Alacritty and SwayFX, which name only AMD and Intel
+- [ ] tested on real cards, one old and one of the RTX series, before it is called supported: the developer has none, so testers are needed
+
+**Exit criteria:** dwl, GNOME and Plasma start on an NVIDIA card with the graphics card doing the drawing.
+
 ## Housekeeping (whenever convenient)
 
 - rewrite the bootstrap scripts as part of the install media build
