@@ -276,6 +276,7 @@ dropped and reported in the build log.
 | `CIG_KERNEL_LSMOD=<file>` | a kernel for this machine with the drivers of this list only (`lsmod` format) |
 | `CIG_KERNEL_IWD=yes\|no` | the crypto interface iwd needs, in a kernel for this machine (default: if iwd is installed) |
 | `CIG_KERNEL_WIREGUARD=yes\|no` | WireGuard and the firewall modules `wg-quick` uses, in a kernel for this machine (default: if wireguard-tools is installed) |
+| `CIG_KERNEL_BLUETOOTH=yes\|no`, `CIG_KERNEL_FUSE=yes\|no` | Bluetooth; FUSE for Flatpak's document portal, in a kernel for this machine (default: if bluez, flatpak-portals are installed) |
 | `CIG_KERNEL_EXTRA_MODULES` | include these kernel modules too; later updates keep them |
 | `CIG_KERNEL_CMDLINE_EXTRA` | appended to the built-in command line |
 | `CIG_ROOT` | root device (default `PARTLABEL=cig-root`) |

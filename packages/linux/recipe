@@ -7,7 +7,9 @@
 #                               Default: generic where the installed kernel is, else local
 #   CIG_KERNEL_EXTRA_MODULES="a b"   always include these modules (local profile)
 #   CIG_KERNEL_IWD=yes|no            local profile: with the crypto interface iwd needs (default:
-#                                    if iwd is installed; the installer says what was chosen)
+#                                    if iwd is installed; the installer says what was chosen).
+#                                    The same way: CIG_KERNEL_WIREGUARD (wireguard-tools),
+#                                    CIG_KERNEL_BLUETOOTH (bluez), CIG_KERNEL_FUSE (flatpak-portals)
 #   CIG_KERNEL_CMDLINE_EXTRA="..."   appended to the built-in command line
 #   CIG_ROOT=PARTLABEL=cig-root      root device (default: the partition this system is on;
 #                                    in the generic kernel this name)
@@ -171,6 +173,15 @@ do_build() {
         local wg=${CIG_KERNEL_WIREGUARD:-}
         [ -n "$wg" ] || [ ! -e /usr/bin/wg ] || wg=yes
         [ "$wg" != yes ] || keep="$keep wireguard nf_tables nf_conntrack nft_ct nft_fib nft_fib_ipv4 nft_fib_ipv6"
+        # Bluetooth, only with bluez: without it cig-modload leaves these drivers alone, so lsmod never shows
+        # them (CIG_KERNEL_BLUETOOTH=yes|no: the installer says so)
+        local bt=${CIG_KERNEL_BLUETOOTH:-}
+        [ -n "$bt" ] || [ ! -e /usr/lib/bluetooth/bluetoothd ] || bt=yes
+        [ "$bt" != yes ] || keep="$keep bluetooth btusb btintel_pcie hci_uart rfcomm bnep hidp uhid"
+        # the documents that Flatpak's apps are given, only with flatpak-portals (CIG_KERNEL_FUSE=yes|no)
+        local fuse=${CIG_KERNEL_FUSE:-}
+        [ -n "$fuse" ] || [ ! -e /usr/lib/cig/portals/start ] || fuse=yes
+        [ "$fuse" != yes ] || keep="$keep fuse"
         for m in $keep ${CIG_KERNEL_EXTRA_MODULES:-}; do echo "$m 0 0" >> "$l"; done
         if [ "$generic" = no ] && [ -z "${CIG_KERNEL_LSMOD:-}" ]; then
             # without iwd its door to the kernel's cryptography closes again (unless something has it open now)
