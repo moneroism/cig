@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/sysmacros.h>
+#include <sys/types.h>   /* dev_t: musl has it nowhere else */
 
 static union {
 	struct dm_ioctl head;
