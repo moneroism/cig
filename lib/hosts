@@ -48,6 +48,7 @@ archive.mesa3d.org          Mesa
 download.gnome.org          GNOME (glib, pango)
 cairographics.org           cairo
 www.alsa-project.org        ALSA
+bues.ch                     b43-fwcutter (Michael Büsch, who wrote it and Linux's b43 driver)
 download.samba.org          rsync (samba.org)
 w1.fi                       wpa_supplicant (hostap)
 www.nano-editor.org         nano

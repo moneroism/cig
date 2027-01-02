@@ -1,0 +1,17 @@
+# b43-fwcutter - cuts the firmware out of Broadcom's driver files for Linux's own b43 driver (b43-firmware)
+name=b43-fwcutter
+desc="cuts WiFi firmware out of Broadcom's driver files"
+version=021
+license="BSD-2-Clause"
+source="https://bues.ch/b43/fwcutter/b43-fwcutter-$version.tar.xz"
+signature="https://bues.ch/b43/fwcutter/b43-fwcutter-$version.tar.xz.asc"
+keys="757FAB7CED1814AE15B4836E5FB027474203454C"
+sha256="c21e0ccf0d15e668ade31fe4d4c424ef6be006b85f63603b6f965f4c5a6f3121"
+style=custom
+do_build() {
+    make CC=cc CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS"
+}
+do_install() {
+    install -D -m 755 b43-fwcutter "$DEST/usr/bin/b43-fwcutter"
+    install -D -m 644 b43-fwcutter.1 "$DEST/usr/share/man/man1/b43-fwcutter.1"
+}

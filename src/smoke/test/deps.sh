@@ -315,8 +315,8 @@ mkdir -p "$T/r/etc"; echo /usr/lib/libe.so > "$T/r/etc/ld-musl-x86_64.preload"; 
 ok "what is preloaded counts" 'grep -q "installed (explicit)" "$T/out" && ! grep -q "does not" "$T/out"'
 
 # the kernel and the firmware have no finished packages: update -p makes them here, last
-kern() { new; for x in linux linux-firmware zz; do pkg $x; done; s add -p -y linux; s add -p -y linux-firmware; s add -p -y zz
-         pkg linux version=2 nopool=1 "$1"; pkg linux-firmware version=2 nopool=1; pkg zz version=2 "$2"; : > "$T/var/log"; s update -p -y; st=$?; }
+kern() { new; for x in linux linux-firmware; do pkg $x ondevice=1; done; pkg zz; s add -p -y linux; s add -p -y linux-firmware; s add -p -y zz
+         pkg linux ondevice=1 version=2 nopool=1 "$1"; pkg linux-firmware ondevice=1 version=2 nopool=1; pkg zz version=2 "$2"; : > "$T/var/log"; s update -p -y; st=$?; }
 at() { grep "^$1 " "$T/r/usr/pkg/INVENTORY" | cut -d' ' -f2; }
 kern "" ""
 ok "update -p: kernel and firmware are made here, after the rest" '[ $st = 0 ] && [ "$(at linux) $(at linux-firmware) $(at zz)" = "2-1 2-1 2-1" ] && grep "^build" "$T/var/log" | sort | tr "\n" , | grep -qx "build linux,build linux-firmware," && [ "$(grep -o "^==> [a-z-]* .*installed" "$T/out" | head -1 | cut -d" " -f2)" = zz ] && grep -q "linux: made on this computer" "$T/out" && [ ! -e "$T/r/usr/pkg/PENDING" ]'
@@ -324,9 +324,9 @@ kern "" nopool=1
 ok "update -p: another without a finished package still stops, before anything is made" '[ $st = 1 ] && [ "$(at linux) $(at zz)" = "1-1 1-1" ] && ! grep -q "^build" "$T/var/log" && [ ! -e "$T/r/usr/pkg/PENDING" ]'
 kern broken=1 ""
 ok "update -p: the kernel cannot be made: the rest is in, and a note says so" '[ $st = 1 ] && [ "$(at linux) $(at zz)" = "1-1 2-1" ] && [ -e "$T/r/usr/pkg/PENDING" ]'
-pkg linux version=2 nopool=1; s update -p -y; st=$?
+pkg linux ondevice=1 version=2 nopool=1; s update -p -y; st=$?
 ok "and the next update goes on there" '[ $st = 0 ] && [ "$(at linux) $(at linux-firmware)" = "2-1 2-1" ] && [ ! -e "$T/r/usr/pkg/PENDING" ]'
-kern "" ""; pkg linux version=3; s update -p -y; st=$?
+kern "" ""; pkg linux ondevice=1 version=3; s update -p -y; st=$?
 ok "update -p: a finished kernel is taken when there is one" '[ $st = 0 ] && [ "$(at linux)" = 3-1 ] && ! grep -q "^build linux$" <(tail -1 "$T/var/log")'
 
 new; s update --check; st=$?
@@ -379,6 +379,17 @@ new; alz usr/share/lzma.conf; own; s add -p -y alpine-ff; s add -p -y py; st=$?
 ok "nor one that lacks a file" kept
 new; alz; pkg xz 'files="usr/lib/liblzma.so.6 usr/lib/liblzma.so.6.0"'; s add -p -y alpine-ff; s add -p -y xz; st=$?
 ok "another version for programs: both stay" '[ $st = 0 ] && [ "$(have)" = "alpine-ff alpine-xz-libs xz" ]'
+
+# made on this computer (ondevice=): no finished package of it anywhere. Its tool goes onto the system that makes
+# it, listed and removed like a compiler's only there: not in a root like this one
+new; pkg tool; pkg fw ondevice=1 nopool=1 makedepends=tool; pkg other nopool=1; s add -y fw; st=$?
+ok "made on this computer: nothing is asked about compiling, its tool comes finished" '[ $st = 0 ] && [ "$(at fw)" = 1-1 ] && grep -q "made on this computer" "$T/out" && ! grep -qi "compile" "$T/out" && grep -qx "build fw" "$T/var/log"'
+s add -p -y other; st=$?
+ok "another without a finished package is still refused" '[ $st = 1 ] && [ -z "$(at other)" ] && grep -q "no prebuilt package" "$T/out"'
+pkg fw ondevice=1 nopool=1 makedepends=tool version=2; s update -p -y; st=$?
+ok "its update is made here too" '[ $st = 0 ] && [ "$(at fw)" = 2-1 ] && grep -q "fw: made on this computer.*unpacked at the end" "$T/out"'
+new; pkg fw ondevice=1 nopool=1 broken=1; s add -y fw; st=$?
+ok "it cannot be made: said, nothing installed" '[ $st = 1 ] && [ -z "$(have)" ]'
 
 # an icon theme has 60,000 files: the time grew with the square of their number (s ends it after 10 seconds)
 new; pkg m many=40000; s add -p -y m; st=$?; d=$(echo "$T"/r/usr/pkg/m/*)

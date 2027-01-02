@@ -751,6 +751,17 @@ static void add_url(const char *url, enum compile compile, bool yes)
 	free(out);
 }
 
+/* ondevice= in its recipe: never in cig's package pool, each computer makes its own: the kernel (its
+ * hardware, its root partition, its keys), the firmware (only the files it needs), and what cig may
+ * not pass on. scripts/publish-packages.sh */
+static bool own_make(const char *name)
+{
+	char *p = recipe_path(name), *text = is_file(p) ? read_file(p) : NULL, *v = text ? recipe_var(text, "ondevice") : NULL;
+	bool own = v && *v;
+	free(p); free(text); free(v);
+	return own;
+}
+
 static void add_pkg(const char *name, enum compile compile, bool yes)
 {
 	char *recipe = recipe_path(name), *f, *out, *version, *src, *sig;
@@ -819,7 +830,10 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 		return;
 	}
 
-	/* 1. compile on this device? */
+	/* 1. compile on this device? One that is only downloaded and unpacked here needs no compiler */
+	bool here = own_make(name) && strcmp(name, "linux");
+	if (here && compile == ASK)
+		compile = NO;
 	if (compile == ASK) {
 		char *q = xasprintf("Compile %s on this device?", name);
 		compile = yes || ask_yn(q, true) ? YES : NO;
@@ -829,7 +843,8 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	f = pkgfile_of(name, false);
 	if (compile == NO)   /* a prebuilt package from the install media */
 		prebuilt_get(name, f);
-	if (compile == NO && !is_file(f))
+	here = here && compile == NO && !is_file(f);
+	if (compile == NO && !is_file(f) && !here)
 		die("%s: no prebuilt package (on this system or in cig's package pool); add it with -c to compile", name);
 	/* compiling for this system needs build tools; offer them once */
 	if (compile == YES && !*ROOT && !in_path("cc")) {
@@ -855,8 +870,8 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	/* 2. what is about to be installed, and everything that comes with it */
 	struct strv me = { 0 }, order = { 0 };
 	sv_push(&me, name);
-	plan_load(&me, compile == YES);
-	plan_order(&me, false, compile == YES, &order);
+	plan_load(&me, compile == YES || here);
+	plan_order(&me, false, compile == YES || here, &order);
 	{
 		char *argv[] = { (char *)CIGBUILD, "info", (char *)name, NULL };
 		if (!(out = capture(argv)))
@@ -882,7 +897,7 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 			printf("  signed upstream: %s\n", sig);
 	}   /* no source: cig's own or a meta package, nothing is downloaded */
 	printf("  build: %s\n", compile == YES ? "compile on this device (missing dependencies too)"
-	                                        : "prebuilt package");
+	                         : here ? "made on this computer, there is no finished package of it" : "prebuilt package");
 	print_plan("also installs", name, &order, true);
 	print_plan("only to compile, removed afterwards", name, &order, false);
 	char *note = info_field(out, "notice");   /* what it changes for the whole system (notice= in its recipe) */
@@ -894,8 +909,16 @@ static void add_pkg(const char *name, enum compile compile, bool yes)
 	char *q = xasprintf("Install %s?", name);
 	bool go = yes || ask_yn(q, false);
 	free(q);
-	if (go && compile == NO)
+	if (go && here) {   /* all but itself: what it is made with too */
+		struct strv with = { 0 };
+		for (size_t i = 0; i < order.n; i++)
+			if (strcmp(order.v[i], name))
+				sv_push(&with, order.v[i]);
+		go = fetch_all(&with, yes);
+		sv_free(&with);
+	} else if (go && compile == NO) {
 		go = get_prebuilt(&me, &order, yes);
+	}
 	if (!go) {
 		puts("  skipped");
 	} else {
@@ -1006,13 +1029,6 @@ static void recipe_diff(const char *name)
 			puts("  the recipe is the same");
 	}
 	free(old); free(newr); free(newd);
-}
-
-/* never in cig's package pool, each computer makes its own: the kernel (its hardware, its root
- * partition, its keys) and the firmware (only the files it needs). scripts/publish-packages.sh */
-static bool own_make(const char *name)
-{
-	return !strcmp(name, "linux") || !strcmp(name, "linux-firmware");
 }
 
 /* those of going that have no finished package move to here: they are made on this computer,
@@ -1187,7 +1203,8 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		for (size_t i = 0; i < here.n; i++)
 			printf("  %s: made on this computer, there is no finished package of it (%s)\n", here.v[i],
 			       !strcmp(here.v[i], "linux") ? "compiled at the end: that takes a while"
-			                                   : "a download of about 600 MB, only the files for this computer are kept");
+			       : !strcmp(here.v[i], "linux-firmware") ? "a download of about 600 MB, only the files for this computer are kept"
+			                                              : "downloaded and unpacked at the end");
 		if (sv_has(&here, "linux") && !cc)
 			puts("  build-tools: only to compile it, removed afterwards");
 		sv_free(&look);

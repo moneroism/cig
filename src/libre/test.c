@@ -34,6 +34,8 @@ int main(int argc, char **argv)
 	expect(&l, "GPL-3.0-or-later WITH GCC-exception-3.1", LIBRE_FREE);
 	expect(&l, "(MIT OR Artistic-1.0-Perl) AND (BSD-3-Clause)", LIBRE_FREE);
 	expect(&l, "LicenseRef-foo", LIBRE_UNREVIEWED);
+	expect(&l, "LicenseRef-proprietary-Broadcom", LIBRE_NONFREE);
+	expect(&l, "MIT AND LicenseRef-proprietary-Broadcom", LIBRE_NONFREE);
 	expect(&l, "", LIBRE_UNREVIEWED);
 	/* nesting: 64 levels parse; deeper is not reviewed (and must not exhaust the stack) */
 	static char deep[200001];

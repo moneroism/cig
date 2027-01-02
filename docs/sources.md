@@ -62,6 +62,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | glib | GNOME's release tarball is not the signed tag's tree (it bundles subprojects); GNOME does not sign tarballs | build from the signed tag with its subprojects pinned |
 | pango, fontconfig, tllist, wmenu, seatd, pkgconf, perl | tags are signed, but the keys are not on public keyservers (or SSH-signed, and no SSH key published on the project's own site yet) | find the keys on an independent source; SSH tag signatures |
 | json-c, libxkbcommon, tmux, libffi, samurai, vulkan-headers, labwc, pipewire (+ wireplumber), pipewire-bluetooth | tags unsigned (labwc: matches Alpine's SHA-512; pipewire, wireplumber: each tarball is its tag's tree, whose git archive matches Arch's BLAKE2 sum) (vulkan-headers: annotated but not verifiable), releases unsigned | none upstream |
+| b43-firmware | Broadcom's driver files, from the forge page of MiniOS, another distribution: Broadcom has no page for them, and the one Linux's wireless documentation names is gone. Unsigned; their SHA-512 are the ones in Debian's firmware-b43-installer. Never published by cig | none: proprietary and abandoned |
 | inih (compiled into xdg-desktop-portal-wlr) | tags and releases unsigned | none upstream |
 | swayfx, scenefx | lightweight tags (cannot be signed), releases unsigned; the signature GitHub shows on SwayFX's commit is GitHub's own | none upstream |
 | libyaml | release unsigned (GitHub); the tarball matches Alpine's SHA-512 (main/yaml) | none upstream |
@@ -95,6 +96,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | at-spi2-core | download.gnome.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | autoconf | ftp.gnu.org | upstream GPG signature |
 | automake | ftp.gnu.org | upstream GPG signature |
+| b43-firmware | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| b43-fwcutter | bues.ch | upstream GPG signature |
 | bash | ftp.gnu.org | upstream GPG signature |
 | basu | git.sr.ht | upstream GPG signature |
 | binutils | ftp.gnu.org | upstream GPG signature |
@@ -282,4 +285,4 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | zlib | github.com | upstream GPG signature |
 | zstd | github.com | upstream GPG signature |
 
-122 sources verified, 616 flagged.
+123 sources verified, 618 flagged.

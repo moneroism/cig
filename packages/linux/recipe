@@ -39,6 +39,7 @@ sha256="d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536 7bdd2e9
 wrksrc="linux-$_kver"
 makedepends="elfutils openssl perl bison flex gmp mpfr mpc"
 style=custom
+ondevice=1
 nostrip=1          # stripping would destroy the module signatures
 link_dirs="usr/lib/modules/*"   # depmod does not follow file links: link the whole folder
 

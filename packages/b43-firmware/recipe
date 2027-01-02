@@ -1,0 +1,57 @@
+# b43-firmware - WiFi firmware for older Broadcom cards (b43 driver); proprietary, fetched and unpacked here
+#
+# Linux has a free driver for these cards, but Broadcom never gave out the firmware it loads into them. It is
+# inside Broadcom's own drivers, and b43-fwcutter cuts it out: on the computer it is for, as Debian's
+# firmware-b43-installer does, with the same two files (their SHA-512 is Debian's, checked 2027-01-02) and the
+# same choice between them. Nobody allowed cig to pass it on: never in cig's package pool or on the medium
+# (ondevice=). /sys says which card there is; without one, the newer file's firmware.
+name=b43-firmware
+version=6.30.163.46
+_older=5.100.138
+license="LicenseRef-proprietary-Broadcom"
+_from=https://github.com/minios-linux/b43-firmware/releases/download/b43-firmware
+source="$_from/broadcom-wl-$version.tar.bz2
+    $_from/broadcom-wl-$_older.tar.bz2"
+signature="- -"
+sha256="a07c3b6b277833c7dbe61daa511f908cd66c5e2763eb7a0859abc36cd9335c2d f1e7067aac5b62b67b8b6e4c517990277804339ac16065eb13c731ff909ae46f"
+makedepends="b43-fwcutter"
+style=custom
+group="network"
+ondevice=1
+notice="This is Broadcom's proprietary firmware: nobody but Broadcom can look into it, and it is not signed (it is the
+    file Debian uses, checked by its checksum). Only the WiFi card runs it."
+upstream_version() { echo "$version"; }   # Broadcom makes no newer ones
+
+# the card, as Debian tells them apart: which of the two files, or why neither helps
+_choose() {
+    local d id rev file= other=
+    for d in "${CIG_PCI_DEVICES:-/sys/bus/pci/devices}"/*; do
+        [ "$(cat "$d/vendor" 2>/dev/null)" = 0x14e4 ] || continue
+        case "$(cat "$d/class")" in 0x0280*) ;; *) continue ;; esac   # WiFi, not Ethernet
+        id=$(cat "$d/device"); id=${id#0x}; rev=$(cat "$d/revision")
+        case "$id:$rev" in
+            4306:0x03|4311:*|4312:*|4318:0x02) file=${file:-$_older} ;;
+            4301:*|4325:*|4306:*|4320:0x0[!3]|4324:0x0[!3])
+                echo "Broadcom 14e4:$id: an older card, for the driver b43legacy. This firmware is not for it" >&2; other=1 ;;
+            4358:*|4360:*|4365:*|43a0:*|43b1:*|4727:*)
+                echo "Broadcom 14e4:$id: the driver b43 does not know this card, its firmware would not help" >&2; other=1 ;;
+            *) file=$version ;;
+        esac
+    done
+    [ -n "$file" ] || [ -z "$other" ] || return 1
+    echo "${file:-$version}"
+}
+do_build() {
+    local v
+    v=$(_choose) || return 1
+    echo "from Broadcom's driver $v"
+    mkdir -p "$WORK/out"
+    b43-fwcutter -w "$WORK/out" "$(find "$WORK/src" -name '*wl_apsta.o' -path "*$v*")"
+}
+do_install() {
+    mkdir -p "$DEST/usr/lib/firmware"
+    cp -R "$WORK/out/b43" "$DEST/usr/lib/firmware/"
+}
+post_install() {
+    echo "b43-firmware: restart the computer, the driver loads it at the start"
+}

@@ -87,7 +87,8 @@ if [ -z "$OUT" ]; then
     missing=
     for r in packages/*/recipe; do
         p=${r%/recipe}; p=${p##*/}
-        case " linux linux-firmware cig-installer cig-live " in *" $p "*) continue ;; esac   # made for each machine; the media's
+        case " cig-installer cig-live " in *" $p "*) continue ;; esac   # the media's
+        ! grep -q '^ondevice=' "$r" || continue   # made on each computer
         f=$(CIG_VAR="$W/var" ./cigbuild pkgfile "$p"); f=${f##*/}
         # what the pool never had an older build of is only compiled (the recipe says so)
         awk -v f="$f" -v p="$p" '!/^#/ && $3 == p { known = 1 } $1 == f { here = 1 } END { exit !(known && !here) }' "$W/INDEX" && missing="$missing $p"

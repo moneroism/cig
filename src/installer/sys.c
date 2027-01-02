@@ -356,6 +356,8 @@ int load_components(const char *share, struct comp **out, char **base)
 			char start[8];
 			recipe_value(text, "autostart", start, sizeof(start));
 			c[n].ask_start = !strcmp(start, "ask");
+			recipe_value(text, "ondevice", start, sizeof(start));
+			c[n].ondevice = *start;
 			char dep[1024];
 			recipe_value(text, "depends", dep, sizeof(dep));
 			const char *set = strstr(dep, "alpine-set-");

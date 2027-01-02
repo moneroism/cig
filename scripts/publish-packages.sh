@@ -28,7 +28,7 @@ POOL=${CIG_POOL_REPO:-moneroism/pool}
 TAG=packages
 MEDIA_PKGS="$REPO/media-build/pkgs"
 OWN="cig-base cig-tools cig-check pixel clock"
-SKIP="linux linux-firmware cig-installer cig-live"
+SKIP="cig-installer cig-live"   # and every recipe with ondevice=: made on each computer
 
 [ -d "$DEV/pkgs" ] || die "$DEV/pkgs: no such folder (mount the dev image first, or name its /var/cig)"
 command -v gh > /dev/null || die "gh is not installed (sudo xbps-install -S github-cli; gh auth login)"
@@ -89,6 +89,7 @@ deps_line() { echo "$2$(tar -xzOf "$1" ./.PKGINFO | sed -n 's/^depends="\(.*\)"$
 for r in "$REPO"/packages/*/recipe; do
     p=${r%/recipe}; p=${p##*/}
     case " $SKIP " in *" $p "*) continue ;; esac
+    ! grep -q '^ondevice=' "$r" || continue
     base=$(CIG_VAR="$W/var" "$REPO/cigbuild" pkgfile "$p" 2>/dev/null) || continue
     base=${base##*/}
     case " $OWN " in *" $p "*) f="$MEDIA_PKGS/$base" ;; *) f="$DEV/pkgs/$base" ;; esac

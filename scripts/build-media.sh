@@ -89,7 +89,8 @@ done
 stale=
 for r in "$REPO"/packages/*/recipe; do
     p=${r%/recipe}; p=${p##*/}
-    case " linux linux-firmware cig-base cig-tools cig-installer cig-live cig-check pixel clock " in *" $p "*) continue ;; esac
+    case " cig-base cig-tools cig-installer cig-live cig-check pixel clock " in *" $p "*) continue ;; esac
+    ! grep -q '^ondevice=' "$r" || continue   # made on each computer, and some cig may not pass on (b43-firmware)
     if ! grep -q '^group=' "$r" && ! ls "$DEV_VAR/pkgs/$p"-[0-9]*.tar.gz >/dev/null 2>&1; then continue; fi
     [ -f "$("$CIGBUILD" pkgfile "$p")" ] || stale="$stale $p"
 done
@@ -167,7 +168,8 @@ done
 # dev system happens to have installed: Go and kitty came along that way once. Not the clock and
 # DNS services: the medium starts none. Kernel and firmware are the media's own builds
 step "Installing packages into the live system"
-set -- build-tools mesa mandoc cig-installer cig-live cig-check
+# b43-fwcutter: what the installer makes b43-firmware with (/usr is read-only here: it cannot add it)
+set -- build-tools mesa mandoc cig-installer cig-live cig-check b43-fwcutter
 for r in "$REPO"/packages/*/recipe; do
     p=${r%/recipe}; p=${p##*/}
     case $p in chrony|unbound) continue ;; esac
@@ -244,7 +246,8 @@ if [ "${CIG_MEDIA_PACKAGES:-}" = yes ]; then
     step "Packages on the medium"
     for r in "$REPO"/packages/*/recipe; do
         p=${r%/recipe}; p=${p##*/}
-        case $p in linux|linux-firmware|go|nodejs*|rust|rust-bindgen|cbindgen) continue ;; esac
+        case $p in go|nodejs*|rust|rust-bindgen|cbindgen) continue ;; esac
+        ! grep -q '^ondevice=' "$r" || continue
         var=$DEV_VAR
         case " $REPO_PKGS " in *" $p "*) var=$MEDIA_VAR ;; esac   # built above, only there
         f=$(CIG_VAR=$var "$CIGBUILD" pkgfile "$p" 2>/dev/null) && [ -f "$f" ] || { echo "    not there: $p"; continue; }

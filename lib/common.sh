@@ -58,7 +58,7 @@ load_recipe() {
     [ -f "$f" ] || die "no recipe: packages/$1/recipe"
     # reset everything a recipe may set
     name= version= rel=1 license= source= signature= sha256= depends= makedepends= style=
-    configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= alpine_sum= split= split_from= split_files= track= upstream= stable= keys= keep_man= notice=
+    configure_args= meson_args= make_args= wrksrc= keep_static= nostrip= config_files= link_dirs= copy_files= noextract= alpine_sum= split= split_from= split_files= track= upstream= stable= keys= keep_man= notice= ondevice=
     unset -f pre_build do_build do_install post_install upstream_version can_repack 2>/dev/null || true
     PKGDIR=$(dirname "$f")
     # shellcheck disable=SC1090

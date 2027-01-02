@@ -165,7 +165,9 @@ static enum libre_class expr_atom(struct parser *p)
 	}
 	if (!p->tok[0])
 		return LIBRE_UNREVIEWED;
-	if (!strncmp(p->tok, "LicenseRef-", 11))   /* not on any list: a person has to look */
+	if (!strncmp(p->tok, "LicenseRef-proprietary", 22))
+		c = LIBRE_NONFREE;
+	else if (!strncmp(p->tok, "LicenseRef-", 11))   /* not on any list: a person has to look */
 		c = LIBRE_UNREVIEWED;
 	else
 		c = id_free(p->l, p->tok) ? LIBRE_FREE : LIBRE_UNREVIEWED;

@@ -257,6 +257,7 @@ Optional: `rel`, `configure_args`, `meson_args`, `make_args`, `wrksrc`,
 `keep_static` (keep `*.a`, e.g. gcc's libgcc.a, musl's stubs), `nostrip`,
 `noextract` (the recipe unpacks its sources itself, e.g. linux-firmware),
 `config_files`, `link_dirs` (link a whole directory, e.g. kernel modules),
+`ondevice` (each computer makes its own, no finished package is published: the kernel, firmware),
 `notice` (what the package changes for the whole system: shown before it is installed), `instead` (a package with
 the same files: the installer lets you choose only one of the two),
 `copy_files` (install as a real copy, e.g. python), `split` (one build, several
@@ -640,6 +641,14 @@ dmesg | grep iwlwifi             # the names it could not load
 echo 'iwlwifi-<name>.ucode' >> /etc/cig/firmware.list     # each name exactly as printed there
 cigbuild rebuild linux-firmware && reboot
 ```
+
+**Broadcom cards** with the driver `b43` (`dmesg | grep b43` says `firmware file "b43/ucode…" not found`): cig has the
+driver, but not the firmware. Broadcom never allowed anyone to pass it on, so it is not in cig, nor in
+linux-firmware. With a cable or a phone (USB tethering): `doas smoke add b43-firmware`, then restart. It fetches
+two of Broadcom's own driver files (21 MB) and cuts the firmware out on your computer, as Debian does. The
+installer has it too (Components, Network), and needs the cable or phone for it. The WiFi service is still off
+then, because the installer saw no card: switch it on as above. Cards that need `b43legacy` (BCM4301, the
+first BCM4306) or Broadcom's closed driver (BCM4360 and others) do not work; the command says so.
 
 An iPhone's USB tethering needs a pairing daemon cig does not have: use its WiFi hotspot instead.
 

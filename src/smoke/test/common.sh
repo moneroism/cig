@@ -34,6 +34,7 @@ case $cmd in
         echo "$cmd $p" >> "$CIG_VAR/log"
         [ $cmd = build ] || [ -z "$nopool" ] || exit 1
         for x in ${nested:-}; do "$SMOKE_UNDER_TEST" install --as dependency "$x"; done   # like the real one
+        [ $cmd != build ] || for x in ${makedepends:-}; do "$SMOKE_UNDER_TEST" install --as build "$x"; done
         [ -z "${powercut:-}" ] || kill -9 $PPID
         [ -z "$broken" ] || exit 1
         d=$(mktemp -d); mkdir -p "$CIG_VAR/pkgs"

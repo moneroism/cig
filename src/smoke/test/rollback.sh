@@ -98,13 +98,13 @@ s rollback -y
 ok "and rollback leaves it alone" '[ "$(have)" = b ] && [ "$(ver b)" = 1-1 ]'
 
 # the kernel before keeps its modules (whole-folder links), the next update takes them
-new; on; pkg linux 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k usr/lib/modules/1/m"'; pkg o; s add -p -y linux; s add -p -y o
-pkg linux version=2 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k usr/lib/modules/2/m"'; s update -p -y
+new; on; pkg linux ondevice=1 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k usr/lib/modules/1/m"'; pkg o; s add -p -y linux; s add -p -y o
+pkg linux ondevice=1 version=2 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k usr/lib/modules/2/m"'; s update -p -y
 ok "the old kernel's modules stay" '[ -L "$R/usr/lib/modules/1" ] && [ -L "$R/usr/lib/modules/2" ] && clean'
 pkg o version=2; s update -p -y
 ok "until the next update" '[ ! -L "$R/usr/lib/modules/1" ] && [ -L "$R/usr/lib/modules/2" ] && [ "$(builds linux)" = 1 ] && clean'
-new; pkg linux 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k"'; s add -p -y linux
-pkg linux version=2 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k"'; s update -p -y
+new; pkg linux ondevice=1 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k"'; s add -p -y linux
+pkg linux ondevice=1 version=2 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k"'; s update -p -y
 ok "off: they go at once, as before" '[ ! -L "$R/usr/lib/modules/1" ] && clean'
 
 # an update in which cig's library took over from Alpine's: what goes back needs cig's from then on
@@ -117,8 +117,8 @@ ok "going back keeps the library for the older program" '[ $st = 0 ] && [ "$(ver
 ok "and clean" clean
 
 # the kernel is not in the pool: made on this computer at the end of an update, it goes back like the rest
-new; on; pkg linux 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k"'; pkg o; s add -p -y linux; s add -p -y o; before=$(snap)
-pkg linux version=2 nopool=1 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k"'; pkg o version=2; s update -p -y; st=$?
+new; on; pkg linux ondevice=1 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/1/k"'; pkg o; s add -p -y linux; s add -p -y o; before=$(snap)
+pkg linux ondevice=1 version=2 nopool=1 'linkdirs="usr/lib/modules/*"' 'files="usr/lib/modules/2/k"'; pkg o version=2; s update -p -y; st=$?
 ok "a kernel made here: the one before it is kept" '[ $st = 0 ] && [ "$(ver linux)" = 2-1 ] && [ "$(builds linux)" = 2 ] && [ -L "$R/usr/lib/modules/1" ]'
 s rollback -y; st=$?
 ok "and goes back" '[ $st = 0 ] && [ "$(ver linux) $(ver o)" = "1-1 1-1" ] && [ "$(snap)" = "$before" ]'

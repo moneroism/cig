@@ -888,7 +888,7 @@ static void live_network(struct state *s)
 		fail(s->compile_pkgs ? "the network gave an address, but the sources' sites do not answer (see the log).\n"
 		                       "Check the connection, or use another network."
 		   : medium_has_packages() ? "the network gave an address, but the packages' server does not answer (see the log).\n"
-		                             "Only GNOME, Plasma and Alpine's programs need it, cig's packages are on this medium:\n"
+		                             "Only GNOME, Plasma, Alpine's programs and b43-firmware need it, cig's packages are on this medium:\n"
 		                             "leave those out (Components), try again later, or use another network."
 		                     : "cig's package pool did not answer with a verified index (see the log).\n"
 		                       "Try again later, use another network, or choose to compile the packages here.");
@@ -921,12 +921,12 @@ static char *base_missing(const struct state *s)
 	return missing;
 }
 
-/* something chosen that only the network has, whatever the medium carries: Alpine's packages */
+/* something chosen that only the network has, whatever the medium carries: Alpine's packages, Broadcom's files */
 static bool wants_network(const struct state *s)
 {
 	bool yes = !medium_has_packages() || (s->alpine && *s->alpine);
 	for (int i = 0; i < s->ncomp; i++)
-		yes = yes || (comp_in(s, i) && *s->comps[i].set);
+		yes = yes || (comp_in(s, i) && (*s->comps[i].set || s->comps[i].ondevice));
 	return yes;
 }
 
