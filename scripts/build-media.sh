@@ -273,9 +273,9 @@ truncate -s 64M "$MEDIA_VAR/data.img"
 mkfs.fat -F 32 -n CIG-DATA "$MEDIA_VAR/data.img" > /dev/null
 
 # room for the hash tree: 32 bytes for each block of 2048, and its upper levels; the filesystem's own
-# structures are not in du's sum. medium-seal stops when it does not fit
+# structures are not in du's sum (-k only: BusyBox). medium-seal stops when it does not fit
 rm -f "$MEDIA_VAR/tree.img"
-truncate -s "$(( $(du -sk --apparent-size "$STAGE" 2>/dev/null | cut -f1 || echo 0) / 62 + 2048 ))K" "$MEDIA_VAR/tree.img"
+truncate -s "$(( $(du -sk "$STAGE" | cut -f1) / 62 + 2048 ))K" "$MEDIA_VAR/tree.img"
 
 xorriso -as mkisofs -o "$OUT" -V "$LABEL" -iso-level 3 -R \
     -append_partition 2 0xef "$MEDIA_VAR/esp.img" -appended_part_as_gpt \

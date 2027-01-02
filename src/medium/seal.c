@@ -162,7 +162,10 @@ static void seal(const char *iso)
 		die("%s: no ISO 9660 filesystem", iso);
 	uint64_t n = le(pvd + 80, 4);   /* the filesystem's size in its blocks */
 	struct part esp = find_part(fd, ESP, "the kernel (EFI system)"), tree = find_part(fd, TREE, "the hash tree");
-	if (!n || n * DATA > esp.at || n * DATA > tree.at || tree.at % HASH)
+	uint64_t skip = (HASH - tree.at % HASH) % HASH;   /* xorriso puts a partition on any block of 2048 */
+	tree.at += skip;
+	tree.size -= skip < tree.size ? skip : tree.size;
+	if (!n || n * DATA > esp.at || n * DATA > tree.at)
 		die("the filesystem's %llu blocks and the partitions do not fit together", (unsigned long long)n);
 
 	/* the lowest level, of the ISO's own blocks, then levels of hash blocks up to a single one */

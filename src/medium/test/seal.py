@@ -71,6 +71,21 @@ for n in (17, 127, 128, 129, 4000, 128 * 128, 128 * 128 + 1):
     case(f"{n} blocks: nothing else changed", now[:at] == data[:at] and len(now) == len(data) and not any(now[at + e + len(tree):]))
     case(f"{n} blocks: a second time is refused", run(now)[0].returncode == 1)
 
+# a partition that begins between two hash blocks: the tree begins at the next one, and stays inside it
+n = 4000
+data, at, e = iso(n, parts=lambda a, e, t: [(ESP, a, e), (TREE, a + e + 2048, t - 4096)])
+r, now = run(data)
+root, tree = root_of(data, n)
+case("the tree's partition at an odd block of 2048",
+     r.returncode == 0 and r.stdout == "cig-medium 1 %s %012d %012d\n" % (root, n, (at + e) // 4096 + 1), r.stdout + r.stderr)
+case("and the tree behind it", now[at + e + 4096:at + e + 4096 + len(tree)] == tree and not any(now[at + e:at + e + 4096]))
+data, _, _ = iso(n, parts=lambda a, e, t: [(ESP, a, e), (TREE, a + e + 2048, len(tree) + 2048 - 512)])
+r, now = run(data)
+case("no room behind the gap", r.returncode == 1 and "its partition only" in r.stderr and now == data, r.stderr)
+data, _, _ = iso(n, parts=lambda a, e, t: [(ESP, a, e), (TREE, a + e + 2048, 512)])
+r, now = run(data)
+case("smaller than the gap", r.returncode == 1 and "its partition only 0" in r.stderr and now == data, r.stderr)
+
 for name, kw, want in (
     ("no ISO", {"label": b"\1CD002"}, "no ISO 9660"),
     ("no room for the tree", {"tree": 4096, "n": 4000}, "its partition only"),
