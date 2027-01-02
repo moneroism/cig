@@ -6,7 +6,7 @@
 # mounts it read-only and starts the live system from it. Installed systems have no initramfs.
 #
 # The ISO is found in one of two ways:
-#   - by its volume label, on a CD/DVD drive or a USB stick the ISO was written to. More than
+#   - by its volume label (from the note below), on a CD/DVD drive or a USB stick the ISO was written to. More than
 #     one device with the label: it stops and names them (it cannot tell which is the medium,
 #     and any disk, an internal one too, could carry a copy).
 #   - started by Ventoy, the ISO is a file on Ventoy's stick and no device carries the label:
@@ -16,7 +16,7 @@
 #
 # Then it is checked: the kernel compares every block it reads from the medium with a hash tree
 # (dm-verity, src/medium). The tree's root hash comes from the partition this kernel was started
-# from (its built-in initrd=, unpacked over this initramfs as /etc/medium-check). A damaged stick, or
+# from (its built-in initrd=, unpacked over this initramfs: /etc/medium-check, /etc/medium-label). A damaged stick, or
 # another disk that carries the label, is refused or gives read errors instead of wrong programs.
 # Whoever can change the medium can change its kernel too: compare the ISO's signed SHA256.
 export PATH=/usr/bin
@@ -26,7 +26,6 @@ mountpoint -q /proc || mount -t proc -o nosuid,nodev,noexec proc /proc
 mountpoint -q /sys || mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
 exec < /dev/console > /dev/console 2>&1   # the screen, whatever the kernel gave us
 
-label=$(cat /etc/medium-label)
 VARS=/sys/firmware/efi/efivars
 VT=77772020-2e77-6576-6e74-6f792e6e6574   # the ending of Ventoy's variables
 
@@ -93,6 +92,11 @@ umount -l /mnt/medium 2>/dev/null
 medium-open -d 2>/dev/null
 losetup -d /dev/loop0 2>/dev/null
 umount -l /mnt/ventoy 2>/dev/null
+
+# the note beside this kernel: which label to look for, and the medium's checksum
+label=$(cat /etc/medium-label 2>/dev/null)
+[ -n "$label" ] || rescue "the medium's note is missing
+(EFI/cig/medium.cpio beside the kernel). Write the ISO again and compare its SHA256."
 
 # ---------------- Ventoy ----------------
 

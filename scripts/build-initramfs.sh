@@ -14,7 +14,6 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 OUT=${1:?usage: build-initramfs.sh <folder>}
 OUT=$(mkdir -p "$OUT" && cd "$OUT" && pwd)
-VERSION=$(cat "$REPO/VERSION")
 BUSYBOX=${CIG_INITRAMFS_BUSYBOX:-/usr/bin/busybox}   # overrides: for testing on another system
 LIBC=${CIG_INITRAMFS_LIBC:-/usr/lib/libc.so}
 
@@ -24,7 +23,6 @@ cp -L "$BUSYBOX" "$OUT/files/busybox"
 cp -L "$LIBC" "$OUT/files/libc.so"
 cp "$REPO/scripts/initramfs/init" "$OUT/files/init"
 make -s -C "$REPO/src/medium" O="$OUT/files" "$OUT/files/medium-open"
-echo "CIG_${VERSION//./_}" > "$OUT/files/medium-label"   # the ISO's volume label (build-media.sh)
 
 F="$OUT/files"
 cat > "$OUT/initramfs.list" <<EOF
@@ -46,7 +44,6 @@ file /usr/bin/busybox $F/busybox 755 0 0
 file /usr/bin/medium-open $F/medium-open 755 0 0
 file /usr/lib/libc.so $F/libc.so 755 0 0
 slink /usr/lib/ld-musl-x86_64.so.1 libc.so 777 0 0
-file /etc/medium-label $F/medium-label 644 0 0
 file /init $F/init 755 0 0
 EOF
-echo "initramfs list $OUT/initramfs.list ($(du -sh "$F" | cut -f1)), medium label $(cat "$F/medium-label")"
+echo "initramfs list $OUT/initramfs.list ($(du -sh "$F" | cut -f1))"

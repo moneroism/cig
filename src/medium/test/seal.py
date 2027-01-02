@@ -7,7 +7,7 @@ import hashlib, os, struct, subprocess, sys, tempfile
 seal = sys.argv[1]
 ESP = bytes.fromhex("28732ac11ff8d211ba4b00a0c93ec93b")
 TREE = bytes.fromhex("ed57732cd2ebd946aec123d437ec2bf5")
-note = subprocess.run([seal, "note"], capture_output=True, check=True).stdout
+note = subprocess.run([seal, "note", "CIG_TEST"], capture_output=True, check=True).stdout
 d = tempfile.mkdtemp()
 bad = ran = 0
 

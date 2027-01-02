@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* seal.c - the install medium's hash tree (scripts/build-media.sh; libcrypto):
- *   medium-seal note        prints a small cpio with etc/medium-check, all zeros. It goes onto the
- *                           ESP, and the medium's kernel unpacks it over its own initramfs
+ *   medium-seal note <label>  prints a small cpio: etc/medium-label, and etc/medium-check, all zeros. It
+ *                           goes onto the ESP, and the medium's kernel unpacks it over its own initramfs
  *   medium-seal seal <iso>  hashes the ISO's filesystem, writes the tree into the partition made
  *                           for it and the root hash into that note
  * The tree is dm-verity's (version 1, SHA-256, no salt, data blocks of 2048 bytes because ISO 9660
@@ -220,15 +220,16 @@ static void seal(const char *iso)
 
 int main(int argc, char **argv)
 {
-	if (argc == 2 && !strcmp(argv[1], "note")) {
+	if (argc == 3 && !strcmp(argv[1], "note")) {
 		char text[NOTE_LEN + 1];
 		empty_note(text);
 		entry("etc/medium-check", 0100644, text);
+		entry("etc/medium-label", 0100644, argv[2]);
 		entry("TRAILER!!!", 0, "");
 	} else if (argc == 3 && !strcmp(argv[1], "seal")) {
 		seal(argv[2]);
 	} else {
-		fputs("usage: medium-seal note | medium-seal seal <iso>\n", stderr);
+		fputs("usage: medium-seal note <label> | medium-seal seal <iso>\n", stderr);
 		return 2;
 	}
 	return fflush(stdout) == 0 ? 0 : 1;

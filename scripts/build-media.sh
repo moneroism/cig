@@ -39,7 +39,7 @@ umask 022
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 VERSION=$(cat "$REPO/VERSION")
 OUT=${1:-$REPO/cig-$VERSION.iso}
-LABEL="CIG_${VERSION//./_}"       # the ISO's volume label: scripts/build-initramfs.sh uses the same
+LABEL="CIG_${VERSION//./_}"       # the ISO's volume label: the medium's kernel gets it from medium.cpio
 DEV_VAR=/var/cig                  # the dev system: its packages and sources
 # media kernel, firmware, the media's own builds and the staging folder: several GB, so by
 # default in the repository (the host's disk in the dev chroot; git-ignored), not in the image
@@ -214,10 +214,11 @@ done
 libs=$(SMOKE_ROOT=$STAGE "$SMOKE" audit --quick 2>&1 | grep ' needs ' || true)
 [ -z "$libs" ] || { echo "$libs" >&2; die "programs on the live system miss libraries (above)"; }
 [ -f "$STAGE/boot/EFI/BOOT/BOOTX64.EFI" ] || die "the kernel did not reach the ESP"
-# the medium's checksum: empty until the ISO is made, the kernel reads it from here (its built-in initrd=)
+# the medium's label and checksum (empty until the ISO is made): the kernel reads both from here (its built-in
+# initrd=), so one kernel serves every version
 make -s -C "$REPO/src/medium" O="$MEDIA_VAR" "$MEDIA_VAR/medium-seal"
 mkdir -p "$STAGE/boot/EFI/cig"
-"$MEDIA_VAR/medium-seal" note > "$STAGE/boot/EFI/cig/medium.cpio"
+"$MEDIA_VAR/medium-seal" note "$LABEL" > "$STAGE/boot/EFI/cig/medium.cpio"
 [ "$(df -k "$STAGE/boot" | awk 'NR == 2 { print $4 }')" -gt 1024 ] \
     || die "the ESP image ($ESP_MB MiB, the El Torito limit) is full: the kernel is too large for it"
 unmounted
