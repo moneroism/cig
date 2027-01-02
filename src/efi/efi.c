@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* efi.c - UEFI boot entries (efi.h) */
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -100,9 +101,9 @@ bool efi_write(const char *name, const unsigned char *data, size_t len)
 {
 	char path[128];
 	snprintf(path, sizeof(path), EFIVARS "/%s-" EFI_GLOBAL, name);
-	FILE *f = fopen(path, "wb");
-	bool ok = f && fwrite(data, 1, len, f) == len;   /* efivarfs wants one write */
-	if (f && fclose(f) != 0)
+	int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+	bool ok = fd >= 0 && write(fd, data, len) == (ssize_t)len;   /* efivarfs: a variable is one write */
+	if (fd >= 0 && close(fd) != 0)
 		ok = false;
 	return ok;
 }

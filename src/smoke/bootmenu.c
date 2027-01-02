@@ -273,6 +273,7 @@ static int write_menu(bool say)
 	if (!same_content(src, efi)) {
 		char *n = xasprintf("%s.new", efi);
 		copy_file(src, n);
+		sync();   /* FAT has no journal: on the disk before it gets its name */
 		if (rename(n, efi) != 0)
 			die("cannot write %s: %s", efi, strerror(errno));
 		free(n);
