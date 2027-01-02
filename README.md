@@ -194,8 +194,8 @@ src/installer/      cig-install, the installer (C, ncurses; package cig-installe
                     test/run.sh checks the partition logic against reference results
 src/pixel/          pixel, terminal animations (C; package pixel)
 src/clock/          clock, the time in large digits for the terminal (C; package clock)
-src/term/           the terminal part both share (keys, window size, one output buffer)
-src/mem/            memory and strings, shared by smoke, the installer and the libre-meter
+src/lib/            what several of them share: mem (memory and strings), efi (the firmware's boot
+                    entries), apk (Alpine's packages), libre (the libre-meter), term (the terminal)
 src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools);
                     glycin.c starts GNOME's image loaders shut in (docs/alpine.md)
 packages/<name>/    one recipe per package (+ files/ for extra files)
@@ -428,7 +428,7 @@ software changes. A non-free file with a free replacement that loses no function
 is never installed: linux-firmware installs the free one instead. Leaving out a driver's firmware is possible on
 the firmware screen, at the cost of that device. What lies outside cig is named but not
 counted: the UEFI firmware, Intel ME / AMD PSP, firmware stored on the devices, and CPU
-microcode inside the UEFI firmware. `make -C src/libre test` checks the license logic.
+microcode inside the UEFI firmware. `make -C src/lib test` checks the license logic.
 
 ### The install medium
 

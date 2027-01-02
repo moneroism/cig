@@ -10,7 +10,7 @@
 #include "../../src/installer/fwlog.h"
 #include "../../src/installer/sys.h"
 #include "../../src/installer/zone.h"
-#include "../../src/efi/efi.h"
+#include "../../src/lib/efi.h"
 #include "fuzz.h"
 
 const char *fuzz_dict[] = { "\n%%\n", "/cig\n", "/Windows\n", "/Ubuntu\n", "    path: boot():/EFI/BOOT/BOOTX64.EFI\n", "    path: guid(",

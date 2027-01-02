@@ -17,7 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../term/term.h"
+#include "../lib/term.h"
 
 static unsigned long long rng = 0x9e3779b97f4a7c15ULL;
 

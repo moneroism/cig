@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../apk/apk.h"
+#include "../lib/apk.h"
 #include "alpineui.h"
 #include "sys.h"
 #include "ui.h"

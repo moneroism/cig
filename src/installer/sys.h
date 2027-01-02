@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "../mem/mem.h"
+#include "../lib/mem.h"
 
 extern const char *LOG;   /* /var/log/cig-install.log */
 

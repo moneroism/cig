@@ -18,7 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../term/term.h"
+#include "../lib/term.h"
 
 static int twelve, seconds = 1, date = 1, colour;   /* colour 0: the terminal's own (reverse video) */
 

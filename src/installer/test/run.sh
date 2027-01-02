@@ -12,7 +12,7 @@ trap 'rm -rf "$t"' EXIT
 build() {   # build <test> <source>...: with the helpers all of cig's programs share, undefined behaviour as traps
     local name=$1; shift
     cc -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -Wno-unused-parameter -O2 \
-        -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/$name" "$name.c" "$@" ../../mem/mem.c
+        -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/$name" "$name.c" "$@" ../../lib/mem.c
 }
 build disk_test ../disk.c
 "$t/disk_test" > "$t/c.txt" || { cat "$t/c.txt"; exit 1; }
@@ -26,7 +26,7 @@ build skipped_test ../skipped.c
 "$t/skipped_test"
 build osprobe_test ../osprobe.c ../disk.c
 mkdir "$t/esp" && "$t/osprobe_test" "$t/esp"
-build started_test ../started.c ../../efi/efi.c
+build started_test ../started.c ../../lib/efi.c
 "$t/started_test"
 build zone_test ../zone.c
 "$t/zone_test"

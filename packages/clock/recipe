@@ -11,8 +11,8 @@ style=custom
 group="tools"
 do_build() {
     rm -rf "$WORK/src"
-    mkdir -p "$WORK/src"   # with src/term, shared by clock and pixel
-    cp -R "$CIG_REPO/src/clock" "$CIG_REPO/src/term" "$WORK/src/"
+    mkdir -p "$WORK/src"   # with src/lib: term.c, shared by clock and pixel
+    cp -R "$CIG_REPO/src/clock" "$CIG_REPO/src/lib" "$WORK/src/"
     make -C "$WORK/src/clock" clean    # copied from the checkout: drop any host build first
     make -C "$WORK/src/clock" clock
 }

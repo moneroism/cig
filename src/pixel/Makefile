@@ -7,9 +7,9 @@ CFLAGS  += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wstrict-protot
 LDFLAGS ?= -Wl,-z,relro,-z,now
 LDFLAGS += -pie
 
-# ../term: the terminal part, shared by clock and pixel
-pixel: pixel.c ../term/term.c ../term/term.h
-	$(CC) $(CFLAGS) -o $@ pixel.c ../term/term.c $(LDFLAGS) -lm
+# ../lib/term.c: the terminal part, shared by clock and pixel
+pixel: pixel.c ../lib/term.c ../lib/term.h
+	$(CC) $(CFLAGS) -o $@ pixel.c ../lib/term.c $(LDFLAGS) -lm
 
 clean:
 	rm -f pixel

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../mem/mem.h"
+#include "mem.h"
 #include "apk.h"
 
 /* records of "X:value" lines, a blank line between them */

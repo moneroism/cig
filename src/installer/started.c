@@ -13,7 +13,7 @@
 
 #include "started.h"
 #include "sys.h"
-#include "../efi/efi.h"
+#include "../lib/efi.h"
 
 struct option {
 	char desc[128], file[256], guid[37];   /* file: with slashes; "" = none named */

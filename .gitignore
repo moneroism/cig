@@ -76,7 +76,7 @@ GEMINI.md
 # media build (scripts/build-media.sh): staging, media kernel, firmware
 /media-build
 
-# C build output (src/smoke, src/installer, src/pixel, src/clock, src/libre tests)
+# C build output (src/smoke, src/installer, src/pixel, src/clock, src/lib tests)
 src/*/*.o
 src/installer/cig-install
 src/smoke/smoke
@@ -90,7 +90,7 @@ src/pledge/test/api
 src/pledge/test/box/
 src/pledge/test/box.d/
 __pycache__/
-src/libre/libre-test
+src/lib/libre-test
 
 # Chromium built in the dev chroot on the host disk (CIG_VAR=/cig/chromium-build)
 /chromium-build/

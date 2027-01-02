@@ -11,7 +11,7 @@ t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 built=
 for san in "-fsanitize=address,undefined -fno-sanitize-recover=all" "-fsanitize=undefined -fsanitize-trap=all" ""; do
-    if cc -std=c17 -O1 -g -Wall -Wextra $san -o "$t/clock" ../clock.c ../../term/term.c 2>"$t/err"; then
+    if cc -std=c17 -O1 -g -Wall -Wextra $san -o "$t/clock" ../clock.c ../../lib/term.c 2>"$t/err"; then
         built=1
         echo "run.sh: built with ${san:-no sanitizer}"
         break

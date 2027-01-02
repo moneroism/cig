@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 #include "state.h"
-#include "../efi/efi.h"
+#include "../lib/efi.h"
 #include "started.h"
 #include "ui.h"
 #include "fwlog.h"
@@ -540,7 +540,7 @@ static char *cigbuild_pkgfile(const char *pkg, const char *cig_var)
 
 /* Many laptops only boot internal disks through an NVRAM boot entry, not through the
  * fallback path alone: write one, as efibootmgr would, for the same file: the kernel lives at
- * EFI/BOOT/BOOTX64.EFI (some firmware finds nothing else). Not fatal (src/efi). */
+ * EFI/BOOT/BOOTX64.EFI (some firmware finds nothing else). Not fatal (src/lib/efi.c). */
 
 /* the disk's partition table (sfdisk -d, lower case: its uuid= lines are the partition GUIDs) */
 static char *disk_table(const char *disk)

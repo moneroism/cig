@@ -16,7 +16,7 @@ do_build() {
         || { echo "cig-installer is built from the cig repository (with src/installer), not from an installed system"; exit 1; }
     rm -rf "$WORK/src"
     mkdir -p "$WORK/src"   # with what it shares with smoke
-    cp -R "$CIG_REPO/src/installer" "$CIG_REPO/src/libre" "$CIG_REPO/src/efi" "$CIG_REPO/src/mem" "$CIG_REPO/src/apk" "$WORK/src/"
+    cp -R "$CIG_REPO/src/installer" "$CIG_REPO/src/lib" "$WORK/src/"
     make -C "$WORK/src/installer" clean    # copied from the checkout: drop any host build first
     make -C "$WORK/src/installer" cig-install
 }

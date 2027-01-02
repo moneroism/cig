@@ -7,7 +7,7 @@
 #include <stdbool.h>
 
 #include "smoke.h"
-#include "../efi/efi.h"
+#include "../lib/efi.h"
 
 /* bootentry.c */
 bool boot_partition(struct efi_part *p);

@@ -7,7 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 python3 instrument.py ../pixel.c "$t/pixel.c"
-cc -std=c17 -O1 -g -Wall -Wextra -o "$t/pixel" "$t/pixel.c" -lm
+cc -std=c17 -O1 -g -Wall -Wextra -iquote .. -o "$t/pixel" "$t/pixel.c" ../../lib/term.c -lm
 fail=0
 for m in 1 2 3 4; do
     out=$( (sleep "${SECONDS_PER_EFFECT:-10}"; printf 'q') | script -qfc "stty rows 60 cols 200; $t/pixel -m $m -u; echo EXIT=\$?" /dev/null 2>&1 | tr -d '\r')

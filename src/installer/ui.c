@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "ui.h"
-#include "../mem/mem.h"
+#include "../lib/mem.h"
 
 #define KEY_ESC 27
 

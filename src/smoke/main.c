@@ -21,8 +21,8 @@
 #include <unistd.h>
 
 #include "smoke.h"
-#include "../apk/apk.h"
-#include "../libre/libre.h"
+#include "../lib/apk.h"
+#include "../lib/libre.h"
 
 const char *ROOT, *PKGROOT, *INV, *CIG_VAR, *CIG_REPO, *CIGBUILD;
 static bool repo_from_env;   /* CIG_REPO given (a checkout): its recipes are the ones to use */

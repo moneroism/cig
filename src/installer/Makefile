@@ -14,22 +14,11 @@ OBJ     = main.o ui.o diskui.o disk.o install.o sys.o libreui.o wifi.o fwlog.o a
 cig-install: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDFLAGS) $(LIBS)
 
-$(OBJ): disk.h state.h sys.h ui.h libreui.h wifi.h fwlog.h alpineui.h skipped.h osprobe.h started.h zone.h ../libre/libre.h ../efi/efi.h ../mem/mem.h
+$(OBJ): $(wildcard *.h ../lib/*.h)
 
-# memory and strings, shared with smoke
-mem.o: ../mem/mem.c
-	$(CC) $(CFLAGS) -c -o $@ ../mem/mem.c
-
-apk.o: ../apk/apk.c ../apk/apk.h
-	$(CC) $(CFLAGS) -c -o $@ ../apk/apk.c
-
-# the libre-meter, shared with smoke
-libre.o: ../libre/libre.c ../libre/libre.h
-	$(CC) $(CFLAGS) -c -o $@ ../libre/libre.c
-
-# UEFI boot entries, shared with smoke
-efi.o: ../efi/efi.c ../efi/efi.h
-	$(CC) $(CFLAGS) -c -o $@ ../efi/efi.c
+# what it shares with smoke is in ../lib
+%.o: ../lib/%.c ../lib/%.h
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 test: disk.o
 	./test/run.sh

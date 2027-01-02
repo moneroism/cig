@@ -29,7 +29,7 @@ build_one() {
     local t=$1 f skip=
     # every source file of the program but its main.c and the one the target includes itself: a
     # new file must not stop the fuzzing (it did, twice)
-    local objs=("$src/libre/libre.c" "$src/efi/efi.c" "$src/mem/mem.c" "$src/apk/apk.c") dir=
+    local objs=("$src/lib/libre.c" "$src/lib/efi.c" "$src/lib/mem.c" "$src/lib/apk.c") dir=
     case $t in
         answers|other) dir=installer ;;
         wifi)    dir=installer skip=wifi ;;
@@ -37,8 +37,8 @@ build_one() {
         elf)     dir=smoke skip=audit ;;
         symbols) dir=smoke skip=symbols ;;
         menu)    dir=smoke skip=bootmenu ;;
-        license) objs=("$src/mem/mem.c") ;;
-        disk)    objs=("$src/installer/disk.c" "$src/mem/mem.c") ;;
+        license) objs=("$src/lib/mem.c") ;;
+        disk)    objs=("$src/installer/disk.c" "$src/lib/mem.c") ;;
         profile) objs=("$src/pledge/learn.c") ;;
         *) echo "run.sh: unknown target $t (one of: $targets)" >&2; exit 2 ;;
     esac

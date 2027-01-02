@@ -13,26 +13,12 @@ OBJ     = main.o util.o sha256.o inventory.o install.o claims.o takeover.o pendi
 smoke: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDFLAGS) -lcrypto
 
-$(OBJ): smoke.h ../mem/mem.h
+$(OBJ): smoke.h $(wildcard ../lib/*.h)
+bootentry.o bootmenu.o: bootmenu.h
 
-# memory and strings, shared with the installer
-mem.o: ../mem/mem.c
-	$(CC) $(CFLAGS) -c -o $@ ../mem/mem.c
-
-apk.o: ../apk/apk.c ../apk/apk.h
-	$(CC) $(CFLAGS) -c -o $@ ../apk/apk.c
-
-# the libre-meter, shared with the installer
-libre.o: ../libre/libre.c ../libre/libre.h
-	$(CC) $(CFLAGS) -c -o $@ ../libre/libre.c
-
-main.o: ../libre/libre.h
-
-# UEFI boot entries, shared with the installer
-efi.o: ../efi/efi.c ../efi/efi.h
-	$(CC) $(CFLAGS) -c -o $@ ../efi/efi.c
-
-bootentry.o bootmenu.o: bootmenu.h ../efi/efi.h
+# what it shares with the installer is in ../lib
+%.o: ../lib/%.c ../lib/%.h
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 # debug build: AddressSanitizer + UndefinedBehaviorSanitizer
 asan:

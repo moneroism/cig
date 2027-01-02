@@ -16,7 +16,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "../mem/mem.h"
+#include "../lib/mem.h"
 
 /* a growable list of strings (each one owned by the list) */
 struct strv {

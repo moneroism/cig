@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../efi/efi.h"
+#include "../../lib/efi.h"
 #include "../started.h"
 #include "../sys.h"
 

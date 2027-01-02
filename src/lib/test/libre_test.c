@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* libre-meter tests: license expressions and a small report (make test) */
-#include "libre.h"
+#include "../libre.h"
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -2,7 +2,7 @@
 /* Copyright (C) 2026 moneroism */
 /* libre-meter: see libre.h */
 #include "libre.h"
-#include "../mem/mem.h"
+#include "mem.h"
 
 #include <stdarg.h>
 #include <stdio.h>

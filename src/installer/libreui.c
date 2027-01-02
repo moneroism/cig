@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* libreui.c - the libre-meter screen: how much of the system about to be installed is free
- * software (src/libre) */
+ * software (src/lib/libre.c) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../libre/libre.h"
+#include "../lib/libre.h"
 #include "state.h"
 #include "sys.h"
 #include "ui.h"

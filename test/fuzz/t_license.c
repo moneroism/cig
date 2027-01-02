@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
-/* t_license.c - the libre-meter's SPDX expression parser (libre_license in src/libre) and
+/* t_license.c - the libre-meter's SPDX expression parser (libre_license in src/lib/libre.c) and
  * its package/firmware bookkeeping; license= comes from recipes and .PKGINFO */
-#include "../../src/libre/libre.c"
+#include "../../src/lib/libre.c"
 #include "fuzz.h"
 
 const char *fuzz_dict[] = { "GPL-2.0-only", "GPL-3.0-or-later", "MIT", "LicenseRef-x", "+",

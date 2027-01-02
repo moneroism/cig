@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "disk.h"
-#include "../mem/mem.h"
+#include "../lib/mem.h"
 
 const char *const FS_LINUX[] = { "ext4", NULL };
 
