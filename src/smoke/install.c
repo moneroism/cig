@@ -1,17 +1,39 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* install.c - unpack a package into its own folder and link it into the system */
-#define _GNU_SOURCE   /* syncfs */
+#define _GNU_SOURCE   /* syncfs, unshare */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mount.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
 #include "smoke.h"
+
+/* /usr can be mounted read-only (rc.init, /etc/cig/readonly): smoke, and what it starts, then gets a view
+ * of the mounts of its own in which /usr is writable. The rest of the system never sees it writable */
+void usr_writable(void)
+{
+	static const struct { unsigned long has, flag; } keep[] = {
+		{ ST_NOSUID, MS_NOSUID }, { ST_NODEV, MS_NODEV }, { ST_NOATIME, MS_NOATIME }, { ST_RELATIME, MS_RELATIME } };
+	struct statvfs vf;
+	if (statvfs("/usr", &vf) != 0 || !(vf.f_flag & ST_RDONLY) || exists("/etc/cig/live"))
+		return;
+	unsigned long flags = MS_REMOUNT | MS_BIND;   /* a remount sets them all anew */
+	for (size_t i = 0; i < sizeof(keep) / sizeof(*keep); i++)
+		if (vf.f_flag & keep[i].has)
+			flags |= keep[i].flag;
+	/* slave: an unmount elsewhere (rc.init shares the mounts) happens here too, nothing goes back */
+	if (unshare(CLONE_NEWNS) != 0 || mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL) != 0 ||
+	    mount(NULL, "/usr", NULL, flags, NULL) != 0)
+		die("/usr is read-only and cannot be made writable: %s", strerror(errno));
+}
 
 /* the fields of .PKGINFO smoke uses (shell assignments, values optionally in "") */
 struct meta {

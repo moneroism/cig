@@ -49,7 +49,7 @@ unpack() { cd "$SRC"; rm -rf "$2"; tar xf "$1"; cd "$2"; }
 [ -f /etc/.handed-to-root ] || die "this must run inside the chroot"
 [ -f "$SRC/VERSIONS" ] || die "$SRC/VERSIONS missing"
 . "$SRC/VERSIONS"
-[ -n "${SINIT_TAG:-}" ] && [ -d "$SRC/sinit" ] || die "run prepare-base.sh on Void first"
+[ -f "$SRC/sinit/sinit.c" ] || die "run prepare-base.sh on Void first"
 mkdir -p "$LOGS" "$STAMPS"
 
 # ---------------- toolchain, final ----------------
@@ -176,10 +176,9 @@ s_busybox() {
 
 s_sinit() {
     cd "$SRC/sinit"
-    make clean || true
-    cp config.def.h config.h     # defaults: /bin/rc.init, /bin/rc.shutdown
-    make CC=cc
-    make PREFIX=/usr install
+    make clean
+    make sinit
+    install -m 755 sinit /usr/bin/sinit
 }
 
 # ---------------- system configuration ----------------
@@ -192,7 +191,7 @@ s_config() {
     cat > /usr/bin/rc.init <<'EOF'
 #!/bin/sh
 # rc.init - system startup, started by sinit (PID 1)
-PATH=/usr/bin:/usr/sbin
+export PATH=/usr/bin:/usr/sbin
 umask 022
 
 mountpoint -q /proc || mount -t proc     -o nosuid,nodev,noexec proc /proc
@@ -220,33 +219,24 @@ mdev -s
 
 # optional: forbid loading any further kernel modules until reboot
 [ -f /etc/lock-modules ] && echo 1 > /proc/sys/kernel/modules_disabled
-
-# services (gettys, later iwd/seatd...) are supervised by runsvdir
-runsvdir -P /etc/service &
 EOF
+
+    # --- services (gettys, later iwd/seatd...): run by sinit after it ---
+    printf '#!/bin/sh\nexport PATH=/usr/bin:/usr/sbin\numask 022\nexec runsvdir -P /etc/service\n' > /usr/bin/rc.services
 
     # --- shutdown: run by sinit on SIGUSR1 (poweroff) / SIGINT (reboot) ---
     cat > /usr/bin/rc.shutdown <<'EOF'
 #!/bin/sh
-# rc.shutdown - called by sinit with "poweroff" or "reboot"
+# rc.shutdown - called by sinit with "poweroff" or "reboot"; the last steps are its own
 PATH=/usr/bin:/usr/sbin
 killall5 -15; sleep 2; killall5 -9
 hwclock -w -u 2>/dev/null
 sync
 umount -a -r -t ext4,vfat,tmpfs 2>/dev/null   # real filesystems only, keep /proc
-mount -o remount,ro / 2>/dev/null
-sync
-# call BusyBox directly: plain "poweroff" is our wrapper that signals sinit,
-# which would start rc.shutdown again (endless loop)
-case "$1" in
-    reboot) busybox reboot -f ;;
-    *)      busybox poweroff -f ;;
-esac
 EOF
-    chmod 755 /usr/bin/rc.init /usr/bin/rc.shutdown
+    chmod 755 /usr/bin/rc.init /usr/bin/rc.services /usr/bin/rc.shutdown
 
-    # BusyBox's poweroff/reboot signal init in a way sinit ignores,
-    # so the user-facing commands send sinit's signals instead.
+    # the same commands as cig-base's, without doas
     rm -f /usr/sbin/poweroff /usr/sbin/reboot /usr/sbin/halt
     printf '#!/bin/sh\nexec kill -USR1 1\n' > /usr/sbin/poweroff
     printf '#!/bin/sh\nexec kill -INT 1\n'  > /usr/sbin/reboot

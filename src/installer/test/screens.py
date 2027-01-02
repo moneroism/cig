@@ -817,6 +817,18 @@ def _(t):
     in_menu_shows(t, "Security", "(only signed files run) off")
 
 
+@case("the read-only /usr: on by default, switched off and on again")
+def _(t):
+    in_menu_shows(t, "Security", "read-only /usr on")
+    for now in ("off", "on"):
+        t.open("Security")
+        t.tick("only smoke changes")
+        t.key("enter")
+        while "Enter continue" in t.text():
+            t.key("enter")
+        in_menu_shows(t, "Security", "read-only /usr " + now)
+
+
 @case("Layer 3 with a mistyped passphrase, then right: the kernel is compiled")
 def _(t):
     t.open("Security")

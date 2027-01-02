@@ -49,7 +49,7 @@ Keys are fetched by ID from public keyservers only, never from the forge that ho
 All checks also run on the host when a source is pinned (`cigbuild pin`, `cigbuild sig`). Every other source is **flagged**: its SHA256 was pinned
 on first download (trust on first use), and `smoke add` warns about it on every install.
 
-`scripts/audit-sources.sh` prints the current table (below, as of 2026-12-27).
+`scripts/audit-sources.sh` prints the current table (below, as of 2027-01-02).
 
 ## Flagged sources and why
 
@@ -78,7 +78,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | elfutils (musl patch) | file from Alpine's aports at a pinned commit; the commit's authenticity is not checked | signed aports commits |
 | ca-certificates | curl.se's extract of Mozilla's CA store, unsigned | build from Mozilla's certdata at a verified revision |
 | freetype | signed (2.14.3), but the key E3067470…BE6C3AAC63AD8E3F ("Werner Lemberg <wl@gnu.org>", 2019) carries only its own signatures: his older key 58E0C111…C1A60EACE707FDA5, the one keys.openpgp.org verified for that address, does not certify it, and freetype.org names no key; trusted by the developer on 2026-11-03 (long-time maintainer, same address) | the maintainer cross-certifies the key or freetype.org publishes it |
-| lua, mandoc, sinit, tree, mtdev, font-jetbrains-mono, libudev-zero, musl-fts, musl-obstack, argp-standalone | no signature and no independently published checksum | none upstream |
+| lua, mandoc, tree, mtdev, font-jetbrains-mono, libudev-zero, musl-fts, musl-obstack, argp-standalone | no signature and no independently published checksum | none upstream |
 | spirv-headers, spirv-tools, spirv-llvm-translator | build tools only (they build mesa-clc for Mesa's Intel drivers; never installed on a target): lightweight tags, no release files; spirv-headers and spirv-tools match Void's SHA256, spirv-llvm-translator and the SPIRV-Headers commit it bundles Gentoo's SHA512/BLAKE2B | none upstream |
 | kitty (Go modules, symbols font, simde), lcms2, xxhash, shader-slang | kitty itself is signed; its Go modules are checked against the go.sum in it; the Nerd Fonts and simde releases and the other three packages' are unsigned (2026-12-26: Alpine and Void did not have lcms2 2.20 and xxhash 0.8.4 yet to compare with). shader-slang is a build tool, its parts are the commits its tag names | signed releases |
 
@@ -238,7 +238,6 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | scenefx | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | seatd | git.sr.ht | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | shader-slang | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
-| sinit | dl.suckless.org | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | slurp | github.com | upstream GPG signature |
 | spirv-headers | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | spirv-llvm-translator | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |

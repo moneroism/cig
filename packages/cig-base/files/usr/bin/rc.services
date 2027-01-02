@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 moneroism
+# rc.services - the services' supervisor. sinit starts it when rc.init is done, and again if it ever ends
+export PATH=/usr/bin:/usr/sbin
+umask 022
+unset SINIT
+svdir=/etc/service
+[ ! -d /run/service ] || svdir=/run/service   # Layer 2's choice of them (rc.init)
+exec runsvdir -P "$svdir"

@@ -99,6 +99,7 @@ void inv_del(const char *name);
 void needed_by(const char *name, struct strv *out);
 
 /* install.c */
+void usr_writable(void);
 void install_pkg(const char *name, const char *reason);
 void restore_pkg(const char *name, const char *version, const char *reason, const char *depends,
                  const char *sha, const char *folder);   /* smoke rollback */

@@ -488,8 +488,9 @@ static void security_screen(struct state *s)
 		"Layer 1: only installed programs run (noexec where users write)",
 		"Layer 2: only services from packages start, audit at boot",
 		"Layer 3: the kernel runs only files signed by this machine's key",
-		"lock kernel module loading after boot" };
-	bool on[] = { s->noexec, s->listed_services, s->layer3, s->lock_modules };
+		"lock kernel module loading after boot",
+		"only smoke changes the system's programs (/usr is read-only)" };
+	bool on[] = { s->noexec, s->listed_services, s->layer3, s->lock_modules, s->readonly };
 	ui_checklist("Security",
 	             "Layer 1: no file in a place users or services can write is executed: a program you "
 	             "download or compile in /home cannot be started (sh script still works). Packages "
@@ -503,11 +504,14 @@ static void security_screen(struct state *s)
 	             "for the key's passphrase. Compiling uses a filesystem of its own. Off later: remove "
 	             "/etc/cig/ima/policy, reboot.\n"
 	             "Module lock: no driver loads after boot, so a device plugged in later whose driver "
-	             "is not loaded yet works only after a reboot. Off later: remove /etc/lock-modules.",
-	             items, on, 4);
+	             "is not loaded yet works only after a reboot. Off later: remove /etc/lock-modules.\n"
+	             "Read-only /usr: nothing but smoke can change programs and libraries, not even a service "
+	             "that runs as root. Off later: remove /etc/cig/readonly, reboot.",
+	             items, on, 5);
 	s->noexec = on[0];
 	s->listed_services = on[1];
 	s->lock_modules = on[3];
+	s->readonly = on[4];
 	if (!on[2]) {
 		s->layer3 = false;
 		return;
@@ -756,6 +760,7 @@ static void settings(struct state *s)
 	s->sep_home = true;
 	s->noexec = true;
 	s->listed_services = true;
+	s->readonly = true;
 	s->root_g = 40;
 }
 
@@ -887,6 +892,7 @@ static void preflight(struct state *s)
  *   kernel = local | generic
  *   noexec = yes | no     Layer 1, only installed programs run (default yes)
  *   listed_services = yes | no   Layer 2, only package services start (default yes)
+ *   readonly = yes | no   only smoke changes /usr (default yes)
  *   lock_modules = yes | no   (default no)
  *   rollback = yes | no   updates keep the old versions for smoke rollback (default no)
  *   layer3 = yes | no     Layer 3, only files signed by this machine's key run (default no; needs
@@ -1072,6 +1078,8 @@ static void read_answers(struct state *s, const char *path)
 			s->compile_pkgs = yes_no(v, path, ln);
 		} else if (!strcmp(k, "noexec")) {
 			s->noexec = yes_no(v, path, ln);
+		} else if (!strcmp(k, "readonly")) {
+			s->readonly = yes_no(v, path, ln);
 		} else if (!strcmp(k, "listed_services")) {
 			s->listed_services = yes_no(v, path, ln);
 		} else if (!strcmp(k, "lock_modules")) {
@@ -1271,10 +1279,10 @@ static int install_answers(struct state *s, const char *path, bool check)
 	char *lv = libre_value(s), *al = alpine_value(s);
 	printf("cig %s: installing on /dev/%s (%s), host %s, user %s, root %s, time zone %s\ncomponents: %s\nAlpine: %s\n"
 	       "libre-meter: %s\n"
-	       "security: Layer 1 %s, Layer 2 %s, Layer 3 %s, module lock %s\nold versions kept at updates (smoke rollback): %s\n",
+	       "security: Layer 1 %s, Layer 2 %s, Layer 3 %s, module lock %s, read-only /usr %s\nold versions kept at updates (smoke rollback): %s\n",
 	       s->version, s->disk, s->alongside ? "in its free space" : "ERASED", s->host, s->user, s->root_lock ? "locked" : "with password", s->zone, pk, al, lv,
 	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->layer3 ? "on" : "off",
-	       s->lock_modules ? "on" : "off", s->rollback ? "yes" : "no");
+	       s->lock_modules ? "on" : "off", s->readonly ? "on" : "off", s->rollback ? "yes" : "no");
 	free(lv);
 	free(al);
 	free(pk);
@@ -1510,8 +1518,9 @@ int main(int argc, char **argv)
 		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", !s.wifi_card ? "no card found" : *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
 		v[5] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
-		                 "Layer 3 (only signed files run) %s, module lock %s", s.noexec ? "on" : "off",
-		                 s.listed_services ? "on" : "off", s.layer3 ? "on" : "off", s.lock_modules ? "on" : "off");
+		                 "Layer 3 (only signed files run) %s, module lock %s, read-only /usr %s", s.noexec ? "on" : "off",
+		                 s.listed_services ? "on" : "off", s.layer3 ? "on" : "off", s.lock_modules ? "on" : "off",
+		                 s.readonly ? "on" : "off");
 		v[6] = xasprintf("packages %s, kernel %s%s", s.compile_pkgs ? "compiled here" : "prebuilt",
 		                 s.generic_kernel ? "generic" : "compiled for this machine",
 		                 s.rollback ? ", updates keep the old versions" : "");

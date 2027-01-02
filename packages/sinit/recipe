@@ -1,12 +1,18 @@
-# sinit - PID 1, about 100 lines. Runs /bin/rc.init and /bin/rc.shutdown.
+# sinit - PID 1, cig's own since 2.0 (src/sinit, C, libc only; before: suckless sinit 1.1). Starts rc.init and
+# the services' supervisor (again, if it ever ends), runs rc.shutdown and ends the system whatever became of it.
+# The path is the one the kernels' built-in command line names (init=/usr/bin/sinit).
 name=sinit
-version=1.1
-rel=3
-license="MIT"
-source="https://dl.suckless.org/sinit/sinit-$version.tar.gz"
-sha256="545a6dd100e17a089b009562a946d76ff0578d060c237d94d39fadc555f7b549"
+version=2.0
+license="GPL-3.0-or-later"
+source=""
+sha256=""
 style=custom
-# files/busybox-signals.patch: BusyBox's poweroff and reboot work too (USR2, TERM; sinit alone ignores them)
-do_build()   { patch -p1 < "$PKGDIR/files/busybox-signals.patch"; cp config.def.h config.h; make CC=cc CFLAGS="$CFLAGS -fPIE" LDFLAGS="-static-pie $LDFLAGS"; }
-do_install() { make PREFIX=/usr DESTDIR="$DEST" install; }
+do_build() {
+    rm -rf "$WORK/src"
+    mkdir -p "$WORK/src"
+    cp -R "$CIG_REPO/src/sinit" "$WORK/src/"
+    make -C "$WORK/src/sinit" clean   # copied from the checkout: drop any host build first
+    make -C "$WORK/src/sinit" sinit
+}
+do_install() { install -D -m 755 "$WORK/src/sinit/sinit" "$DEST/usr/bin/sinit"; }
 group="base"

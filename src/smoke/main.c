@@ -1632,6 +1632,7 @@ static void one_at_a_time(void)
 				die("cannot lock /run/smoke.lock: %s", strerror(errno));
 	}
 	setenv("SMOKE_LOCKED", "1", 1);   /* the file stays open, and locked, until smoke ends */
+	usr_writable();
 	inv_reload();
 }
 

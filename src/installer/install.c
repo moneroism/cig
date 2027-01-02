@@ -1197,6 +1197,9 @@ void do_install(struct state *s)
 			         "# Layer 2: only services from installed packages start, smoke audit at boot (rc.init).\n"
 			         "# Remove this file and reboot to turn it off.\n",
 			         0644);
+		if (s->readonly)
+			put_file(TARGET "/etc/cig/readonly",
+			         "# Only smoke changes /usr (rc.init). Remove this file and reboot to turn it off.\n", 0644);
 		if (s->lock_modules)
 			put_file(TARGET "/etc/lock-modules", "", 0644);
 		/* Layer 3: compiling gets its own filesystem (an image file, sparse, as large as the root

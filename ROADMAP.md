@@ -324,7 +324,7 @@ Each layer is optional in the installer.
 | 3 – Kernel-enforced allowlist | IMA appraisal: the kernel runs only files whose hashes smoke has signed |
 
 Known limits, stated openly: interpreters can run scripts from writable places;
-the inventory must be protected (read-only root).
+the inventory must be protected (read-only `/usr`, since 2027-01-02).
 
 Status (2026-11-29): **Layer 1 done** (developer's decisions: on by default; `/var/cig` stays
 executable, since compiling on the device runs the programs it builds there and only root writes
@@ -451,7 +451,9 @@ published to the pool, the test again with every package from the pool: no `inte
 the live or the installed system, linux 6.18.65.hardened1-4, 63 MB with dwl, audit clean.
 
 Moved to Phase 6 (2026-12-24), not done yet:
-- read-only root filesystem
+- ~~read-only root filesystem~~ (written 2027-01-02, as a read-only `/usr`, on by default in the installer: programs,
+  libraries and the inventory; `/etc` and `/var` have to stay writable. Only smoke writes there, in a mount
+  namespace of its own)
 - cig's own kernel base config: ~~replacing Alpine's~~ (0.7.0: frozen from it, without kexec, crash dumps,
   hibernation, kprobes and debugfs, and since 2026-12-25 without in-kernel file servers, InfiniBand, TV and
   radio receivers and eleven old or flash filesystems: 276 modules fewer), reviewed group by group from here on. LoadPin (modules
@@ -467,7 +469,7 @@ Moved to Phase 6 (2026-12-24), not done yet:
 
 ### Phase 6 – cig as a daily system – in progress (since 0.6.0)
 
-- read-only root, cig's own kernel base config, ~~a medium that verifies itself~~ (from Phase 5, see there)
+- ~~read-only root~~, cig's own kernel base config, ~~a medium that verifies itself~~ (from Phase 5, see there)
 - ~~smoke: conflicts found before anything changes, an interrupted update can be finished or undone~~
   (done: 0.7.0, see [`docs/dependencies.md`](docs/dependencies.md))
 - ~~web browser as an optional component~~ (done: Chromium, 0.4.0; the notes from before: Firefox-class; needs Rust, LLVM/clang, Node.js
@@ -647,5 +649,6 @@ drawn by the processor; kitty, Alacritty, SwayFX and the desktops that need a gr
 
 ## Housekeeping (whenever convenient)
 
+- ~~a PID 1 of cig's own~~ (written 2027-01-02: `src/sinit`, in place of suckless sinit, whose source had no signature)
 - rewrite the bootstrap scripts as part of the install media build
 - git: stay on 2.x (`NO_RUST=1`) while it is maintained; Rust only once 2.x is no longer maintained
