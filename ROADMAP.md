@@ -652,5 +652,6 @@ drawn by the processor; kitty, Alacritty, SwayFX and the desktops that need a gr
 ## Housekeeping (whenever convenient)
 
 - ~~a PID 1 of cig's own~~ (written 2027-01-02: `src/sinit`, in place of suckless sinit, whose source had no signature)
-- rewrite the bootstrap scripts as part of the install media build
+- rewrite the bootstrap scripts as part of the install media build (2027-01-02: what they shared is in one
+  file, and the base system is made by the packages' own recipes; they still build from a host, not from the medium)
 - git: stay on 2.x (`NO_RUST=1`) while it is maintained; Rust only once 2.x is no longer maintained

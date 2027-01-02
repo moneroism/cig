@@ -16,53 +16,20 @@ set -euo pipefail
 # ---------------- settings ----------------
 SYS=/mnt/cig
 TGT=x86_64-cig-linux-musl
-REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-# versions and signing keys come from the recipes (packages/<name>/recipe, keys/)
-rvar() { CIG_REPO=$REPO bash -c '. "$0/packages/$1/recipe" >/dev/null 2>&1; eval "echo \"\$$2\""' "$REPO" "$1" "$2"; }
-M4_VER=$(rvar m4 version)
-MAKE_VER=$(rvar make version)
-GAWK_VER=$(rvar gawk version)    # 5.4.x breaks GCC 16's option generator (opt-gather.awk)
-BASH_VER=$(rvar bash version)
+. "$(dirname "$(readlink -f "$0")")/bootstrap-lib.sh"
+clean_env "$@"
+M4_VER=$(recipe m4 version)
+MAKE_VER=$(recipe make version)
+GAWK_VER=$(recipe gawk version)    # 5.4.x breaks GCC 16's option generator (opt-gather.awk)
+BASH_VER=$(recipe bash version)
 BUSYBOX_VER=1.36.1     # the temporary system's BusyBox (defconfig, tested); the final one is the recipe's
 # ------------------------------------------
-
-if [ -z "${CIG_CLEAN_ENV:-}" ]; then
-    exec env -i CIG_CLEAN_ENV=1 HOME="$HOME" USER="$(id -un)" TERM="${TERM:-xterm}" \
-        PATH=/usr/bin:/bin /bin/bash "$0" "$@"
-fi
 
 umask 022
 export LC_ALL=POSIX
 export PATH="$SYS/tools/bin:/usr/bin:/bin"
 export MAKEFLAGS="-j$(nproc)"
 export SYS TGT
-
-SRC="$SYS/sources"
-LOGS="$SRC/logs"
-STAMPS="$SRC/.stamps"
-GNUPGHOME_TMP="$SRC/.gnupg"
-
-die()  { echo; echo "!! $*" >&2; exit 1; }
-info() { echo "==> $*"; }
-
-run_step() {
-    local name=$1 fn=$2 rc
-    if [ -f "$STAMPS/$name" ]; then
-        info "$name: already done, skipping"
-        return
-    fi
-    info "$name: started $(date +%H:%M)  (log: $LOGS/$name.log)"
-    set +e
-    ( set -euo pipefail; "$fn" ) >"$LOGS/$name.log" 2>&1
-    rc=$?
-    set -e
-    if [ "$rc" -ne 0 ]; then
-        tail -n 40 "$LOGS/$name.log"
-        die "$name failed. Full log: $LOGS/$name.log"
-    fi
-    touch "$STAMPS/$name"
-    info "$name: done $(date +%H:%M)"
-}
 
 preflight() {
     [ "$(id -u)" -ne 0 ] || die "run this as your normal user, not root"
@@ -71,42 +38,9 @@ preflight() {
     [ -f "$SRC/VERSIONS" ] || die "run build-toolchain.sh first"
     [ -f "$STAMPS/08-test-cxx" ] || die "the toolchain did not finish; run build-toolchain.sh again"
     command -v "$TGT-gcc" >/dev/null || die "cross compiler not found in $SYS/tools/bin"
-    local c missing=""
     [ -n "$M4_VER" ] && [ -n "$MAKE_VER" ] && [ -n "$GAWK_VER" ] && [ -n "$BASH_VER" ] \
         || die "could not read the versions from $REPO/packages"
-    for c in gcc make m4 wget gpgv bzip2 xz tar sha256sum; do
-        command -v "$c" >/dev/null || missing="$missing $c"
-    done
-    [ -z "$missing" ] || die "missing host tools:$missing"
-}
-
-fetch() {
-    local f
-    f="$SRC/$(basename "$1")"
-    if [ -s "$f" ]; then return; fi
-    wget -q --show-progress -O "$f.part" "$1" || { rm -f "$f.part"; die "download failed: $1"; }
-    mv "$f.part" "$f"
-}
-
-# keyring <pkg>: $KEYRING = a file with the recipe's signing keys (keys= -> keys/<fingerprint>.gpg),
-# and no others. Called in the main shell, not as $(keyring): a die there would only end the subshell
-keyring() {
-    local k out="$SRC/keys-$1.gpg"
-    : > "$out"
-    for k in $(rvar "$1" keys); do
-        [ -s "$REPO/keys/$k.gpg" ] || die "$1: key $k is not in $REPO/keys"
-        cat "$REPO/keys/$k.gpg" >> "$out"
-    done
-    [ -s "$out" ] || die "$1: the recipe lists no keys="
-    KEYRING=$out
-}
-
-# pinned <pkg> <file>: also exactly the file the recipe names, not only one signed by its key
-pinned() {
-    case " $(rvar "$1" sha256 | tr '\n' ' ') " in
-        *" $(sha256sum "$2" | cut -d' ' -f1) "*) ;;
-        *) die "$2 is not the file the recipe of $1 pins (sha256)" ;;
-    esac
+    need_tools gcc make m4 wget gpgv bzip2 xz tar sha256sum
 }
 
 download_and_verify() {
@@ -116,35 +50,17 @@ download_and_verify() {
         grep -q "^$v=" VERSIONS || echo "$v=${!v}" >> VERSIONS
     done
     info "versions: m4 $M4_VER, make $MAKE_VER, gawk $GAWK_VER, bash $BASH_VER, busybox $BUSYBOX_VER"
-    mkdir -p "$GNUPGHOME_TMP"; chmod 700 "$GNUPGHOME_TMP"
 
-    local p n
-    for p in "m4/m4-$M4_VER.tar.xz" "make/make-$MAKE_VER.tar.gz" \
-             "gawk/gawk-$GAWK_VER.tar.xz" "bash/bash-$BASH_VER.tar.gz"; do
-        fetch "https://ftp.gnu.org/gnu/$p"
-        fetch "https://ftp.gnu.org/gnu/$p.sig"
-        n=${p%%/*}
-        keyring "$n"
-        gpgv --homedir "$GNUPGHOME_TMP" --keyring "$KEYRING" \
-            "$(basename "$p").sig" "$(basename "$p")" \
-            || die "SIGNATURE CHECK FAILED: $(basename "$p")"
-        pinned "$n" "$(basename "$p")"
-    done
-
-    fetch "https://busybox.net/downloads/busybox-$BUSYBOX_VER.tar.bz2"
-    fetch "https://busybox.net/downloads/busybox-$BUSYBOX_VER.tar.bz2.sig"
-    keyring busybox
-    gpgv --homedir "$GNUPGHOME_TMP" --keyring "$KEYRING" \
-        "busybox-$BUSYBOX_VER.tar.bz2.sig" "busybox-$BUSYBOX_VER.tar.bz2" \
-        || die "SIGNATURE CHECK FAILED: busybox"
+    local gnu=https://ftp.gnu.org/gnu bb=https://busybox.net/downloads/busybox-$BUSYBOX_VER.tar.bz2
+    release m4 "$gnu/m4/m4-$M4_VER.tar.xz" "$gnu/m4/m4-$M4_VER.tar.xz.sig"
+    release make "$gnu/make/make-$MAKE_VER.tar.gz" "$gnu/make/make-$MAKE_VER.tar.gz.sig"
+    release gawk "$gnu/gawk/gawk-$GAWK_VER.tar.xz" "$gnu/gawk/gawk-$GAWK_VER.tar.xz.sig"
+    release bash "$gnu/bash/bash-$BASH_VER.tar.gz" "$gnu/bash/bash-$BASH_VER.tar.gz.sig"
+    signed busybox "$bb" "$bb.sig"    # not the recipe's version: nothing to compare its checksum with
     info "all signatures OK"
 
     find . -maxdepth 1 -type f -name '*.tar.*' ! -name '*.sig' ! -name '*.asc' ! -name '*.sign' \
         | sort | xargs sha256sum > SHA256SUMS
-}
-
-unpack() {   # unpack <tarball> <dir>  -> fresh source dir, cd into it
-    cd "$SRC"; rm -rf "$2"; tar xf "$1"; cd "$2"
 }
 
 # ---------------- build steps ----------------

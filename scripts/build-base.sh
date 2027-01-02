@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 moneroism
-# build-base.sh - phase 3: final base system. Run INSIDE the chroot:
-#     bash /sources/build-base.sh
+# build-base.sh - phase 3: final base system. Run INSIDE the chroot (enter-chroot.sh):
+#     bash /cig/scripts/build-base.sh
 #
 # Rebuilds musl, binutils and gcc natively (nothing built by Void remains),
-# builds a trimmed BusyBox and sinit, and writes the boot/init configuration:
-#   sinit (PID 1) -> /bin/rc.init -> BusyBox runsvdir supervises services
+# builds a trimmed BusyBox, and puts in sinit and the system configuration as their recipes do
+# (cig-base: init scripts, services, hardening)
 # Safe to re-run: finished steps are skipped, a failed step restarts.
 
 set -euo pipefail
@@ -16,40 +16,14 @@ export LC_ALL=POSIX
 export MAKEFLAGS="-j$(nproc)"
 umask 022
 
-SRC=/sources
-LOGS="$SRC/logs"
-STAMPS="$SRC/.stamps"
-
-die()  { echo; echo "!! $*" >&2; exit 1; }
-info() { echo "==> $*"; }
-
-run_step() {
-    local name=$1 fn=$2 rc
-    if [ -f "$STAMPS/$name" ]; then
-        info "$name: already done, skipping"
-        return
-    fi
-    info "$name: started $(date +%H:%M)  (log: $LOGS/$name.log)"
-    set +e
-    ( set -euo pipefail; "$fn" ) >"$LOGS/$name.log" 2>&1
-    rc=$?
-    set -e
-    if [ "$rc" -ne 0 ]; then
-        tail -n 40 "$LOGS/$name.log"
-        die "$name failed. Full log: $LOGS/$name.log"
-    fi
-    touch "$STAMPS/$name"
-    info "$name: done $(date +%H:%M)"
-}
-
-unpack() { cd "$SRC"; rm -rf "$2"; tar xf "$1"; cd "$2"; }
+SYS=
+. "$(dirname "$(readlink -f "$0")")/bootstrap-lib.sh"
 
 # ---------------- preflight ----------------
 [ "$(id -u)" -eq 0 ] || die "run as root inside the chroot"
 [ -f /etc/.handed-to-root ] || die "this must run inside the chroot"
 [ -f "$SRC/VERSIONS" ] || die "$SRC/VERSIONS missing"
 . "$SRC/VERSIONS"
-[ -f "$SRC/sinit/sinit.c" ] || die "run prepare-base.sh on Void first"
 mkdir -p "$LOGS" "$STAMPS"
 
 # ---------------- toolchain, final ----------------
@@ -172,84 +146,35 @@ s_busybox() {
     cd "$SRC"; rm -rf "busybox-$BUSYBOX_VER"
 }
 
-# ---------------- sinit ----------------
+# ---------------- cig's own packages ----------------
 
-s_sinit() {
-    cd "$SRC/sinit"
-    make clean
-    make sinit
-    install -m 755 sinit /usr/bin/sinit
+# own <pkg>: a package made only of this repository's files, by its recipe; smoke, which will own them, is
+# not there yet. An old link (BusyBox's poweroff) goes first: a copy would write through it
+own() {
+    local f PKGDIR="$REPO/packages/$1" WORK="$SRC/own-$1" CIG_REPO=$REPO
+    local DEST="$WORK/dest"
+    rm -rf "$WORK"; mkdir -p "$DEST"
+    . "$PKGDIR/recipe"
+    do_build
+    do_install
+    (cd "$DEST"; find . ! -type d) | while read -r f; do rm -f "/$f"; done
+    cp -a "$DEST/." /
+    ! declare -F post_install >/dev/null || post_install
+    cd "$SRC"; rm -rf "$WORK"
 }
+
+s_sinit() { own sinit; }
 
 # ---------------- system configuration ----------------
 
 s_config() {
-    mkdir -p /var/log /var/tmp /etc/sv /etc/service
+    if [ ! -f /etc/shadow ]; then
+        echo 'root:!:20000:0:99999:7:::' > /etc/shadow
+        chmod 600 /etc/shadow
+    fi
+    own cig-base    # also the groups and the user that builds
+    mkdir -p /var/log /var/tmp
     chmod 1777 /var/tmp
-
-    # --- startup: run by sinit ---
-    cat > /usr/bin/rc.init <<'EOF'
-#!/bin/sh
-# rc.init - system startup, started by sinit (PID 1)
-export PATH=/usr/bin:/usr/sbin
-umask 022
-
-mountpoint -q /proc || mount -t proc     -o nosuid,nodev,noexec proc /proc
-mountpoint -q /sys  || mount -t sysfs    -o nosuid,nodev,noexec sysfs /sys
-mountpoint -q /dev  || mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev
-mkdir -p /dev/pts /dev/shm
-mount -t devpts -o nosuid,noexec,gid=5,mode=0620 devpts /dev/pts
-mount -t tmpfs  -o nosuid,nodev,noexec,mode=1777 tmpfs /dev/shm
-mount -t tmpfs  -o nosuid,nodev,mode=0755 tmpfs /run
-
-mount -o remount,rw /
-mount -a
-
-hostname -F /etc/hostname
-hwclock -s -u 2>/dev/null
-ip link set lo up
-sysctl -q -p /etc/sysctl.conf
-
-# hardware: hotplug daemon, then load drivers for devices already present
-mdev -d
-for m in $(find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u); do
-    modprobe -q "$m" 2>/dev/null
-done
-mdev -s
-
-# optional: forbid loading any further kernel modules until reboot
-[ -f /etc/lock-modules ] && echo 1 > /proc/sys/kernel/modules_disabled
-EOF
-
-    # --- services (gettys, later iwd/seatd...): run by sinit after it ---
-    printf '#!/bin/sh\nexport PATH=/usr/bin:/usr/sbin\numask 022\nexec runsvdir -P /etc/service\n' > /usr/bin/rc.services
-
-    # --- shutdown: run by sinit on SIGUSR1 (poweroff) / SIGINT (reboot) ---
-    cat > /usr/bin/rc.shutdown <<'EOF'
-#!/bin/sh
-# rc.shutdown - called by sinit with "poweroff" or "reboot"; the last steps are its own
-PATH=/usr/bin:/usr/sbin
-killall5 -15; sleep 2; killall5 -9
-hwclock -w -u 2>/dev/null
-sync
-umount -a -r -t ext4,vfat,tmpfs 2>/dev/null   # real filesystems only, keep /proc
-EOF
-    chmod 755 /usr/bin/rc.init /usr/bin/rc.services /usr/bin/rc.shutdown
-
-    # the same commands as cig-base's, without doas
-    rm -f /usr/sbin/poweroff /usr/sbin/reboot /usr/sbin/halt
-    printf '#!/bin/sh\nexec kill -USR1 1\n' > /usr/sbin/poweroff
-    printf '#!/bin/sh\nexec kill -INT 1\n'  > /usr/sbin/reboot
-    chmod 755 /usr/sbin/poweroff /usr/sbin/reboot
-
-    # --- console logins, supervised ---
-    local t
-    for t in tty1 tty2; do
-        mkdir -p "/etc/sv/getty-$t"
-        printf '#!/bin/sh\nexec getty 38400 %s linux\n' "$t" > "/etc/sv/getty-$t/run"
-        chmod 755 "/etc/sv/getty-$t/run"
-        ln -sfn "/etc/sv/getty-$t" "/etc/service/getty-$t"
-    done
 
     # --- filesystems ---
     cat > /etc/fstab <<'EOF'
@@ -260,77 +185,7 @@ LABEL=ESP     /boot  vfat   noauto,nodev,nosuid,noexec,umask=0077    0    0
 tmpfs         /tmp   tmpfs  nosuid,nodev,noexec,mode=1777            0    0
 EOF
 
-    # --- device permissions + driver loading on hotplug ---
-    cat > /etc/mdev.conf <<'EOF'
-$MODALIAS=.*  root:root 0660 @modprobe -q "$MODALIAS"
-null          root:root 0666
-zero          root:root 0666
-full          root:root 0666
-random        root:root 0666
-urandom       root:root 0666
-tty           root:tty  0666
-ptmx          root:tty  0666
-dri/.*        root:video 0660
-snd/.*        root:audio 0660
-input/.*      root:input 0660
-EOF
-
-    # --- kernel hardening ---
-    cat > /etc/sysctl.conf <<'EOF'
-kernel.kptr_restrict = 2
-kernel.dmesg_restrict = 1
-kernel.printk = 3 3 3 3
-kernel.unprivileged_bpf_disabled = 1
-net.core.bpf_jit_harden = 2
-kernel.yama.ptrace_scope = 2
-kernel.sysrq = 0
-kernel.perf_event_paranoid = 3
-kernel.unprivileged_userns_clone = 0
-dev.tty.ldisc_autoload = 0
-fs.protected_symlinks = 1
-fs.protected_hardlinks = 1
-fs.protected_fifos = 2
-fs.protected_regular = 2
-fs.suid_dumpable = 0
-vm.mmap_rnd_bits = 32
-vm.mmap_rnd_compat_bits = 16
-net.ipv4.tcp_syncookies = 1
-net.ipv4.tcp_rfc1337 = 1
-net.ipv4.conf.all.rp_filter = 1
-net.ipv4.conf.default.rp_filter = 1
-net.ipv4.conf.all.accept_redirects = 0
-net.ipv4.conf.default.accept_redirects = 0
-net.ipv4.conf.all.send_redirects = 0
-net.ipv4.conf.all.accept_source_route = 0
-net.ipv6.conf.all.accept_redirects = 0
-net.ipv6.conf.default.accept_redirects = 0
-net.ipv6.conf.all.use_tempaddr = 2
-net.ipv6.conf.default.use_tempaddr = 2
-net.ipv4.icmp_echo_ignore_all = 1
-net.ipv4.ping_group_range = 0 2147483647
-EOF
-
-    # --- identity, users, shell ---
-    [ -s /etc/hostname ] || echo distro > /etc/hostname
-    cat > /etc/group <<'EOF'
-root:x:0:
-tty:x:5:
-audio:x:11:
-video:x:12:
-input:x:24:
-users:x:100:
-nogroup:x:65534:
-EOF
-    if [ ! -f /etc/shadow ]; then
-        echo 'root:!:20000:0:99999:7:::' > /etc/shadow
-        chmod 600 /etc/shadow
-    fi
-    printf '/bin/sh\n/bin/bash\n' > /etc/shells
-    cat > /etc/profile <<'EOF'
-export PATH=/usr/bin:/usr/sbin
-umask 027
-PS1='\u@\h:\w\$ '
-EOF
+    [ -s /etc/hostname ] || echo cig > /etc/hostname
 }
 
 # ---------------- run ----------------

@@ -47,8 +47,8 @@ static int skipped(const char *s, const char *name)
 {
     char w[128];
     while (*s) {
-        while (*s == ' ' || *s == '\t') s++;
-        size_t l = strcspn(s, " \t");
+        while (*s == ' ' || *s == '\t' || *s == '\n') s++;
+        size_t l = strcspn(s, " \t\n");
         if (!l) break;
         snprintf(w, sizeof w, "%.*s", (int)(l < sizeof w ? l : sizeof w - 1), s);
         if (!fnmatch(w, name, 0)) return 1;
@@ -235,21 +235,6 @@ int profile_exempt(const char *name, const char *exe)
     return is_off(file) && set_id(exe);
 }
 
-static int in_skip(const char *skips, const char *name)
-{
-    char w[128];
-    const char *s = skips;
-    while (*s) {
-        while (*s == ' ' || *s == '\t' || *s == '\n') s++;
-        size_t l = strcspn(s, " \t\n");
-        if (!l) break;
-        snprintf(w, sizeof w, "%.*s", (int)(l < sizeof w ? l : sizeof w - 1), s);
-        if (!fnmatch(w, name, 0)) return 1;
-        s += l;
-    }
-    return 0;
-}
-
 int profile_links(const char *pledge_bin, int verbose)
 {
     char bindir[512], f[PATH_MAX], l[PATH_MAX];
@@ -284,7 +269,7 @@ int profile_links(const char *pledge_bin, int verbose)
         char real[PATH_MAX];
         if (!realpath(f, real) || access(real, X_OK) < 0 || set_id(real)) continue;
         const char *b = strrchr(real, '/') + 1;
-        if (!strcmp(b, "busybox") || !strcmp(b, "pledge") || in_skip(skips, e->d_name) ||
+        if (!strcmp(b, "busybox") || !strcmp(b, "pledge") || skipped(skips, e->d_name) ||
             starts_others(e->d_name)) continue;
         snprintf(l, sizeof l, "%s/%s", bindir, e->d_name);
         if (symlink(pledge_bin, l) == 0) made++;
@@ -306,7 +291,7 @@ int profile_links(const char *pledge_bin, int verbose)
         snprintf(l, sizeof l, "/usr/bin/%s", e->d_name);
         char real[PATH_MAX];
         int keep = !is_off(f) ||
-                   (dflt && realpath(l, real) && !set_id(real) && !in_skip(skips, e->d_name) &&
+                   (dflt && realpath(l, real) && !set_id(real) && !skipped(skips, e->d_name) &&
                     !starts_others(e->d_name) &&
                     strcmp(strrchr(real, '/') + 1, "busybox"));
         if (!keep && unlinkat(dirfd(b), e->d_name, 0) == 0) gone++;
