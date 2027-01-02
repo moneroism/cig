@@ -42,6 +42,16 @@ meson_known_opts() {
     done
 }
 
+# python_module <folder>: a Python module used as it is (no setup step, which would need setuptools):
+# into $DEST's site-packages, without C sources, type stubs and caches
+python_module() {
+    local site
+    site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+    mkdir -p "$DEST$site"
+    cp -a "$1" "$DEST$site/"
+    find "$DEST$site" \( -name '*.c' -o -name '*.pyi' -o -name __pycache__ \) -prune -exec rm -rf {} +
+}
+
 style_build() {
     case "$style" in
         gnu)

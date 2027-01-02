@@ -8,10 +8,4 @@ sha256="0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4"
 depends="python"
 style=custom
 do_build() { :; }
-do_install() {
-    local site
-    site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
-    mkdir -p "$DEST$site"
-    cp -a lib/yaml "$DEST$site/"
-    find "$DEST$site" \( -name '*.c' -o -name '*.pyi' -o -name __pycache__ \) -prune -exec rm -rf {} +
-}
+do_install() { python_module lib/yaml; }

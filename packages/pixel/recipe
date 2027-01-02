@@ -2,7 +2,7 @@
 # Part of cig (src/pixel): built from the repository, like cig-tools.
 name=pixel
 version=$(cat "$CIG_REPO/VERSION")
-rel=2
+rel=3
 license="GPL-3.0-or-later"
 source=""
 sha256=""
@@ -10,9 +10,10 @@ makedepends="make"
 style=custom
 group="tools"
 do_build() {
-    rm -rf "$WORK/pixel"
-    cp -R "$CIG_REPO/src/pixel" "$WORK/pixel"
-    make -C "$WORK/pixel" clean    # copied from the checkout: drop any host build first
-    make -C "$WORK/pixel" pixel
+    rm -rf "$WORK/src"
+    mkdir -p "$WORK/src"   # with src/term, shared by clock and pixel
+    cp -R "$CIG_REPO/src/pixel" "$CIG_REPO/src/term" "$WORK/src/"
+    make -C "$WORK/src/pixel" clean    # copied from the checkout: drop any host build first
+    make -C "$WORK/src/pixel" pixel
 }
-do_install() { install -D -m 755 "$WORK/pixel/pixel" "$DEST/usr/bin/pixel"; }
+do_install() { install -D -m 755 "$WORK/src/pixel/pixel" "$DEST/usr/bin/pixel"; }

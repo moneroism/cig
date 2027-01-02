@@ -778,12 +778,10 @@ static bool choose_disk(struct state *s, bool *elsewhere)
 			xappend(&text, "\n%s (%s %s) runs this system and is not offered.", nm, sz,
 			                 model ? model : "");
 		} else {
-			items = realloc(items, (size_t)(n + 1) * sizeof(char *));
-			names = realloc(names, (size_t)(n + 1) * sizeof(char *));
-			found = realloc(found, (size_t)(n + 1) * sizeof(char *));
-			others = realloc(others, (size_t)(n + 1) * sizeof(bool));
-			if (!items || !names || !found || !others)
-				exit(1);
+			items = xrealloc(items, (size_t)(n + 1) * sizeof(char *));
+			names = xrealloc(names, (size_t)(n + 1) * sizeof(char *));
+			found = xrealloc(found, (size_t)(n + 1) * sizeof(char *));
+			others = xrealloc(others, (size_t)(n + 1) * sizeof(bool));
 			others[n] = false;
 			found[n] = systems_on(nm, &others[n]);
 			items[n] = xasprintf("%-10s %-7s %s%s%s", nm, sz, model ? model : "", removable ? " (removable)" : "",

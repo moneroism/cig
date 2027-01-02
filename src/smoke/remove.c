@@ -246,6 +246,34 @@ void orphans(struct strv *out)
 	}
 }
 
+/* the packages of this reason (and in only, unless it is NULL) that nothing needs, again and again until
+ * there are none: each one that goes may free others. What they depended on is added to freed */
+static void remove_unneeded(const char *reason, const char *say, const struct strv *only, struct strv *freed)
+{
+	for (bool changed = true; changed; ) {
+		struct strv cand = { 0 };
+		changed = false;
+		for (size_t i = 0; i < inv_count(); i++)
+			if (!strcmp(inv_at(i)->reason, reason) && !essential(inv_at(i)->name) && (!only || sv_has(only, inv_at(i)->name)))
+				sv_push(&cand, inv_at(i)->name);
+		for (size_t i = 0; i < cand.n; i++) {
+			struct strv users = { 0 };
+			if (!inv_get(cand.v[i]))
+				continue;
+			needed_by(cand.v[i], &users);
+			if (users.n == 0) {
+				info("%s: %s", cand.v[i], say);
+				if (freed)
+					push_depends(freed, cand.v[i]);
+				remove_pkg(cand.v[i], false);
+				changed = true;
+			}
+			sv_free(&users);
+		}
+		sv_free(&cand);
+	}
+}
+
 /* build dependencies (reason build) that nothing installed needs, then what only they needed:
  * Python, meson and the like are on the system only while something is compiled. Their package
  * files stay in $CIG_VAR/pkgs, so the next build installs them again in seconds. Kept with
@@ -255,33 +283,12 @@ size_t remove_build_deps(void)
 {
 	struct strv freed = { 0 };
 	size_t before = inv_count();
-	bool changed = true;
 	char *keep = xasprintf("%s/etc/cig/keep-build-deps", ROOT);
 	bool kept = exists(keep);
 	free(keep);
 	if (kept)
 		return 0;
-	while (changed) {
-		struct strv cand = { 0 };
-		changed = false;
-		for (size_t i = 0; i < inv_count(); i++)
-			if (!strcmp(inv_at(i)->reason, "build") && !essential(inv_at(i)->name))
-				sv_push(&cand, inv_at(i)->name);
-		for (size_t i = 0; i < cand.n; i++) {
-			struct strv users = { 0 };
-			if (!inv_get(cand.v[i]))
-				continue;
-			needed_by(cand.v[i], &users);
-			if (users.n == 0) {
-				info("%s: only needed to compile", cand.v[i]);
-				push_depends(&freed, cand.v[i]);
-				remove_pkg(cand.v[i], false);
-				changed = true;
-			}
-			sv_free(&users);
-		}
-		sv_free(&cand);
-	}
+	remove_unneeded("build", "only needed to compile", NULL, &freed);
 	autoremove(&freed);
 	sv_free(&freed);
 	return before - inv_count();
@@ -301,27 +308,5 @@ void autoremove(struct strv *only)
 			warn("dependencies nothing needs stay until the unfinished update is done (smoke update)");
 		return;
 	}
-	bool changed = true;
-	while (changed) {
-		struct strv cand = { 0 };
-		changed = false;
-		for (size_t i = 0; i < inv_count(); i++)
-			if (!strcmp(inv_at(i)->reason, "dependency") && !essential(inv_at(i)->name) && (!only || sv_has(only, inv_at(i)->name)))
-				sv_push(&cand, inv_at(i)->name);
-		for (size_t i = 0; i < cand.n; i++) {
-			struct strv users = { 0 };
-			if (!inv_get(cand.v[i]))
-				continue;
-			needed_by(cand.v[i], &users);
-			if (users.n == 0) {
-				info("%s: no longer needed", cand.v[i]);
-				if (only)
-					push_depends(only, cand.v[i]);
-				remove_pkg(cand.v[i], false);
-				changed = true;
-			}
-			sv_free(&users);
-		}
-		sv_free(&cand);
-	}
+	remove_unneeded("dependency", "no longer needed", only, only);
 }

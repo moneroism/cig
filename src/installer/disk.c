@@ -2,55 +2,18 @@
 /* Copyright (C) 2026 moneroism */
 /* disk.c - partition layout model, placement, checks and the sfdisk script */
 #include <ctype.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "disk.h"
+#include "../mem/mem.h"
 
 const char *const FS_LINUX[] = { "ext4", NULL };
 
 #define TYPE_ESP   "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 #define TYPE_LINUX "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
 #define TYPE_SWAP  "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F"
-
-static void *xmalloc(size_t n)
-{
-	void *p = malloc(n ? n : 1);
-	if (!p) {
-		fputs("out of memory\n", stderr);
-		exit(1);
-	}
-	return p;
-}
-
-static char *xstrdup(const char *s)
-{
-	size_t n = strlen(s) + 1;
-	return memcpy(xmalloc(n), s, n);
-}
-
-/* append to a growing string */
-static void cat(char **s, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-static void cat(char **s, const char *fmt, ...)
-{
-	va_list ap;
-	size_t old = *s ? strlen(*s) : 0;
-	int n;
-	va_start(ap, fmt);
-	n = vsnprintf(NULL, 0, fmt, ap);
-	va_end(ap);
-	char *r = realloc(*s, old + (size_t)n + 1);
-	if (!r) {
-		fputs("out of memory\n", stderr);
-		exit(1);
-	}
-	va_start(ap, fmt);
-	vsnprintf(r + old, (size_t)n + 1, fmt, ap);
-	va_end(ap);
-	*s = r;
-}
 
 static void copy(char *dst, size_t n, const char *src)
 {
@@ -293,7 +256,7 @@ void layout_load(struct layout *l, const char *disk, uint64_t sect, uint64_t tot
 		static const char *keep[] = { "label:", "label-id:", "unit:", "first-lba:", "last-lba:", "sector-size:" };
 		for (size_t k = 0; k < sizeof(keep) / sizeof(*keep); k++)
 			if (!l->mbr && !strncmp(ln, keep[k], strlen(keep[k]))) {
-				cat(&l->header, "%s\n", ln);
+				xappend(&l->header, "%s\n", ln);
 				if (k == 3)
 					l->first = strtoull(ln + 10, NULL, 10);
 				if (k == 4)
@@ -586,11 +549,11 @@ char *layout_check(struct layout *l)
 	int nroot = 0, nboot = 0, nhome = 0, nswap = 0;
 	const char *perr = layout_place(l);
 	if (l->toomany)
-		cat(&err, "this disk has more than %d partitions: its table can't be edited here\n", MAX_PARTS);
+		xappend(&err, "this disk has more than %d partitions: its table can't be edited here\n", MAX_PARTS);
 	if (l->nofit)
-		cat(&err, "the disk's partition table has no room for all of cig's partitions (at most %d in all)\n", MAX_PARTS);
+		xappend(&err, "the disk's partition table has no room for all of cig's partitions (at most %d in all)\n", MAX_PARTS);
 	if (perr)
-		cat(&err, "%s\n", perr);
+		xappend(&err, "%s\n", perr);
 	for (int i = 0; i < l->n; i++) {
 		const struct part *p = &l->p[i];
 		const char *m = p->mount, *fs = eff_fs(p);
@@ -598,46 +561,46 @@ char *layout_check(struct layout *l)
 		bool ok = !*m || (!strcmp(m, "/") && p->kind == K_LINUX) || ((!strcmp(m, "/home") || mount_ok(m)) && p->kind == K_LINUX) ||
 		          (!strcmp(m, "/boot") && p->kind == K_ESP) || (!strcmp(m, "swap") && p->kind == K_SWAP);
 		if (!ok)
-			cat(&err, "partition %d: a %s partition can't be %s\n", i + 1, kinds[p->kind], m);
+			xappend(&err, "partition %d: a %s partition can't be %s\n", i + 1, kinds[p->kind], m);
 		if (!strcmp(m, "/")) {
 			nroot++;
 			if (!p->format)
-				cat(&err, "the system partition (/) must be formatted\n");
+				xappend(&err, "the system partition (/) must be formatted\n");
 			if (!perr && p->psize * l->sect >> 20 < ROOT_MIB) {
 				char have[32];
 				size_name(have, sizeof(have), p->psize * l->sect);
-				cat(&err, "the system partition (/) needs at least 20G, it has %s\n", have);
+				xappend(&err, "the system partition (/) needs at least 20G, it has %s\n", have);
 			}
 		} else if (!strcmp(m, "/home")) {
 			nhome++;
 			if (!fs_linux(fs))
-				cat(&err, "/home: no ext4 filesystem to keep; format it\n");
+				xappend(&err, "/home: no ext4 filesystem to keep; format it\n");
 			if (!perr && p->isnew && p->psize * l->sect >> 20 < HOME_MIB)
-				cat(&err, "/home needs at least 1G\n");
+				xappend(&err, "/home needs at least 1G\n");
 		} else if (!strcmp(m, "/boot")) {
 			nboot++;
 			if (p->lone_loader && !p->format)
-				cat(&err, "the ESP on partition %d starts another system, only through the file cig's kernel needs"
+				xappend(&err, "the ESP on partition %d starts another system, only through the file cig's kernel needs"
 				          " (EFI/BOOT/BOOTX64.EFI): add an ESP of its own for cig instead\n", p->num);
 			if (strcmp(fs, "vfat"))
-				cat(&err, "/boot (ESP): no FAT filesystem to keep; format it\n");
+				xappend(&err, "/boot (ESP): no FAT filesystem to keep; format it\n");
 			int min = l->sect > 512 && p->format ? ESP_MIB_4K : ESP_MIB;
 			if (!perr && p->psize * l->sect >> 20 < (uint64_t)min)
-				cat(&err, "the ESP needs at least %dM%s\n", min, min == ESP_MIB ? "" : " on this disk (its sectors have 4096 bytes)");
+				xappend(&err, "the ESP needs at least %dM%s\n", min, min == ESP_MIB ? "" : " on this disk (its sectors have 4096 bytes)");
 		} else if (!strcmp(m, "swap")) {
 			nswap++;
 			if (strcmp(fs, "swap"))
-				cat(&err, "swap: not a swap partition yet; format it\n");
+				xappend(&err, "swap: not a swap partition yet; format it\n");
 		} else if (ok && *m && !fs_linux(fs)) {
-			cat(&err, "%s: no ext4 filesystem to keep; format it\n", m);
+			xappend(&err, "%s: no ext4 filesystem to keep; format it\n", m);
 		}
 	}
 	if (nroot != 1)
-		cat(&err, "exactly one partition must be mounted at /\n");
+		xappend(&err, "exactly one partition must be mounted at /\n");
 	if (nboot != 1)
-		cat(&err, "exactly one ESP must be mounted at /boot\n");
+		xappend(&err, "exactly one ESP must be mounted at /boot\n");
 	if (nhome > 1 || nswap > 1)
-		cat(&err, "at most one /home and one swap\n");
+		xappend(&err, "at most one /home and one swap\n");
 	return err;
 }
 
@@ -645,7 +608,7 @@ char *table_script(const struct layout *l)
 {
 	char *out = NULL, dev[96];
 	int order[MAX_PARTS];
-	cat(&out, "%s", l->wipe ? "label: gpt\nunit: sectors\n" : (l->header ? l->header : ""));
+	xappend(&out, "%s", l->wipe ? "label: gpt\nunit: sectors\n" : (l->header ? l->header : ""));
 	for (int i = 0; i < l->n; i++)
 		order[i] = i;
 	for (int a = 1; a < l->n; a++)
@@ -659,21 +622,21 @@ char *table_script(const struct layout *l)
 		const char *name = part_name(l, order[j]);
 		if (p->isnew) {
 			part_dev(l->disk, p->num, dev, sizeof(dev));
-			cat(&out, "%s : start=%llu, size=%llu, type=%s", dev, (unsigned long long)p->pstart,
+			xappend(&out, "%s : start=%llu, size=%llu, type=%s", dev, (unsigned long long)p->pstart,
 			    (unsigned long long)p->psize,
 			    p->kind == K_ESP ? TYPE_ESP : p->kind == K_SWAP ? TYPE_SWAP : TYPE_LINUX);
 			if (*name)
-				cat(&out, ", name=\"%s\"", name);
-			cat(&out, "\n");
+				xappend(&out, ", name=\"%s\"", name);
+			xappend(&out, "\n");
 		} else if (!*name) {
-			cat(&out, "%s\n", p->line);
+			xappend(&out, "%s\n", p->line);
 		} else {
 			const char *n = strstr(p->line, "name=\"");
 			if (n) {   /* replace the name, keep everything after it (attrs=...) */
 				const char *e = strchr(n + 6, '"');
-				cat(&out, "%.*sname=\"%s\"%s\n", (int)(n - p->line), p->line, name, e ? e + 1 : "");
+				xappend(&out, "%.*sname=\"%s\"%s\n", (int)(n - p->line), p->line, name, e ? e + 1 : "");
 			} else {
-				cat(&out, "%s, name=\"%s\"\n", p->line, name);
+				xappend(&out, "%s, name=\"%s\"\n", p->line, name);
 			}
 		}
 	}
@@ -736,7 +699,7 @@ char *layout_bar(const struct layout *l, bool after, int width)
 	int room = width - 1 - 5 * n;   /* every part: at least 4 characters and a line */
 	char *out = xstrdup("");
 	if (room < 0) {
-		cat(&out, "(%d partitions)", m);
+		xappend(&out, "(%d partitions)", m);
 		return out;
 	}
 	for (int i = 0; i < n; i++)
@@ -762,9 +725,9 @@ char *layout_bar(const struct layout *l, bool after, int width)
 		snprintf(text, sizeof(text), "%s %s", what, size);
 		if ((int)strlen(text) > g[i].w)
 			copy(text, sizeof(text), what);
-		cat(&out, "%c%-*.*s", i ? '|' : '[', g[i].w, g[i].w, text);
+		xappend(&out, "%c%-*.*s", i ? '|' : '[', g[i].w, g[i].w, text);
 	}
-	cat(&out, "]");
+	xappend(&out, "]");
 	return out;
 }
 
@@ -806,7 +769,7 @@ char *layout_plan(const struct layout *l)
 				snprintf(act, sizeof(act), "stays, used as %s", p->mount);
 			else
 				copy(act, sizeof(act), "stays as it is");
-			cat(&out, "%-10s %7s  %-7.7s %s%s%s\n", dev + 5, size, p->isnew ? p->mkfs : *p->fs ? p->fs : "-", act,
+			xappend(&out, "%-10s %7s  %-7.7s %s%s%s\n", dev + 5, size, p->isnew ? p->mkfs : *p->fs ? p->fs : "-", act,
 			    *what ? "  - " : "", what);
 		}
 	return out;

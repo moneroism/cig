@@ -8,10 +8,4 @@ sha256="2e9ad7dd851bf45fab9f75cbff4cb493fee9979e8d8c7c9c3ee119022518edd6"
 depends="python"
 style=custom
 do_build() { :; }
-do_install() {
-    local site
-    site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
-    mkdir -p "$DEST$site"
-    cp -a src/markupsafe "$DEST$site/"
-    find "$DEST$site" \( -name '*.c' -o -name '*.pyi' -o -name __pycache__ \) -prune -exec rm -rf {} +
-}
+do_install() { python_module src/markupsafe; }

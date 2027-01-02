@@ -289,6 +289,7 @@ def report(name, bad):
 
 
 def main():
+    global failed
     binary = sys.argv[1]
     variants = [
         ((), {}),
@@ -303,16 +304,25 @@ def main():
              (24, 57), (3, 5), (2, 8), (1, 8), (1, 1), (11, 36), (12, 36), (13, 38), (40, 40),
              (5, 23), (5, 22), (5, 13), (5, 12), (67, 240), (30, 100), (9, 60), (8, 120),
              (27, 300), (22, 250), (32, 330)]     # the last three: no room for the full distance to the text
-    n = 0
-    for rows, cols in sizes:
-        for args, state in variants:
-            r = Run(binary, rows, cols, args)
-            r.settle()
-            report("%dx%d %s" % (cols, rows, " ".join(args)), check(r.scr, **state))
-            os.write(r.m, b'q')
-            report("%dx%d %s quit" % (cols, rows, " ".join(args)), r.finish())
-            n += 1
-    print("sizes and options: %d runs" % n)
+    jobs = [(rows, cols, args, state) for rows, cols in sizes for args, state in variants]
+    sys.stdout.flush()
+    parts = []
+    for part in range(6):          # side by side: nearly all of it is waiting for the program to be silent
+        pid = os.fork()
+        if pid == 0:
+            for rows, cols, args, state in jobs[part::6]:
+                r = Run(binary, rows, cols, args)
+                r.settle()
+                report("%dx%d %s" % (cols, rows, " ".join(args)), check(r.scr, **state))
+                os.write(r.m, b'q')
+                report("%dx%d %s quit" % (cols, rows, " ".join(args)), r.finish())
+            sys.stdout.flush()
+            os._exit(1 if failed else 0)
+        parts.append(pid)
+    for pid in parts:
+        if os.waitpid(pid, 0)[1]:
+            failed += 1
+    print("sizes and options: %d runs" % len(jobs))
 
     # every kind of hour (midnight and noon are 12 on a 12-hour face): the time zone of the
     # clock and of this test is moved so that it is that hour now

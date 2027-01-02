@@ -8,10 +8,4 @@ sha256="0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d"
 depends="python python-markupsafe"
 style=custom
 do_build() { :; }
-do_install() {
-    local site
-    site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
-    mkdir -p "$DEST$site"
-    cp -a src/jinja2 "$DEST$site/"
-    find "$DEST$site" \( -name '*.pyi' -o -name __pycache__ \) -prune -exec rm -rf {} +
-}
+do_install() { python_module src/jinja2; }

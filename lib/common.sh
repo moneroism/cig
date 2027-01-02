@@ -912,6 +912,17 @@ pkg_trust() {   # pkg_trust <pkg> <fingerprint>: accept one more signing key
     set_recipe_keys "$r" "${keys:+$keys }$fp"
     warn "$p: now also trusts $fp"
 }
+check_upstream() {   # check_upstream <pkg> <file> <signature entry>: signed, and by a key the recipe trusts
+    verify_source "$CIG_VAR/sources/$2" "$3"
+    check_signer "$1" "$2"
+    info "$1: $2 -> $HOW OK (key $SIGNER)"
+}
+recheck_source() {   # recheck_source <pkg> <source entry> <pinned sha256> <signature entry>: the pinned file, checked again
+    local f; f=$(src_name "$2")
+    [ -s "$CIG_VAR/sources/$f" ] || fetch "$(src_url "$2")" "$CIG_VAR/sources/$f" || die "download failed: $(src_url "$2")"
+    [ "$(sha256sum "$CIG_VAR/sources/$f" | cut -d' ' -f1)" = "$3" ] || die "$1: $f does not match its pinned sha256"
+    check_upstream "$1" "$f" "$4"
+}
 pkg_keys() {   # pkg_keys <pkg>: verify the pinned sources again and record their signers
     local p=$1 e f i=0 sig
     local -a sums sigs
@@ -923,13 +934,7 @@ pkg_keys() {   # pkg_keys <pkg>: verify the pinned sources again and record thei
         f=$(src_name "$e"); sig=${sigs[$i]:--}
         if [ "$sig" != - ] && [ -n "${sums[$i]:-}" ]; then
             [ "${sums[$i]}" != - ] || die "$p: $f is not pinned yet (cigbuild pin $p)"
-            [ -s "$CIG_VAR/sources/$f" ] || fetch "$(src_url "$e")" "$CIG_VAR/sources/$f" \
-                || die "download failed: $(src_url "$e")"
-            [ "$(sha256sum "$CIG_VAR/sources/$f" | cut -d' ' -f1)" = "${sums[$i]}" ] \
-                || die "$p: $f does not match its pinned sha256"
-            verify_source "$CIG_VAR/sources/$f" "$sig"
-            check_signer "$p" "$f"
-            info "$p: $f -> $HOW OK (key $SIGNER)"
+            recheck_source "$p" "$e" "${sums[$i]}" "$sig"
         fi
         i=$((i + 1))
     done
@@ -937,7 +942,7 @@ pkg_keys() {   # pkg_keys <pkg>: verify the pinned sources again and record thei
 }
 
 pkg_pin() {
-    local p=$1 e f have known i=0 new="" changed=0 sig sigf
+    local p=$1 e f have known i=0 new="" changed=0 sig
     local -a sums sigs
     NEWKEYS=
     load_recipe "$p"
@@ -960,9 +965,7 @@ pkg_pin() {
             have=$(sha256sum "$CIG_VAR/sources/$f" | cut -d' ' -f1)
             if [ "$sig" != "-" ]; then
                 # 2. upstream: a GPG signature, a signed checksum file or a signed git tag
-                verify_source "$CIG_VAR/sources/$f" "$sig"
-                check_signer "$p" "$f"
-                info "$p: $f -> $HOW OK (key $SIGNER)"
+                check_upstream "$p" "$f" "$sig"
                 # the hash is pinned as well: every device checks the signature again (gpgv),
                 # but that alone would accept any older release the same key signed
             else
@@ -989,7 +992,7 @@ pkg_pin() {
 }
 
 pkg_sig() {   # pkg_sig <pkg> <signature URL | ->...: check pinned sources against upstream signatures, then record them
-    local p=$1 e f i=0 n sig sigf r; shift
+    local p=$1 e f i=0 n sig r; shift
     local -a sums sigs=("$@")
     NEWKEYS=
     load_recipe "$p"
@@ -1003,13 +1006,7 @@ pkg_sig() {   # pkg_sig <pkg> <signature URL | ->...: check pinned sources again
         f=$(src_name "$e"); sig=${sigs[$i]}
         [ -n "${sums[$i]:-}" ] && [ "${sums[$i]}" != - ] || die "$p: $f is not pinned yet (cigbuild pin $p)"
         if [ "$sig" != - ]; then
-            [ -s "$CIG_VAR/sources/$f" ] || fetch "$(src_url "$e")" "$CIG_VAR/sources/$f" \
-                || die "download failed: $(src_url "$e")"
-            [ "$(sha256sum "$CIG_VAR/sources/$f" | cut -d' ' -f1)" = "${sums[$i]}" ] \
-                || die "$p: $f does not match its pinned sha256"
-            verify_source "$CIG_VAR/sources/$f" "$sig"
-            check_signer "$p" "$f"
-            info "$p: $f -> $HOW OK (key $SIGNER)"
+            recheck_source "$p" "$e" "${sums[$i]}" "$sig"
         fi
         i=$((i + 1))
     done

@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "ui.h"
+#include "../mem/mem.h"
 
 #define KEY_ESC 27
 
@@ -346,9 +347,7 @@ bool ui_catalog(const char *title, const char *text, const char *const *groups, 
 	char filter[48] = "";
 	bool typing = false;
 	int sel = *at < n ? *at : 0, top = 0, wname = 0;
-	int *rows = malloc(((size_t)n * 2 + 6) * sizeof(int));   /* >= 0 an item, < 0 a heading */
-	if (!rows)
-		exit(1);
+	int *rows = xmalloc(((size_t)n * 2 + 6) * sizeof(int));   /* >= 0 an item, < 0 a heading */
 	for (int i = 0; i < n; i++)
 		if ((int)strlen(names[i]) > wname)
 			wname = (int)strlen(names[i]);
@@ -604,12 +603,8 @@ void ui_text(const char *title, const char *text)
 	for (const char *p = text; p && *p; p = next_line(p)) {
 		if (n == cap) {
 			cap = cap ? cap * 2 : 64;
-			const char **nl = realloc(line, (size_t)cap * sizeof(*line));
-			int *nn = realloc(len, (size_t)cap * sizeof(*len));
-			if (!nl || !nn)
-				exit(1);
-			line = nl;
-			len = nn;
+			line = xrealloc(line, (size_t)cap * sizeof(*line));
+			len = xrealloc(len, (size_t)cap * sizeof(*len));
 		}
 		line[n] = p;
 		len[n++] = line_len(p);

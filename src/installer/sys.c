@@ -22,51 +22,6 @@ const char *LOG = "/var/log/cig-install.log";
 void (*run_tick)(void);
 bool (*run_stop)(void);
 
-void *xmalloc(size_t n)
-{
-	void *p = malloc(n ? n : 1);
-	if (!p) {
-		fputs("out of memory\n", stderr);
-		exit(1);
-	}
-	return p;
-}
-
-char *xstrdup(const char *s)
-{
-	size_t n = strlen(s) + 1;
-	return memcpy(xmalloc(n), s, n);
-}
-
-char *xasprintf(const char *fmt, ...)
-{
-	va_list ap;
-	va_start(ap, fmt);
-	int n = vsnprintf(NULL, 0, fmt, ap);
-	va_end(ap);
-	char *s = xmalloc((size_t)(n < 0 ? 0 : n) + 1);
-	va_start(ap, fmt);
-	vsnprintf(s, (size_t)(n < 0 ? 0 : n) + 1, fmt, ap);
-	va_end(ap);
-	return s;
-}
-
-void xappend(char **s, const char *fmt, ...)
-{
-	va_list ap;
-	va_start(ap, fmt);
-	int n = vsnprintf(NULL, 0, fmt, ap);
-	va_end(ap);
-	size_t old = strlen(*s), more = n < 0 ? 0 : (size_t)n;
-	char *t = xmalloc(old + more + 1);
-	memcpy(t, *s, old + 1);
-	va_start(ap, fmt);
-	vsnprintf(t + old, more + 1, fmt, ap);
-	va_end(ap);
-	free(*s);
-	*s = t;
-}
-
 /* the log, root's alone from its first line on */
 static FILE *open_log(void)
 {
@@ -105,12 +60,8 @@ char *read_text(const char *p)
 	buf = xmalloc(cap);
 	while ((n = fread(buf + len, 1, cap - len - 1, f)) > 0) {
 		len += n;
-		if (cap - len - 1 == 0) {
-			char *r = realloc(buf, cap *= 2);
-			if (!r)
-				exit(1);
-			buf = r;
-		}
+		if (cap - len - 1 == 0)
+			buf = xrealloc(buf, cap *= 2);
 	}
 	if (ferror(f)) {   /* half a partition table is worse than none */
 		fclose(f);
@@ -407,10 +358,7 @@ int load_components(const char *share, struct comp **out, char **base)
 		} else if (*g) {
 			if (n == cap) {
 				cap = cap ? cap * 2 : 32;
-				struct comp *r = realloc(c, (size_t)cap * sizeof(*c));
-				if (!r)
-					exit(1);
-				c = r;
+				c = xrealloc(c, (size_t)cap * sizeof(*c));
 			}
 			memset(&c[n], 0, sizeof(c[n]));
 			snprintf(c[n].name, sizeof(c[n].name), "%.63s", e->d_name);   /* recipe names are short */
@@ -649,10 +597,7 @@ int detect_hardware(struct drv **out, const char *lsmod_out)
 		}
 		if (n == cap) {
 			cap = cap ? cap * 2 : 16;
-			struct drv *r = realloc(dv, (size_t)cap * sizeof(*dv));
-			if (!r)
-				exit(1);
-			dv = r;
+			dv = xrealloc(dv, (size_t)cap * sizeof(*dv));
 		}
 		snprintf(dv[n].name, sizeof(dv[n].name), "%s", name);
 		dv[n].files = fw;

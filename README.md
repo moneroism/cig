@@ -194,6 +194,8 @@ src/installer/      cig-install, the installer (C, ncurses; package cig-installe
                     test/run.sh checks the partition logic against reference results
 src/pixel/          pixel, terminal animations (C; package pixel)
 src/clock/          clock, the time in large digits for the terminal (C; package clock)
+src/term/           the terminal part both share (keys, window size, one output buffer)
+src/mem/            memory and strings, shared by smoke, the installer and the libre-meter
 src/pledge/         pledge and pledge.so, OpenBSD-style pledge/unveil (C; package cig-tools);
                     glycin.c starts GNOME's image loaders shut in (docs/alpine.md)
 packages/<name>/    one recipe per package (+ files/ for extra files)

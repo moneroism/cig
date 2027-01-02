@@ -2,27 +2,11 @@
 /* Copyright (C) 2026 moneroism */
 /* fwlog_test.c - which firmware is installed for a driver (fwlog.c), with kernel log lines of
  * real cards: GitHub issue #3 (Intel WiFi without its microcode) */
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../fwlog.h"
-
-void *xmalloc(size_t n) { void *p = malloc(n); if (!p) abort(); return p; }
-char *xstrdup(const char *s) { return strcpy(xmalloc(strlen(s) + 1), s); }
-char *xasprintf(const char *fmt, ...)
-{
-	va_list a, b;
-	va_start(a, fmt);
-	va_copy(b, a);
-	size_t n = (size_t)vsnprintf(NULL, 0, fmt, a) + 1;
-	char *s = xmalloc(n);
-	vsnprintf(s, n, fmt, b);
-	va_end(a);
-	va_end(b);
-	return s;
-}
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)

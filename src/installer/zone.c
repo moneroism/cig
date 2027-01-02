@@ -77,11 +77,8 @@ int zone_find(const char *zones, const char *countries, const char *code, const 
 				field(c, 1, z.country, sizeof(z.country));
 		if (code ? strcmp(cc, code) != 0 : !has_word(z.name, word) && !has_word(z.country, word))
 			continue;
-		struct zone *t = realloc(*out, (size_t)(n + 1) * sizeof(z));
-		if (!t)
-			break;
-		*out = t;
-		t[n++] = z;
+		*out = xrealloc(*out, (size_t)(n + 1) * sizeof(z));
+		(*out)[n++] = z;
 	}
 	if (!code && n)
 		qsort(*out, (size_t)n, sizeof(**out), by_name);

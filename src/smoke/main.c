@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,7 +84,7 @@ static char *joined(const struct strv *s)
 
 /* ---------------- queries ---------------- */
 
-/* the value of a recipe's "key=" line (quotes dropped), or "" */
+/* the value of a "key=" line of a recipe or a PKGINFO (quotes dropped), or ""; caller frees */
 static char *recipe_var(const char *text, const char *key)
 {
 	size_t kl = strlen(key);
@@ -138,28 +139,13 @@ static bool alpine_part(const char *name)
  * sorted (records of "X:value" lines, a blank line between them) */
 static void alpine_indexes(struct strv *idx)
 {
-	char *top = xasprintf("%s/alpine", CIG_VAR);
-	DIR *b = opendir(top);
-	struct dirent *be, *re;
-	while (b && (be = readdir(b))) {
-		if (be->d_name[0] == '.')
-			continue;
-		char *bd = xasprintf("%s/%s", top, be->d_name);
-		DIR *r = opendir(bd);
-		while (r && (re = readdir(r))) {
-			char *f = xasprintf("%s/%s/APKINDEX", bd, re->d_name);
-			if (re->d_name[0] != '.' && is_file(f))
-				sv_push(idx, f);
-			free(f);
-		}
-		if (r)
-			closedir(r);
-		free(bd);
-	}
-	if (b)
-		closedir(b);
-	free(top);
-	sv_sort(idx);
+	char *pat = xasprintf("%s/alpine/*/*/APKINDEX", CIG_VAR);
+	glob_t g;
+	if (glob(pat, 0, NULL, &g) == 0)
+		for (size_t i = 0; i < g.gl_pathc; i++)
+			sv_push(idx, g.gl_pathv[i]);
+	globfree(&g);
+	free(pat);
 }
 
 /* one index record (changed in place): its name, version, description and size (-1: unknown) */
@@ -231,18 +217,14 @@ static void list_available(const char *word)
 	struct strv names = { 0 }, groups = { 0 }, descs = { 0 };
 	/* installed sizes of the prebuilt packages: the package pool's (lib/pool.sh), the list an
 	 * older installer kept, or the install medium's */
-	char *sp = xasprintf("%s/pool/sizes", CIG_VAR), *sizes = read_file(sp);
-	if (!sizes) {
-		free(sp);
-		sp = xasprintf("%s/prebuilt/sizes", CIG_VAR);
-		sizes = read_file(sp);
+	static const char *const where[] = { "pool", "prebuilt", "pkgs" };
+	char *sizes = NULL;   /* "\n<name> <KiB>" each */
+	for (size_t i = 0; i < 3 && !sizes; i++) {
+		char *p = xasprintf("%s/%s/sizes", CIG_VAR, where[i]), *t = read_file(p);
+		sizes = t ? xasprintf("\n%s", t) : NULL;
+		free(t);
+		free(p);
 	}
-	if (!sizes) {
-		free(sp);
-		sp = xasprintf("%s/pkgs/sizes", CIG_VAR);   /* the install medium */
-		sizes = read_file(sp);
-	}
-	free(sp);
 	DIR *d = opendir(dir);
 	struct dirent *de;
 	if (!d)
@@ -270,14 +252,13 @@ static void list_available(const char *word)
 		for (w = strtok_r(sig, " \t", &sv); w && !signed_up; w = strtok_r(NULL, " \t", &sv))
 			signed_up = strcmp(w, "-") != 0;
 		if (sizes) {
-			char *needle = xasprintf("\n%s ", names.v[i]), *hay = xasprintf("\n%s", sizes), *hit = strstr(hay, needle);
+			char *needle = xasprintf("\n%s ", names.v[i]), *hit = strstr(sizes, needle);
 			if (hit) {
 				long kib = atol(hit + strlen(needle));
 				free(size);
 				size = kib >= 1024 ? xasprintf("%.1f MiB", (double)kib / 1024) : xasprintf("%ld KiB", kib);
 			}
 			free(needle);
-			free(hay);
 		}
 		char *full = xasprintf("%9s  %s%s", size, desc, signed_up ? "" : " (unsigned upstream)");
 		free(desc);
@@ -561,8 +542,6 @@ static bool fetch_all(struct strv *order, bool yes)
 	return yes || ask_yn("Install these too?", false);
 }
 
-/* "  <what>: b 1.2-1, c 3-1": the packages of order that come along with name, at run time or
- * only to compile it */
 /* names and what they need, fetched, in order and without conflicts: ready to go in. Dies when
  * something is in the way (a circle in the packages themselves too); false: not wanted */
 static bool get_prebuilt(const struct strv *names, struct strv *order, bool yes)
@@ -575,6 +554,8 @@ static bool get_prebuilt(const struct strv *names, struct strv *order, bool yes)
 	return true;
 }
 
+/* "  <what>: b 1.2-1, c 3-1": the packages of order that come along with name, at run time or
+ * only to compile it */
 static void print_plan(const char *what, const char *name, const struct strv *order, bool runtime)
 {
 	bool any = false;
@@ -1401,40 +1382,20 @@ static int hooks(int argc, char **argv)
 
 /* ---------------- libre-meter ---------------- */
 
-/* value of key= in a PKGINFO or recipe text (quotes removed), "" if missing; caller frees */
-static char *text_value(const char *text, const char *key)
-{
-	size_t kl = strlen(key);
-	for (const char *l = text; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) {
-		if (strncmp(l, key, kl) || l[kl] != '=')
-			continue;
-		const char *v = l + kl + 1;
-		size_t len = strcspn(v, "\n");
-		if (len && v[0] == '"') {
-			v++;
-			len--;
-		}
-		if (len && v[len - 1] == '"')
-			len--;
-		return xasprintf("%.*s", (int)len, v);
-	}
-	return xstrdup("");
-}
-
 /* the license of an installed package: its PKGINFO, or (packages built before license= was
  * recorded) its recipe */
 static char *installed_license(const struct inv_ent *e)
 {
 	char *p = xasprintf("%s/%s/%s/.meta/PKGINFO", PKGROOT, e->name, e->folder), *t = read_file(p), *v;
 	free(p);
-	v = t ? text_value(t, "license") : xstrdup("");
+	v = t ? recipe_var(t, "license") : xstrdup("");
 	free(t);
 	if (!*v) {
 		free(v);
 		p = recipe_path(e->name);
 		t = read_file(p);
 		free(p);
-		v = t ? text_value(t, "license") : xstrdup("");
+		v = t ? recipe_var(t, "license") : xstrdup("");
 		free(t);
 	}
 	return v;
@@ -1508,11 +1469,6 @@ static void settings(void)
 	CIGBUILD = (v = getenv("CIGBUILD")) ? v : xasprintf("%s/cigbuild", CIG_REPO);
 }
 
-/* a command that changes the system (and the audit, which must read every file) runs as root:
- * smoke asks doas itself, so nobody has to type "doas smoke" (doas.conf's persist: the password
- * once per terminal for five minutes). smoke is never setuid. It runs its own absolute path, and
- * passes on only the variables it reads that differ from the defaults (through env, so a doas
- * rule that permits only smoke still works when none is set) */
 /* programs added or removed: pledge's links (/etc/pledge/bin, first in PATH) follow them, so every
  * user program starts under its profile or the default one (docs/pledge.md). The installer's
  * new system (ROOT) gets them from cig-base's setup and at every boot */
@@ -1586,6 +1542,11 @@ static int as_builder(const char *user, char **cmd)
 	return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + (WIFSIGNALED(st) ? WTERMSIG(st) : 0);
 }
 
+/* a command that changes the system (and the audit, which must read every file) runs as root:
+ * smoke asks doas itself, so nobody has to type "doas smoke" (doas.conf's persist: the password
+ * once per terminal for five minutes). smoke is never setuid. It runs its own absolute path, and
+ * passes on only the variables it reads that differ from the defaults (through env, so a doas
+ * rule that permits only smoke still works when none is set) */
 static _Noreturn void as_root(int argc, char **argv)
 {
 	static const char *const keep[] = { "CIG_VAR", "CIG_REPO", "CIGBUILD", "CIG_PKG_MIRROR" };
@@ -1636,6 +1597,11 @@ static void one_at_a_time(void)
 	inv_reload();
 }
 
+static bool is_opt(const char *arg, const char *brief, const char *full)
+{
+	return !strcmp(arg, brief) || !strcmp(arg, full);
+}
+
 int main(int argc, char **argv)
 {
 	const char *cmd = argc > 1 ? argv[1] : "";
@@ -1645,7 +1611,7 @@ int main(int argc, char **argv)
 	settings();
 	if (!strcmp(cmd, "install") && !(n >= 2 && !strcmp(args[0], "--as")))
 		cmd = "add";   /* smoke install <pkg>: the same as add */
-	bool check_only = !strcmp(cmd, "update") && n > 0 && (!strcmp(args[0], "--check") || !strcmp(args[0], "-n"));
+	bool check_only = !strcmp(cmd, "update") && n > 0 && is_opt(args[0], "-n", "--check");
 	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "rollback", "mark", "seal",
 	                                          "hooks", "audit", "services", "sign", "boot-menu" };
 	bool need_root = false;
@@ -1667,11 +1633,11 @@ int main(int argc, char **argv)
 		enum compile compile = ASK;
 		bool yes = false;
 		for (; n > 0 && args[0][0] == '-'; n--, args++) {
-			if (!strcmp(args[0], "-c") || !strcmp(args[0], "--compile"))
+			if (is_opt(args[0], "-c", "--compile"))
 				compile = YES;
-			else if (!strcmp(args[0], "-p") || !strcmp(args[0], "--prebuilt"))
+			else if (is_opt(args[0], "-p", "--prebuilt"))
 				compile = NO;
-			else if (!strcmp(args[0], "-y") || !strcmp(args[0], "--yes"))
+			else if (is_opt(args[0], "-y", "--yes"))
 				yes = true;
 			else
 				usage();
@@ -1728,15 +1694,15 @@ int main(int argc, char **argv)
 		enum compile compile = ASK;
 		bool yes = false, check = false, local = false;
 		for (; n > 0 && args[0][0] == '-'; n--, args++) {
-			if (!strcmp(args[0], "-c") || !strcmp(args[0], "--compile"))
+			if (is_opt(args[0], "-c", "--compile"))
 				compile = YES;
-			else if (!strcmp(args[0], "-p") || !strcmp(args[0], "--prebuilt"))
+			else if (is_opt(args[0], "-p", "--prebuilt"))
 				compile = NO;
-			else if (!strcmp(args[0], "-y") || !strcmp(args[0], "--yes"))
+			else if (is_opt(args[0], "-y", "--yes"))
 				yes = true;
-			else if (!strcmp(args[0], "-n") || !strcmp(args[0], "--check"))
+			else if (is_opt(args[0], "-n", "--check"))
 				check = true;
-			else if (!strcmp(args[0], "-l") || !strcmp(args[0], "--local"))
+			else if (is_opt(args[0], "-l", "--local"))
 				local = true;
 			else
 				usage();
@@ -1750,7 +1716,7 @@ int main(int argc, char **argv)
 		}
 		return st;
 	} else if (!strcmp(cmd, "rollback")) {
-		bool yes = n == 1 && (!strcmp(args[0], "-y") || !strcmp(args[0], "--yes"));
+		bool yes = n == 1 && is_opt(args[0], "-y", "--yes");
 		if (n > yes)
 			usage();
 		if (!rollback(yes))
@@ -1768,7 +1734,7 @@ int main(int argc, char **argv)
 	} else if (!strcmp(cmd, "box")) {
 		return box_cmd(n, args);
 	} else if (!strcmp(cmd, "list")) {
-		if (n >= 1 && n <= 2 && (!strcmp(args[0], "-a") || !strcmp(args[0], "--all")))
+		if (n >= 1 && n <= 2 && is_opt(args[0], "-a", "--all"))
 			list_available(n == 2 ? args[1] : "");
 		else if (n == 0)
 			list_pkgs();

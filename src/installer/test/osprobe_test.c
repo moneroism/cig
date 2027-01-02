@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* osprobe_test.c <empty folder> - names of systems, and whose boot files an ESP holds */
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,17 +10,6 @@
 #include "../osprobe.h"
 #include "../sys.h"
 
-char *xasprintf(const char *fmt, ...)
-{
-	va_list ap;
-	char *s = NULL;
-	va_start(ap, fmt);
-	if (vasprintf(&s, fmt, ap) < 0)
-		exit(1);
-	va_end(ap);
-	return s;
-}
-char *xstrdup(const char *s) { return xasprintf("%s", s); }
 int run(char *const argv[]) { (void)argv; return 1; }
 
 static int bad;

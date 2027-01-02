@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* zone_test.c - finding a time zone by country or word, and reading the country from the network's answer */
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,17 +11,6 @@
 #include "../zone.h"
 
 /* what zone.c's screens use: not run here */
-char *xstrdup(const char *s) { char *p = strdup(s); if (!p) exit(1); return p; }
-void *xmalloc(size_t n) { void *p = malloc(n); if (!p) exit(1); return p; }
-char *xasprintf(const char *fmt, ...)
-{
-	va_list a;
-	char *p = xmalloc(4096);
-	va_start(a, fmt);
-	vsnprintf(p, 4096, fmt, a);
-	va_end(a);
-	return p;
-}
 char *capture(char *const argv[]) { (void)argv; return NULL; }
 char *read_text(const char *p) { (void)p; return NULL; }
 bool live_online(const struct state *s) { (void)s; return false; }

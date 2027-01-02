@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* started_test.c - which menu entry a firmware's boot entry stands for; damaged ones stand for none */
-#include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,18 +9,6 @@
 #include "../../efi/efi.h"
 #include "../started.h"
 #include "../sys.h"
-
-char *xasprintf(const char *fmt, ...)
-{
-	va_list ap;
-	char *s = NULL;
-	va_start(ap, fmt);
-	if (vasprintf(&s, fmt, ap) < 0)
-		exit(1);
-	va_end(ap);
-	return s;
-}
-char *xstrdup(const char *s) { return xasprintf("%s", s); }
 
 #define A "743f08d4-4970-498d-92c6-2cca26fc8b7b"   /* Windows and Ubuntu */
 #define B "4ef8893f-a313-4b77-b0aa-17cc38408767"   /* another cig, another disk */

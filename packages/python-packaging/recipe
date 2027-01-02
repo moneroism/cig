@@ -8,10 +8,4 @@ sha256="c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a"
 depends="python"
 style=custom
 do_build() { :; }
-do_install() {
-    local site
-    site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
-    mkdir -p "$DEST$site"
-    cp -a src/packaging "$DEST$site/"
-    find "$DEST$site" \( -name '*.c' -o -name '*.pyi' -o -name __pycache__ \) -prune -exec rm -rf {} +
-}
+do_install() { python_module src/packaging; }

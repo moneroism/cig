@@ -1,27 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
 /* skipped_test.c - which skipped steps are asked about, and that it is once */
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../skipped.h"
 #include "../sys.h"
-
-/* the two helpers of sys.c it uses */
-char *xstrdup(const char *s) { char *p = strdup(s); if (!p) exit(1); return p; }
-char *xasprintf(const char *fmt, ...)
-{
-	va_list a;
-	char *p = malloc(4096);
-	if (!p)
-		exit(1);
-	va_start(a, fmt);
-	vsnprintf(p, 4096, fmt, a);
-	va_end(a);
-	return p;
-}
 
 static int bad;
 static void is(const char *what, bool ok)

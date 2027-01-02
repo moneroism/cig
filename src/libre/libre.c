@@ -2,27 +2,12 @@
 /* Copyright (C) 2026 moneroism */
 /* libre-meter: see libre.h */
 #include "libre.h"
+#include "../mem/mem.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static void *xmalloc_(size_t n)
-{
-	void *p = malloc(n ? n : 1);
-	if (!p) {
-		fputs("libre: out of memory\n", stderr);
-		exit(1);
-	}
-	return p;
-}
-
-static char *xstrdup_(const char *s)
-{
-	size_t n = strlen(s) + 1;
-	return memcpy(xmalloc_(n), s, n);
-}
 
 static int cmp_str(const void *a, const void *b)
 {
@@ -45,14 +30,9 @@ static char **read_lines(const char *path, size_t *n, bool *ok)
 			continue;
 		if (*n == cap) {
 			cap = cap ? cap * 2 : 256;
-			char **r = realloc(v, cap * sizeof(*v));
-			if (!r) {
-				fputs("libre: out of memory\n", stderr);
-				exit(1);
-			}
-			v = r;
+			v = xrealloc(v, cap * sizeof(*v));
 		}
-		v[(*n)++] = xstrdup_(buf);
+		v[(*n)++] = xstrdup(buf);
 	}
 	fclose(f);
 	return v;
@@ -82,7 +62,7 @@ bool libre_init(struct libre *l, const char *share, const char *fwindex)
 		return false;
 	}
 	/* licenses-cig: "<id> <reason>": keep the id */
-	l->free_ids = xmalloc_((n1 + n2) * sizeof(char *));
+	l->free_ids = xmalloc((n1 + n2) * sizeof(char *));
 	for (size_t i = 0; i < n1; i++)
 		l->free_ids[l->nfree_ids++] = a[i];
 	for (size_t i = 0; i < n2; i++) {
@@ -232,12 +212,7 @@ static struct libre_item *add_item(struct libre *l, const char *kind, const char
 {
 	if (l->n == l->cap) {
 		l->cap = l->cap ? l->cap * 2 : 128;
-		struct libre_item *r = realloc(l->v, (size_t)l->cap * sizeof(*r));
-		if (!r) {
-			fputs("libre: out of memory\n", stderr);
-			exit(1);
-		}
-		l->v = r;
+		l->v = xrealloc(l->v, (size_t)l->cap * sizeof(*l->v));
 	}
 	struct libre_item *it = &l->v[l->n++];
 	memset(it, 0, sizeof(*it));
@@ -393,12 +368,7 @@ static void bprintf(struct buf *b, const char *fmt, ...)
 		return;
 	if (b->n + (size_t)k + 1 > b->cap) {
 		b->cap = (b->n + (size_t)k + 1) * 2;
-		char *r = realloc(b->s, b->cap);
-		if (!r) {
-			fputs("libre: out of memory\n", stderr);
-			exit(1);
-		}
-		b->s = r;
+		b->s = xrealloc(b->s, b->cap);
 	}
 	va_start(ap, fmt);
 	vsnprintf(b->s + b->n, (size_t)k + 1, fmt, ap);

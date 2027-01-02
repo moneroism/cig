@@ -20,13 +20,6 @@ static bool listed(const char *list, const char *w)
 	return r;
 }
 
-static char *append(char *list, const char *w)
-{
-	char *n = xasprintf("%s%s\n", list, w);
-	free(list);
-	return n;
-}
-
 /* the packages to be installed: the base and the chosen components with every runtime
  * dependency, and the kernel */
 static char *closure(const struct state *s)
@@ -59,7 +52,7 @@ static char *libre_firmware_files(const struct state *s, const struct libre *l)
 			if ((alt = libre_fw_alternative(l, f)) && libre_fw_has(l, alt))
 				use = alt;
 			if (!listed(list, use))
-				list = append(list, use);
+				xappend(&list, "%s\n", use);
 		}
 		free(copy);
 	}

@@ -116,10 +116,7 @@ int alpine_popular(const struct state *s, struct program **out)
 		*desc++ = '\0';
 		if (!alpine_name_ok(name) || skipped(s, name))   /* cig has a recipe for it by now */
 			continue;
-		struct program *nv = realloc(v, (size_t)(n + 1) * sizeof(*v));
-		if (!nv)
-			exit(1);
-		v = nv;
+		v = xrealloc(v, (size_t)(n + 1) * sizeof(*v));
 		v[n].group = l;   /* the text stays allocated: the entries point into it */
 		v[n].name = name;
 		v[n++].desc = desc;
@@ -176,10 +173,7 @@ static int load_index(const struct state *s, struct program **out)
 					continue;
 				if (n == cap) {
 					cap = cap ? cap * 2 : 4096;
-					struct program *nv = realloc(v, (size_t)cap * sizeof(*v));
-					if (!nv)
-						exit(1);
-					v = nv;
+					v = xrealloc(v, (size_t)cap * sizeof(*v));
 				}
 				char *size = I < 0 ? xstrdup("") : I >= 1048576 ? xasprintf("%.1f MiB", (double)I / 1048576)
 				                                                : xasprintf("%ld KiB", (I + 1023) / 1024);

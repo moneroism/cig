@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 moneroism */
-/* util.c - messages, memory, string lists, files and processes */
+/* util.c - messages, string lists, files and processes */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -51,55 +51,13 @@ void warn(const char *fmt, ...)
 	fputc('\n', stderr);
 }
 
-/* ---------------- memory and strings ---------------- */
-
-void *xmalloc(size_t n)
-{
-	void *p = malloc(n ? n : 1);
-	if (!p)
-		die("out of memory");
-	return p;
-}
-
-void *xrealloc(void *p, size_t n)
-{
-	p = realloc(p, n ? n : 1);
-	if (!p)
-		die("out of memory");
-	return p;
-}
-
-char *xstrdup(const char *s)
-{
-	size_t n = strlen(s) + 1;
-	return memcpy(xmalloc(n), s, n);
-}
-
-char *xasprintf(const char *fmt, ...)
-{
-	va_list ap;
-	int n;
-	char *s;
-
-	va_start(ap, fmt);
-	n = vsnprintf(NULL, 0, fmt, ap);
-	va_end(ap);
-	if (n < 0)
-		die("formatting failed");
-	s = xmalloc((size_t)n + 1);
-	va_start(ap, fmt);
-	vsnprintf(s, (size_t)n + 1, fmt, ap);
-	va_end(ap);
-	return s;
-}
+/* ---------------- strings ---------------- */
 
 bool starts_with(const char *s, const char *prefix)
 {
 	return strncmp(s, prefix, strlen(prefix)) == 0;
 }
 
-/* names and paths come from command lines and from inside packages: neither may lead
- * out of /usr/pkg/<name> or the package's own files */
 /* a package's recipe: cig's own (CIG_REPO), or a local one ($CIG_VAR/local/packages: made
  * by cigbuild alpine); cig's own wins. Neither there: cig's path (callers test is_file) */
 char *recipe_path(const char *name)
@@ -116,6 +74,8 @@ char *recipe_path(const char *name)
 	return p;
 }
 
+/* names and paths come from command lines and from inside packages: neither may lead
+ * out of /usr/pkg/<name> or the package's own files */
 bool valid_name(const char *name)
 {
 	return *name && *name != '.' && strlen(name) < 128 &&

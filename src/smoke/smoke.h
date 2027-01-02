@@ -16,6 +16,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "../mem/mem.h"
+
 /* a growable list of strings (each one owned by the list) */
 struct strv {
 	char **v;
@@ -39,18 +41,14 @@ bool ask_yn(const char *q, bool def);   /* main.c */
 _Noreturn void die(const char *fmt, ...);
 void info(const char *fmt, ...);
 void warn(const char *fmt, ...);
-void *xmalloc(size_t n);
-void *xrealloc(void *p, size_t n);
-char *xstrdup(const char *s);
-char *xasprintf(const char *fmt, ...);
 bool starts_with(const char *s, const char *prefix);
 bool valid_name(const char *name);        /* a package name: a-z 0-9 + . _ -, not starting with . */
 bool safe_relpath(const char *path);      /* relative, no .. component: stays inside its folder */
 
 bool is_link(const char *p);       /* the path itself is a symlink */
 bool is_real_dir(const char *p);   /* a directory, not a link to one */
-bool is_file(const char *p);
-char *recipe_path(const char *name);   /* cig's recipe, or a local one ($CIG_VAR/local/packages) */       /* regular file, links followed (test -f) */
+bool is_file(const char *p);       /* regular file, links followed (test -f) */
+char *recipe_path(const char *name);   /* cig's recipe, or a local one ($CIG_VAR/local/packages) */
 bool exists(const char *p);        /* links followed (test -e) */
 char *read_link(const char *p);    /* NULL if not a link */
 char *dir_name(const char *p);

@@ -2,7 +2,7 @@
 # Part of cig (src/clock): built from the repository, like cig-tools. Nothing but libc.
 name=clock
 version=$(cat "$CIG_REPO/VERSION")
-rel=2
+rel=3
 license="GPL-3.0-or-later"
 source=""
 sha256=""
@@ -10,9 +10,10 @@ makedepends="make"
 style=custom
 group="tools"
 do_build() {
-    rm -rf "$WORK/clock"
-    cp -R "$CIG_REPO/src/clock" "$WORK/clock"
-    make -C "$WORK/clock" clean    # copied from the checkout: drop any host build first
-    make -C "$WORK/clock" clock
+    rm -rf "$WORK/src"
+    mkdir -p "$WORK/src"   # with src/term, shared by clock and pixel
+    cp -R "$CIG_REPO/src/clock" "$CIG_REPO/src/term" "$WORK/src/"
+    make -C "$WORK/src/clock" clean    # copied from the checkout: drop any host build first
+    make -C "$WORK/src/clock" clock
 }
-do_install() { install -D -m 755 "$WORK/clock/clock" "$DEST/usr/bin/clock"; }
+do_install() { install -D -m 755 "$WORK/src/clock/clock" "$DEST/usr/bin/clock"; }

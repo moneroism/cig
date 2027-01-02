@@ -8,10 +8,4 @@ sha256="cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a"
 depends="python python-markupsafe"
 style=custom
 do_build() { :; }
-do_install() {
-    local site
-    site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
-    mkdir -p "$DEST$site"
-    cp -a mako "$DEST$site/"
-    find "$DEST$site" \( -name '*.c' -o -name '*.pyi' -o -name __pycache__ \) -prune -exec rm -rf {} +
-}
+do_install() { python_module mako; }

@@ -94,12 +94,8 @@ void fwlog_keep(struct drv **dvp, int *np, const char *log, char *(*module_of)(c
 			while (i < *np && !same_module((*dvp)[i].name, name))
 				i++;
 			if (i == *np) {
-				struct drv *r = realloc(*dvp, (size_t)(*np + 1) * sizeof(*r));
-				char **k = realloc(kept, (size_t)(*np + 1) * sizeof(*k));
-				if (!r || !k)
-					exit(1);
-				*dvp = r;
-				kept = k;
+				struct drv *r = *dvp = xrealloc(*dvp, (size_t)(*np + 1) * sizeof(*r));
+				kept = xrealloc(kept, (size_t)(*np + 1) * sizeof(*kept));
 				memset(&r[i], 0, sizeof(r[i]));
 				snprintf(r[i].name, sizeof(r[i].name), "%s", name);
 				r[i].files = xstrdup("");

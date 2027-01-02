@@ -9,28 +9,26 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
-cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
-   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/disk_test" disk_test.c ../disk.c
+build() {   # build <test> <source>...: with the helpers all of cig's programs share, undefined behaviour as traps
+    local name=$1; shift
+    cc -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -Wno-unused-parameter -O2 \
+        -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/$name" "$name.c" "$@" ../../mem/mem.c
+}
+build disk_test ../disk.c
 "$t/disk_test" > "$t/c.txt" || { cat "$t/c.txt"; exit 1; }
 diff -u expected.txt "$t/c.txt" || exit 1
 echo "as expected: $(grep -c '^==' expected.txt) scenarios"
-cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -Wno-unused-parameter -O2 \
-   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/wifi_test" wifi_test.c ../wifi.c
+build wifi_test ../wifi.c
 "$t/wifi_test"
-cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
-   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/fwlog_test" fwlog_test.c ../fwlog.c
+build fwlog_test ../fwlog.c
 "$t/fwlog_test"
-cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
-   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/skipped_test" skipped_test.c ../skipped.c
+build skipped_test ../skipped.c
 "$t/skipped_test"
-cc -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
-   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/osprobe_test" osprobe_test.c ../osprobe.c ../disk.c
+build osprobe_test ../osprobe.c ../disk.c
 mkdir "$t/esp" && "$t/osprobe_test" "$t/esp"
-cc -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
-   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/started_test" started_test.c ../started.c ../../efi/efi.c
+build started_test ../started.c ../../efi/efi.c
 "$t/started_test"
-cc -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Werror -O2 \
-   -fsanitize=undefined,bounds -fsanitize-trap=all -o "$t/zone_test" zone_test.c ../zone.c
+build zone_test ../zone.c
 "$t/zone_test"
 # every account a package creates is refused as the user's name: adduser would fail at the end
 names=$(sed -n '/taken\[\] = {/,/};/p' ../main.c)

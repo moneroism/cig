@@ -10,20 +10,15 @@
  *   keys: 1 plasma  2 tunnel  3 fractal  4 stars   + - speed   c colours   p pause   q quit
  */
 #define _POSIX_C_SOURCE 200809L
-#include <errno.h>
 #include <math.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
-#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
-static struct termios saved;
-static volatile sig_atomic_t stop, resized;
-static int rows = 24, cols = 80;
+#include "../term/term.h"
+
 static unsigned long long rng = 0x9e3779b97f4a7c15ULL;
 
 static unsigned rnd(unsigned n)   /* xorshift64*, 0 .. n-1 */
@@ -34,34 +29,7 @@ static unsigned rnd(unsigned n)   /* xorshift64*, 0 .. n-1 */
 	return n ? (unsigned)((rng * 2685821657736338717ULL) >> 33) % n : 0;
 }
 
-/* ---------------- the screen: one buffer, written once per frame ---------------- */
-
-static char *out;
-static size_t outlen, outcap;
-
-static void put(const char *s)
-{
-	size_t n = strlen(s);
-	if (outlen + n > outcap) {
-		outcap = (outlen + n) * 2;
-		if (!(out = realloc(out, outcap)))
-			exit(1);
-	}
-	memcpy(out + outlen, s, n);
-	outlen += n;
-}
-
-static void flush_out(void)
-{
-	for (size_t off = 0; off < outlen; ) {
-		ssize_t w = write(1, out + off, outlen - off);
-		if (w < 0 && errno != EINTR)
-			break;
-		if (w > 0)
-			off += (size_t)w;
-	}
-	outlen = 0;
-}
+/* ---------------- the picture: a grid of cells ---------------- */
 
 /* a cell: glyph and colour (basic: 1..7 with bold; -u: 16..255 of the 256 colours) */
 struct cell {
@@ -71,13 +39,9 @@ struct cell {
 static struct cell *grid;
 static int unicode;
 
-static void size_screen(void)
+static void size_grid(void)
 {
-	struct winsize ws;
-	if (ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_row && ws.ws_col) {
-		rows = ws.ws_row;
-		cols = ws.ws_col;
-	}
+	size_screen();
 	free(grid);
 	if (!(grid = calloc((size_t)rows * (size_t)cols, sizeof(*grid))))
 		exit(1);
@@ -111,48 +75,6 @@ static void draw(void)
 	}
 	put("\033[0m");
 	flush_out();
-}
-
-/* ---------------- the terminal ---------------- */
-
-static void restore(void)
-{
-	tcsetattr(0, TCSANOW, &saved);
-	put("\033[0m\033[2J\033[H\033[?25h\033[?1049l");
-	flush_out();
-}
-
-static void on_signal(int sig)
-{
-	if (sig == SIGWINCH)
-		resized = 1;
-	else
-		stop = 1;
-}
-
-static void setup(void)
-{
-	struct termios raw;
-	struct sigaction sa = { 0 };
-	if (tcgetattr(0, &saved) != 0) {
-		fputs("pixel: not a terminal\n", stderr);
-		exit(1);
-	}
-	raw = saved;
-	raw.c_lflag &= (tcflag_t)~(ICANON | ECHO);
-	raw.c_cc[VMIN] = 0;
-	raw.c_cc[VTIME] = 0;
-	tcsetattr(0, TCSANOW, &raw);
-	atexit(restore);
-	sa.sa_handler = on_signal;
-	sigaction(SIGINT, &sa, NULL);
-	sigaction(SIGTERM, &sa, NULL);
-	sigaction(SIGQUIT, &sa, NULL);
-	sigaction(SIGHUP, &sa, NULL);
-	sigaction(SIGWINCH, &sa, NULL);
-	put("\033[?1049h\033[?25l\033[2J");
-	flush_out();
-	size_screen();
 }
 
 /* ---------------- shading and colour ---------------- */
@@ -395,7 +317,8 @@ int main(int argc, char **argv)
 		}
 	}
 	rng ^= (unsigned long long)time(NULL) * 0x2545f4914f6cdd1dULL;
-	setup();
+	setup("pixel");
+	size_grid();
 	reset_effect();
 	while (!stop) {
 		char k;
@@ -411,7 +334,7 @@ int main(int argc, char **argv)
 		}
 		if (resized) {
 			resized = 0;
-			size_screen();
+			size_grid();
 			reset_effect();
 			put("\033[2J");
 		}

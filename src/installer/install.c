@@ -1242,7 +1242,6 @@ void do_install(struct state *s)
 	}
 
 	/* hardware choices for the builds below */
-	RUN("cp", WORKDIR "/lsmod", TARGET "/etc/cig/lsmod.install");
 	{
 		char *list = xstrdup("");
 		int count = 0;
