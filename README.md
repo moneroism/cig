@@ -679,6 +679,14 @@ See [`ROADMAP.md`](ROADMAP.md). In short:
 - [ ] **Phase 6 – cig as a daily system (now, since 0.6.0)**: done: Chromium, hardened_malloc, every user program under pledge, smoke plans before it changes anything, updates that can be undone (`smoke rollback`). Open: a full day of use on hardware, and what moved here from Phase 5
 - [ ] Phase 7 – Code quality: strict flags and fuzzing of cig's own parsers exist; sanitizer results per package are open
 
+## LLMs, and who decides
+
+Much of cig is written and reviewed with the help of LLMs. The developer decides what cig is, what goes into it and
+how it works, and tests it. A few people have audited parts of the project on their own, and say it is not "vibe
+coding": the developer plays a big part in it. Nobody independent has audited all of it yet, so reports are welcome:
+[issues](https://github.com/moneroism/cig/issues). What the reviews found: [0.7.0](docs/security-review-0.7.0.md),
+[0.6.1](docs/security-review-0.6.1.md).
+
 ## License
 
 ```
