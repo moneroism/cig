@@ -165,7 +165,10 @@ version reached is listed in [`ROADMAP.md`](ROADMAP.md#versions).
   `page_alloc.shuffle`, `randomize_kstack_offset`, `vsyscall=none`.
 - Not in the kernel at all: kexec, crash dumps, hibernation, kprobes, debugfs; file servers inside the kernel
   (NFS, SMB, iSCSI; connecting to one works), InfiniBand, TV and radio receivers, and the filesystems HFS, HFS+,
-  JFS, UFS, EFS, Minix, OMFS, ROMFS, NILFS2, JFFS2, UBIFS.
+  JFS, UFS, EFS, Minix, OMFS, ROMFS, NILFS2, JFFS2, UBIFS. From the next kernel on also not: tracing (ftrace,
+  uprobes), SELinux and AppArmor (cig starts neither), Multipath TCP, TLS inside the kernel, AF_XDP, cluster
+  filesystems and disks over the network (Ceph, OCFS2, GFS2, OrangeFS, DRBD, NBD, iSCSI, Fibre Channel),
+  eCryptfs, Open vSwitch, MPLS, IPVS, server monitoring (IPMI, EDAC, NVDIMM), raw flash chips, and Xen's host side.
 - sysctl: restricted kernel pointers and dmesg, ptrace scope 2, no unprivileged
   BPF or user namespaces, no SysRq, IPv6 privacy addresses
   (`/etc/sysctl.conf`, additions in `/etc/sysctl.d/`).

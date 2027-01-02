@@ -456,7 +456,9 @@ Moved to Phase 6 (2026-12-24), not done yet:
   namespace of its own)
 - cig's own kernel base config: ~~replacing Alpine's~~ (0.7.0: frozen from it, without kexec, crash dumps,
   hibernation, kprobes and debugfs, and since 2026-12-25 without in-kernel file servers, InfiniBand, TV and
-  radio receivers and eleven old or flash filesystems: 276 modules fewer), reviewed group by group from here on. LoadPin (modules
+  radio receivers and eleven old or flash filesystems: 276 modules fewer). Reviewed group by group 2027-01-02:
+  another 234 modules and 153 built-in options fewer (servers, clusters, tracing, security modules cig does not
+  start), with the next kernel build; hardening options that cost speed are still to be decided. LoadPin (modules
   and firmware only from the system's own filesystem) is switched on since 2027-01-02, with the next kernel build; before, it
   was named in the kernel's list but not built in. SafeSetID is left out: it limits programs that may change their user
   without being root, and cig has none
