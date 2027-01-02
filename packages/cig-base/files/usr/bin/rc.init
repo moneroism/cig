@@ -113,14 +113,15 @@ swapon -a 2>/dev/null
 # Layer 1 (optional, on when /etc/cig/noexec exists; the installer asks): only installed
 # programs run. Nothing in a place users or services write can be executed or mapped
 # executable: /home, /tmp, /run, /dev/shm and /var are noexec (a directory that is not a
-# mount point of its own is bind-mounted onto itself first), and memfd files cannot be made
+# mount point of its own is bind-mounted onto itself first, with what is mounted below it: a data partition
+# on /home/<name> has its own noexec, from fstab), and memfd files cannot be made
 # executable. /var/cig stays executable: compiling on the device runs the programs it builds
 # there, and only root writes it. A script can still be run through its interpreter
 # (sh script): a stated limit. Remove the file and reboot to turn the layer off.
 if [ -f /etc/cig/noexec ] && [ ! -f /etc/cig/live ]; then
     for d in /home /tmp /run /dev/shm /var; do
         [ -d "$d" ] || continue
-        mountpoint -q "$d" || mount --bind "$d" "$d"
+        mountpoint -q "$d" || mount --rbind "$d" "$d"
         mount -o remount,bind,nosuid,nodev,noexec "$d" || echo "rc.init: Layer 1: $d is not noexec"
     done
     # a bind mount starts with its source's flags (noexec here), and BusyBox keeps the current ones on
@@ -231,5 +232,12 @@ if [ -f /etc/cig/listed-services ] && [ ! -f /etc/cig/live ]; then
         fi
     ) &
 fi
-# a sinit before 2.0 (smoke rollback) does not do that
-[ -n "${SINIT:-}" ] || { rc.services & }
+# a sinit before 2.0 (smoke rollback) does not do that; and none does without rc.services, which an update
+# that was cut off may not have brought yet: never a system without a login
+if [ ! -x /usr/bin/rc.services ]; then
+    svdir=/etc/service
+    [ ! -d /run/service ] || svdir=/run/service
+    (unset SINIT; exec runsvdir -P "$svdir") &
+elif [ -z "${SINIT:-}" ]; then
+    rc.services &
+fi
