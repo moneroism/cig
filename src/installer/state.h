@@ -59,6 +59,7 @@ struct state {
 	bool rollback;            /* updates keep the old versions for smoke rollback (/etc/smoke/smoke.conf) */
 	/* skipped steps (skipped.c) */
 	bool wifi_card, cable;    /* a WiFi card; a network cable (or tethering) that works */
+	bool bluetooth;           /* this computer's Bluetooth drivers are loaded (look_bluetooth) */
 	unsigned sec_left, sec_done;   /* sections left with Esc, sections finished: one bit each */
 	unsigned accepted;        /* "continue anyway", one bit per check */
 	bool generic_kernel;      /* only if the media kernel finds root by name */

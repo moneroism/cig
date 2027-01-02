@@ -432,8 +432,34 @@ static void wifi_screen(struct state *s)
 	free(q);
 }
 
+/* bluez was chosen: this computer's Bluetooth drivers, which cig-modload leaves alone without it, are loaded now, so
+ * that they and their firmware are found like the others'. What was ticked until now stays as it was */
+static void look_bluetooth(struct state *s)
+{
+	if (s->bluetooth || !comp_on(s, "bluez") || !file_exists("/etc/cig/live"))
+		return;
+	s->bluetooth = true;
+	char *argv[] = { "cig-modload", "--bluetooth", NULL };
+	free(capture(argv));
+	if (file_exists("/sys/class/bluetooth/hci0"))
+		sleep(4);   /* it is switched on, and asks for its firmware, in the background */
+	struct drv *was = s->drvs;
+	int n = s->ndrv;
+	s->ndrv = detect_hardware(&s->drvs, WORKDIR "/lsmod");
+	for (int i = 0; i < s->ndrv; i++)
+		s->drvs[i].suggested = s->drvs[i].on;
+	for (int j = 0; j < n; j++) {
+		for (int i = 0; i < s->ndrv; i++)
+			if (!strcmp(s->drvs[i].name, was[j].name))
+				s->drvs[i].on = was[j].on;
+		free(was[j].files);
+	}
+	free(was);
+}
+
 static void hardware_screen(struct state *s)
 {
+	look_bluetooth(s);
 	if (s->ndrv) {
 		const char **items = xmalloc((size_t)s->ndrv * sizeof(char *));
 		bool *on = xmalloc((size_t)s->ndrv * sizeof(bool));
@@ -936,6 +962,7 @@ static void read_answers(struct state *s, const char *path)
 	bool there = stat(path, &st) == 0;
 	char *text = there && !S_ISDIR(st.st_mode) ? read_text(path) : NULL, erase[64] = "", *seen = xstrdup("\n");
 	int ln = 0;
+	bool no_firmware = false;
 	if (!text) {
 		fprintf(stderr, "cig-install: cannot read %s\n", path);
 		exit(1);
@@ -1050,9 +1077,7 @@ static void read_answers(struct state *s, const char *path)
 				c->start = true;
 			}
 		} else if (!strcmp(k, "firmware")) {
-			bool none = ONE_OF("firmware: detected or none", "detected", "none");
-			for (int i = 0; i < s->ndrv; i++)
-				s->drvs[i].on = s->drvs[i].on && !none;
+			no_firmware = ONE_OF("firmware: detected or none", "detected", "none");
 		} else if (!strcmp(k, "wifi_ssid")) {
 			if (!*v || vn > 32)
 				bad_answer(path, ln, "a network name has 1 to 32 characters");
@@ -1111,6 +1136,9 @@ static void read_answers(struct state *s, const char *path)
 		bad_answer(path, ln, "layer3 needs kernel = local (compiled with the machine's key)");
 	if (s->layer3 && s->l3_mode != 2 && !*s->l3pass)
 		bad_answer(path, ln, "layer3: layer3_passphrase, or layer3_key = none");
+	look_bluetooth(s);
+	for (int i = 0; no_firmware && i < s->ndrv; i++)
+		s->drvs[i].on = false;
 }
 
 /* said at the end when another system stays */
@@ -1476,6 +1504,7 @@ int main(int argc, char **argv)
 		char *v[11];
 		/* asked once before the sections; here to change it (a mistyped password) */
 		int wifi = file_exists("/sys/class/net/wlan0");
+		look_bluetooth(&s);
 		char *pk = selected(&s), *fw = xstrdup("");
 		for (int i = 0; i < s.ndrv; i++)
 			if (s.drvs[i].on)

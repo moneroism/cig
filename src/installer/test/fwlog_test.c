@@ -90,6 +90,17 @@ int main(void)
 	if (n == 2)
 		CHECK(!strcmp(v[1].name, "quiet-drv") && !strcmp(v[1].files, "quiet.fw") && v[1].on);
 
+	/* Bluetooth: the line names the class, not the driver, and no driver's list names the file */
+	const char *const bt[][2] = { { "btintel", "intel/ibt-11-5.sfi" } };
+	drop(v, n);
+	n = 1;
+	v = drivers(n, bt);
+	fwlog_keep(&v, &n, "Linux version 6\n[   80.1] bluetooth hci0: Loaded FW: intel/ibt-0040-0041.sfi, sha256: 07\n"
+	                   "[   82.1] bluetooth hci0: Loaded FW: intel/ibt-0040-0041.ddc, sha256: 08\n", module_of);
+	CHECK(n == 2 && !v[0].on);
+	if (n == 2)
+		CHECK(v[1].on && v[1].loaded == 2 && !strcmp(v[1].files, "intel/ibt-0040-0041.sfi intel/ibt-0040-0041.ddc"));
+
 	/* no firmware log: every driver keeps its whole list */
 	drop(v, n);
 	n = 3;
