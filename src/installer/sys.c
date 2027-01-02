@@ -51,6 +51,22 @@ char *xasprintf(const char *fmt, ...)
 	return s;
 }
 
+void xappend(char **s, const char *fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	int n = vsnprintf(NULL, 0, fmt, ap);
+	va_end(ap);
+	size_t old = strlen(*s), more = n < 0 ? 0 : (size_t)n;
+	char *t = xmalloc(old + more + 1);
+	memcpy(t, *s, old + 1);
+	va_start(ap, fmt);
+	vsnprintf(t + old, more + 1, fmt, ap);
+	va_end(ap);
+	free(*s);
+	*s = t;
+}
+
 /* the log, root's alone from its first line on */
 static FILE *open_log(void)
 {
@@ -471,8 +487,8 @@ int load_components(const char *share, struct comp **out, char **base)
 			char old[sizeof(c[i].desc)];
 			snprintf(old, sizeof(old), "%s", c[i].desc);
 			snprintf(c[i].desc, sizeof(c[i].desc), "%7.12s  %.170s", st, old);
-			free(st);
 		}
+		free(st);
 		free(add);
 		free(cl);
 	}

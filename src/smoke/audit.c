@@ -428,6 +428,7 @@ int audit(bool quick)
 	puts("-- inventory");
 	if (!exists(INV)) {
 		puts("  no inventory at /usr/pkg/INVENTORY");
+		free(ignf);
 		return 1;
 	}
 	if (!inv_sealed())

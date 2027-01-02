@@ -125,6 +125,8 @@ int alpine_popular(const struct state *s, struct program **out)
 		v[n++].desc = desc;
 	}
 	free(f);
+	if (!n)   /* no entry points into it */
+		free(text);
 	*out = v;
 	return n;
 }
@@ -147,6 +149,7 @@ static int load_index(const struct state *s, struct program **out)
 				continue;
 			char *f = xasprintf("%s/%s/APKINDEX", bd, re->d_name), *text = read_text(f);
 			char *group = xasprintf("All of Alpine %s: %s", be->d_name, re->d_name);
+			int first = n;
 			free(f);
 			/* records of "X:value" lines, a blank line between them; the text stays allocated:
 			 * the entries point into it */
@@ -185,6 +188,10 @@ static int load_index(const struct state *s, struct program **out)
 				v[n].desc = xasprintf("%9s  %s (%s)", size, T, V);
 				free(size);
 				n++;
+			}
+			if (n == first) {   /* none of them points into it */
+				free(text);
+				free(group);
 			}
 		}
 		if (r)

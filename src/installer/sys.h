@@ -12,6 +12,7 @@ extern const char *LOG;   /* /var/log/cig-install.log */
 void *xmalloc(size_t n);
 char *xstrdup(const char *s);
 char *xasprintf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void xappend(char **s, const char *fmt, ...) __attribute__((format(printf, 2, 3)));   /* more text behind *s */
 void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 /* false: another cig-install is running */

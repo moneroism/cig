@@ -108,8 +108,9 @@ int main(int argc, char **argv)
                      !strchr(to + sizeof PICTURE - 1, '/')) {
                 /* the picture under its new name; gnome-desktop removes that with the folder */
                 char *l = outside(to, dir);
-                if (!l || symlink(from, l) != 0) return fail(to, strerror(errno));
+                int why = !l || symlink(from, l) != 0 ? errno : 0;
                 free(l);
+                if (why) return fail(to, strerror(why));
                 picture = from;
             } else if (strcmp(from, to)) return fail(o, "a folder under another name");
             const char *perm = !strncmp(o, "--bind", 6) ? "rwc" : !strcmp(from, "/usr") ? "rx" : "r";

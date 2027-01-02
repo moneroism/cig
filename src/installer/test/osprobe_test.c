@@ -62,10 +62,13 @@ static void esp(const char *top, const char *name, const char *files, const char
 		FILE *o = fopen(path, "w");
 		if (o)
 			fclose(o);
+		free(path);
 	}
 	probe_esp(dir, &p);
 	if (strcmp(p.os, os) || p.other_loader != other || p.lone_loader != lone)
 		bad = 1, printf("FAIL ESP %s: \"%s\" other %d lone %d\n", name, p.os, p.other_loader, p.lone_loader);
+	free(dir);
+	free(list);
 }
 
 int main(int argc, char **argv)

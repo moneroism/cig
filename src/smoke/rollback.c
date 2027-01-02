@@ -347,7 +347,7 @@ bool rollback(bool yes)
 
 	/* 2. can it be done? Everything is checked before anything changes */
 	for (size_t i = 0; i < back.n; i++) {
-		struct strv w = { 0 }, files = { 0 }, deps = { 0 };
+		struct strv w = { 0 }, files = { 0 };
 		sv_words(&w, back.v[i]);
 		char *D = xasprintf("%s/%s/%s", PKGROOT, w.v[0], w.v[5]), *ff = xasprintf("%s/.meta/FILES", D);
 		const struct inv_ent kept = { .name = w.v[0], .folder = w.v[5] };
@@ -372,7 +372,7 @@ bool rollback(bool yes)
 			}
 			free(at); free(o);
 		}
-		sv_free(&w); sv_free(&files); sv_free(&deps);
+		sv_free(&w); sv_free(&files);
 		free(D); free(ff); free(lp);
 	}
 	if (bad)
@@ -395,10 +395,10 @@ bool rollback(bool yes)
 		puts("  nothing of it is installed any more");
 	else
 		puts("This undoes the update's security fixes too. The next smoke update installs it again.");
-	if ((back.n || gone.n) && !yes && !ask_yn("Go back?", false)) {
+	bool go = (!back.n && !gone.n) || yes || ask_yn("Go back?", false);
+	if (!go) {
 		puts("  nothing changed");
-		free(f); free(p);
-		return false;
+		goto out;
 	}
 
 	/* 4. the reverse of the order they came in. Cut off here, smoke rollback goes on: what is
@@ -418,7 +418,8 @@ bool rollback(bool yes)
 		die("cannot rename %s", p);
 	pending_forget();
 	info("%zu package(s) back to the version before the update", back.n);
+out:
 	free(f); free(p);
 	sv_free(&old); sv_free(&added); sv_free(&back); sv_free(&gone);
-	return true;
+	return go;
 }

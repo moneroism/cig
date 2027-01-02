@@ -340,13 +340,13 @@ static bool editor(struct state *s)
 				char dev[96];
 				part_dev(s->disk, s->lay.orig[o].num, dev, sizeof(dev));
 				const struct part *g = &s->lay.orig[o];
-				text = xasprintf("%s\n-  %s %s %s%s%s: DELETE", text, dev + 5, *g->fs ? g->fs : "unformatted",
+				xappend(&text, "\n-  %s %s %s%s%s: DELETE", dev + 5, *g->fs ? g->fs : "unformatted",
 				                 *g->os ? "" : "\"", *g->os ? g->os : g->name, *g->os ? "" : "\"");
 			}
 		}
 		if (!perr) {
 			char *fr = size_h((unsigned long long)s->lay.free * s->lay.sect);
-			text = xasprintf("%s\n\nunused space: %s", text, fr);
+			xappend(&text, "\n\nunused space: %s", fr);
 			free(fr);
 		}
 		char *title = xasprintf("Disk /dev/%s: partitions", s->disk);
@@ -775,7 +775,7 @@ static bool choose_disk(struct state *s, bool *elsewhere)
 		if (model)
 			model[strcspn(model, "\n")] = '\0';
 		if (sys && !strcmp(sys, nm)) {
-			text = xasprintf("%s\n%s (%s %s) runs this system and is not offered.", text, nm, sz,
+			xappend(&text, "\n%s (%s %s) runs this system and is not offered.", nm, sz,
 			                 model ? model : "");
 		} else {
 			items = realloc(items, (size_t)(n + 1) * sizeof(char *));
@@ -884,11 +884,13 @@ void disk_screen(struct state *s)
 		load(s);
 		char *not_beside = no_alongside(&s->lay), *sys = probe_summary(&s->lay), *bar = layout_bar(&s->lay, false, 74);
 		char *text = xasprintf("%s%s%s", *sys ? "On it: " : "", sys, *sys ? "\n" : "");
-		if (s->lay.norig)
-			text = xasprintf("%s%s", text, bar);
-		else
+		if (s->lay.norig) {
+			xappend(&text, "%s", bar);
+		} else {
+			free(text);
 			text = xstrdup(unreadable(&s->lay) ? "What is on the disk could NOT be read (a damaged disk or table?): it may not be empty."
-			               : "The disk is empty.");
+			                                     : "The disk is empty.");
+		}
 		int m = same && mode >= 0 ? mode : not_beside || !probe_others(&s->lay) ? ERASE : ALONGSIDE;
 		m = ui_menu("Partitioning", text, modes, NULL, 4, &m);
 		free(text);

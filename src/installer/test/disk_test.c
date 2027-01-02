@@ -199,5 +199,10 @@ int main(void)
 		}
 		free(err);
 	}
+	if (sc)
+		fclose(sc);
+	free(dump);
+	free(windows);
+	free(mbr);
 	return 0;
 }

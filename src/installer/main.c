@@ -615,7 +615,7 @@ static char *disk_value(struct state *s)
 		return xasprintf("/dev/%s: layout not finished", s->disk);
 	char *out = xasprintf("/dev/%s: %s", s->disk, s->lay.wipe ? "erase disk; " : "");
 	if (s->others)
-		out = xasprintf("%sstarts by itself: %s%s; ", out, s->boot_last ? "the other system" : "cig", comp_on(s, "limine") ? " (boot menu)" : "");
+		xappend(&out, "starts by itself: %s%s; ", s->boot_last ? "the other system" : "cig", comp_on(s, "limine") ? " (boot menu)" : "");
 	layout_place(&s->lay);
 	for (int i = 0; i < s->lay.n; i++) {
 		struct part *p = &s->lay.p[i];
@@ -629,7 +629,7 @@ static char *disk_value(struct state *s)
 		out = n;
 	}
 	if (s->swap_file)
-		out = xasprintf("%sswap file %uG, ", out, s->swap_g);
+		xappend(&out, "swap file %uG, ", s->swap_g);
 	size_t l = strlen(out);
 	if (l > 2 && !strcmp(out + l - 2, ", "))
 		out[l - 2] = '\0';
@@ -657,11 +657,11 @@ static char *changes(const struct state *s)
 	free(plan);
 	free(what);
 	if (s->swap_file)
-		t = xasprintf("%s%-10s %6uG  swap    created: a file on /\n", t, "swapfile", s->swap_g);
+		xappend(&t, "%-10s %6uG  swap    created: a file on /\n", "swapfile", s->swap_g);
 	if (shared)
-		t = xasprintf("%s\nEFI/BOOT/BOOTX64.EFI on the ESP becomes cig's kernel; the file there now stays as BOOTX64.before-cig.EFI.\n", t);
+		xappend(&t, "\nEFI/BOOT/BOOTX64.EFI on the ESP becomes cig's kernel; the file there now stays as BOOTX64.before-cig.EFI.\n");
 	if (locked)
-		t = xasprintf("%s\nWindows is encrypted: have its BitLocker recovery key at hand, it may ask for it once.\n", t);
+		xappend(&t, "\nWindows is encrypted: have its BitLocker recovery key at hand, it may ask for it once.\n");
 	t[strlen(t) - 1] = '\0';
 	return t;
 }
@@ -688,29 +688,33 @@ static bool confirm(struct state *s)
 	char *text = changes(s), *two = two_cigs(s, &stop);
 	if (stop) {
 		ui_msg("Install", two);
+		free(text); free(two);
 		return false;
 	}
 	if (s->others)
-		text = xasprintf("%s\n\nStarts by itself: %s%s.", text, s->boot_last ? "the other system" : "cig",
+		xappend(&text, "\n\nStarts by itself: %s%s.", s->boot_last ? "the other system" : "cig",
 		                 comp_on(s, "limine") ? ", after 5 seconds in a menu with both" : ". The other one: the firmware's boot menu");
 	if (two)
-		text = xasprintf("%s\n\n%s", text, two);
+		xappend(&text, "\n\n%s", two);
 	char *open = skipped_list(s, "  - ");
 	if (*open)
-		text = xasprintf("%s\n\nSkipped:\n%.*s", text, (int)strlen(open) - 1, open);
+		xappend(&text, "\n\nSkipped:\n%.*s", (int)strlen(open) - 1, open);
 	free(open);
 	char buf[64] = "", *ask = xasprintf("%s\n\nType the disk name (%s) to install:", text, s->disk);
 	bool ok = true;
 	if (!ui_fits(ask)) {   /* a long list: all of it first */
 		ui_text("Install: what will change", text);
 		ok = !ui_escaped();
-		ask = xasprintf("%s\n\nType the disk name (%s) to install:", s->lay.wipe
-		                ? xasprintf("ALL DATA ON /dev/%s WILL BE ERASED.", s->disk)
-		                : "The partitions listed before will be deleted, formatted or kept as shown there.", s->disk);
+		free(ask);
+		char *what = s->lay.wipe ? xasprintf("ALL DATA ON /dev/%s WILL BE ERASED.", s->disk)
+		                         : xstrdup("The partitions listed before will be deleted, formatted or kept as shown there.");
+		ask = xasprintf("%s\n\nType the disk name (%s) to install:", what, s->disk);
+		free(what);
 	}
 	ok = ok && ui_input("Install", ask, buf, sizeof(buf), false) && !strcmp(buf, s->disk);
 	if (!ok)
 		ui_msg("Install", "Not confirmed. Nothing was changed.");
+	free(ask); free(text); free(two);
 	return ok;
 }
 
@@ -1256,6 +1260,7 @@ static int install_answers(struct state *s, const char *path, bool check)
 		char *t = changes(s), *two = two_cigs(s, &stop);
 		if (stop) {
 			fprintf(stderr, "cig-install: %s\n", two);
+			free(t); free(two);
 			return 1;
 		}
 		printf("%s\n%s%s\n", t, two ? two : "", two ? "\n" : "");

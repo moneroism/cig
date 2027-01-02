@@ -1118,6 +1118,8 @@ static void update_order(const struct strv *todo, bool compile, struct strv *goi
 static int update(int argc, char **argv, bool check, enum compile compile, bool yes, bool local)
 {
 	struct strv names = { 0 }, todo = { 0 }, from = { 0 }, to = { 0 };
+	struct strv going = { 0 }, here = { 0 }, tools = { 0 }, left = { 0 }, unneeded = { 0 };
+	int st = 0;
 	if (!local && !repo_from_env && !*ROOT)
 		sync_repo(check);
 	if (!check && pending_any() && inv_sealed())
@@ -1157,7 +1159,6 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		}
 	}
 	/* the order, from the new recipes: refused here if they are circular or incomplete */
-	struct strv going = { 0 };
 	update_order(&todo, compile != NO, &going);
 
 	/* 2. upstream: newest stable releases (cigbuild latest checks several at a time) */
@@ -1212,9 +1213,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 			if (!pending_update())
 				rollback_finished();
 		}
-		free(what);
-		sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
-		return 0;
+		goto out;
 	}
 	puts("Recipes newer than what is installed:");
 	size_t libs = 0, ours = 0;   /* Alpine's libraries for its programs are many: counted */
@@ -1238,10 +1237,8 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	puts("-- what changed in them");
 	for (size_t i = 0; i < todo.n; i++)
 		recipe_diff(todo.v[i]);
-	if (check) {
-		sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
-		return 0;
-	}
+	if (check)
+		goto out;
 
 	/* 3. how, and whether */
 	if (!ours)
@@ -1251,7 +1248,6 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	if (compile == YES && !*ROOT && !in_path("cc"))
 		die("compiling needs the build tools: smoke add -p build-tools");
 	use_prebuilt(compile == NO);
-	struct strv here = { 0 }, tools = { 0 };
 	bool cc = in_path("cc") || *ROOT;
 	if (compile == NO) {
 		struct strv look = { 0 };
@@ -1272,12 +1268,10 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	free(q);
 	if (!go) {
 		puts("  nothing changed");
-		sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
-		return 0;
+		goto out;
 	}
 
 	/* 4. everything fetched, then dependencies first */
-	struct strv left = { 0 }, unneeded = { 0 };
 	if (compile == NO) {
 		split_own(&going, &here, true);
 		if (sv_has(&here, "linux") && !cc) {   /* had before anything changes, like the rest */
@@ -1289,7 +1283,7 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		}
 		if (!fetch_all(&going, yes) || (tools.n && !fetch_all(&tools, yes))) {
 			puts("  nothing changed");
-			return 0;
+			goto out;
 		}
 		/* again, with what the packages themselves say they need */
 		sv_free(&going);
@@ -1306,7 +1300,6 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 		sv_push(&all, i < going.n ? going.v[i] : here.v[i - going.n]);
 	rollback_begin(what, &all, unfinished);
 	sv_free(&all);
-	free(what);
 	for (size_t i = 0; i < going.n; i++) {
 		claims_coming(&going, i + 1, compile == NO);
 		install_pkg(going.v[i], inv_get(going.v[i]) ? "keep" : "dependency");
@@ -1327,8 +1320,6 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	for (size_t i = 0; i < unneeded.n; i++)
 		if (!sv_has(&left, unneeded.v[i]))
 			info("%s is no longer needed by anything (smoke autoremove removes it)", unneeded.v[i]);
-	sv_free(&left); sv_free(&unneeded); sv_free(&going); sv_free(&here); sv_free(&tools);
-	sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
 	/* a package that was not rebuilt may still need a library version an update replaced
 	 * (mesa needed libdisplay-info.so.2 after 0.4 brought .so.3): show it here, not at
 	 * install time. Fix: declare the dependency in its recipe and bump its rel */
@@ -1336,9 +1327,13 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	int bad = audit_libraries(NULL);
 	if (bad) {
 		fprintf(stderr, "!! smoke update: %d library problem(s) (above): a library no package provides, or one from a package not declared in depends=\n", bad);
-		return 1;
+		st = 1;
 	}
-	return 0;
+out:
+	free(what);
+	sv_free(&names); sv_free(&todo); sv_free(&from); sv_free(&to);
+	sv_free(&going); sv_free(&here); sv_free(&tools); sv_free(&left); sv_free(&unneeded);
+	return st;
 }
 
 /* ---------------- hooks ---------------- */
@@ -1705,10 +1700,15 @@ int main(int argc, char **argv)
 		bool essential_too = n > 0 && !strcmp(args[0], "--essential");
 		if (n - essential_too < 1)
 			usage();
-		for (int i = essential_too; i < n; i++)
-			args[i] = installed_name(args[i]);
+		struct strv names = { 0 };
+		for (int i = essential_too; i < n; i++) {
+			char *name = installed_name(args[i]);
+			sv_push(&names, name);
+			free(name);
+		}
 		bool menu = inv_get("limine") != NULL;
-		remove_with_depends(args + essential_too, n - essential_too, essential_too);
+		remove_with_depends(names.v, (int)names.n, essential_too);
+		sv_free(&names);
 		busybox_links();
 		if (menu && !inv_get("limine"))   /* the firmware starts cig's kernel itself again */
 			return boot_menu(false);
@@ -1777,10 +1777,13 @@ int main(int argc, char **argv)
 		return ima_cmd_sign(n, args);
 	} else if (!strcmp(cmd, "search") && n == 1) {
 		list_available(args[0]);
-	} else if (!strcmp(cmd, "why") && n == 1) {
-		why_pkg(installed_name(args[0]), "");
-	} else if (!strcmp(cmd, "files") && n == 1) {
-		files_pkg(installed_name(args[0]));
+	} else if ((!strcmp(cmd, "why") || !strcmp(cmd, "files")) && n == 1) {
+		char *name = installed_name(args[0]);
+		if (!strcmp(cmd, "why"))
+			why_pkg(name, "");
+		else
+			files_pkg(name);
+		free(name);
 	} else if (!strcmp(cmd, "mark") && n == 2) {
 		mark_pkg(args[0], args[1]);
 	} else if (!strcmp(cmd, "audit") && n <= 1) {

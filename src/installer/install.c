@@ -189,9 +189,11 @@ static bool on_medium(const char *dev)
  * (they go to programs through stdin). Returns whether it was saved */
 static bool log_to_medium(void)
 {
-	char *find[] = { "findfs", "LABEL=CIG-DATA", NULL }, *dev;
-	if (!file_exists("/etc/cig/live") || !(dev = capture(find)) || !*dev || !on_medium(dev))
+	char *find[] = { "findfs", "LABEL=CIG-DATA", NULL }, *dev = file_exists("/etc/cig/live") ? capture(find) : NULL;
+	if (!dev || !*dev || !on_medium(dev)) {
+		free(dev);
 		return false;
+	}
 	const char *dir = "/run/cig-data";
 	char *mk[] = { "mkdir", "-p", (char *)dir, NULL };
 	char *mnt[] = { "mount", "-t", "vfat", dev, (char *)dir, NULL };
@@ -281,7 +283,7 @@ static void must_run(char *const argv[])
 		return;
 	char *t = xstrdup("");
 	for (int i = 0; argv[i]; i++)
-		t = xasprintf("%s %s", t, argv[i]);
+		xappend(&t, " %s", argv[i]);
 	fail(xasprintf("this command failed (exit status %d):%s", rc, t));
 }
 
@@ -1134,17 +1136,15 @@ void do_install(struct state *s)
 
 		char *fstab = xasprintf(
 			"# device                                   mount  type   options                                dump pass\n"
-			"%-42s %-6s %-6s %-38s 0    1\n", xasprintf("UUID=%s", U_ROOT), "/", FS_ROOT, "defaults,noatime");
+			"UUID=%-37s %-6s %-6s %-38s 0    1\n", U_ROOT, "/", FS_ROOT, "defaults,noatime");
 		if (DEV_HOME)
-			fstab = xasprintf("%s%-42s %-6s %-6s %-38s 0    2\n", fstab, xasprintf("UUID=%s", U_HOME),
-			                  "/home", FS_HOME, "defaults,noatime,nodev,nosuid");
-		fstab = xasprintf("%s%-42s /boot  vfat   noauto,nodev,nosuid,noexec,umask=0077  0    0\n",
-		                  fstab, xasprintf("UUID=%s", U_ESP));
+			xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    2\n", U_HOME,
+			        "/home", FS_HOME, "defaults,noatime,nodev,nosuid");
+		xappend(&fstab, "UUID=%-37s /boot  vfat   noauto,nodev,nosuid,noexec,umask=0077  0    0\n", U_ESP);
 		if (DEV_SWAP)
-			fstab = xasprintf("%s%-42s %-6s %-6s %-38s 0    0\n", fstab, xasprintf("UUID=%s", U_SWAP),
-			                  "none", "swap", "sw");
+			xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    0\n", U_SWAP, "none", "swap", "sw");
 		if (s->swap_file)
-			fstab = xasprintf("%s%-42s %-6s %-6s %-38s 0    0\n", fstab, "/swapfile", "none", "swap", "sw");
+			xappend(&fstab, "%-42s %-6s %-6s %-38s 0    0\n", "/swapfile", "none", "swap", "sw");
 		const struct part *data[MAX_PARTS];
 		for (int i = 0, n = data_parts(s, data); i < n; i++) {   /* for files, not for programs (Layer 1) */
 			part_dev(s->disk, data[i]->num, dev, sizeof(dev));
@@ -1152,14 +1152,15 @@ void do_install(struct state *s)
 			if (!u)
 				fail(xasprintf("could not read the ID of %s", dev));
 			mkdirs(at);
-			fstab = xasprintf("%s%-42s %-6s %-6s %-38s 0    2\n", fstab, xasprintf("UUID=%s", u), data[i]->mount,
-			                  eff_fs(data[i]), "defaults,noatime,nodev,nosuid,noexec");
+			xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    2\n", u, data[i]->mount,
+			        eff_fs(data[i]), "defaults,noatime,nodev,nosuid,noexec");
 			free(u);
 			free(at);
 		}
-		fstab = xasprintf("%stmpfs                                      /tmp   tmpfs  "
-		                  "nosuid,nodev,noexec,mode=1777          0    0\n", fstab);
+		xappend(&fstab, "tmpfs                                      /tmp   tmpfs  "
+		        "nosuid,nodev,noexec,mode=1777          0    0\n");
 		put_file(TARGET "/etc/fstab", fstab, 0644);
+		free(fstab);
 		/* the kernel goes to EFI/BOOT/BOOTX64.EFI: kernels built before cig-kernel-install
 		 * made that its only path still need this switch */
 		put_file(TARGET "/etc/cig/efi-fallback", "", 0644);
@@ -1237,6 +1238,7 @@ void do_install(struct state *s)
 			free(copy);
 		}
 		put_file(TARGET "/etc/cig/firmware.list", list, 0644);
+		free(list);
 		logf_("firmware: %d file(s)\n", count);
 	}
 
@@ -1245,7 +1247,7 @@ void do_install(struct state *s)
 	 * is copied in bulk: cigbuild takes a source (or, for prebuilt, a package) from the
 	 * install media only when a chosen package needs it (checked by smoke audit below). */
 	/* a copy: CIG_VAR is set to the target below */
-	const char *media_var = xstrdup(getenv("CIG_VAR") ? getenv("CIG_VAR") : "/var/cig");
+	char *media_var = xstrdup(getenv("CIG_VAR") ? getenv("CIG_VAR") : "/var/cig");
 	char *media_sources = xasprintf("%s/sources", media_var), *media_pkgs = xasprintf("%s/pkgs", media_var);
 	char *media_generic = xasprintf("%s/generic", media_var);
 	setenv("CIG_VAR", TARGET "/var/cig", 1);
@@ -1322,7 +1324,7 @@ void do_install(struct state *s)
 		for (int set = 0; set < 2; set++)
 			for (int i = 0; i < s->ncomp; i++)
 				if (s->comps[i].on && !*s->comps[i].set == !set)
-					all = xasprintf("%s %s", all, s->comps[i].name);
+					xappend(&all, " %s", s->comps[i].name);
 		char *sv = NULL, *skipped = xstrdup("");
 		size_t nbase = strlen(s->base);
 		for (char *p = strtok_r(all, " ", &sv); p; p = strtok_r(NULL, " ", &sv)) {
@@ -1342,6 +1344,7 @@ void do_install(struct state *s)
 				skipped = n;
 			}
 		}
+		free(all);
 		if (*skipped) {   /* once more, when all else is there: the network, or the pool while it was being renewed */
 			char *again = skipped, *av = NULL;
 			skipped = xstrdup("");
@@ -1527,8 +1530,10 @@ void do_install(struct state *s)
 	}
 
 	step("Users");
-	RUN("chroot", TARGET, "adduser", "-D", "-s", "/bin/bash", "-h", xasprintf("/home/%s", s->user), s->user);
 	{
+		char *folder = xasprintf("/home/%s", s->user);
+		RUN("chroot", TARGET, "adduser", "-D", "-s", "/bin/bash", "-h", folder, s->user);
+		free(folder);
 		/* not "input": its members read every key typed on the machine (/dev/input/event*),
 		 * and the compositors get their input through seatd */
 		static const char *groups[] = { "wheel", "audio", "video", "users" };
@@ -1566,8 +1571,12 @@ void do_install(struct state *s)
 				RUN("chown", own, at);
 			free(at);
 		}
-		while (nd-- > 0)
-			RUN("umount", xasprintf(TARGET "%s", data[nd]->mount));
+		while (nd-- > 0) {
+			char *at = xasprintf(TARGET "%s", data[nd]->mount);
+			RUN("umount", at);
+			free(at);
+		}
+		free(uid); free(gid); free(home); free(own);
 	}
 
 	step("Network");
@@ -1673,4 +1682,7 @@ void do_install(struct state *s)
 	unlink(ENTRY_NOTE);
 	cleanup_mounts();
 	run_tick = NULL;
+	free(DEV_ESP); free(DEV_ROOT); free(DEV_HOME); free(DEV_SWAP);
+	free(U_ESP); free(U_ROOT); free(U_HOME); free(U_SWAP); free(PU_ROOT);
+	free(media_var); free(media_sources); free(media_pkgs); free(media_generic);
 }

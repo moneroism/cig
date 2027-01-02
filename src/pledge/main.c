@@ -278,6 +278,7 @@ run:;
             if (setenv("LD_PRELOAD", pre, 1) < 0 || setenv("CIG_PLEDGE", promises, 1) < 0 ||
                 (debug && setenv("CIG_PLEDGE_DEBUG", "1", 1) < 0))
                 die("setenv", strerror(errno));
+            free(pre);
             first |= PBIT(P_STDIO) | PBIT(P_LOADER);
             /* both filters trap: of two answers the stricter wins, a kill would hide the trap */
             if (debug) first |= PBIT(P_DEBUG);

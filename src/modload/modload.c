@@ -258,5 +258,6 @@ int main(int argc, char **argv)
         if (only ? !bt : bt && !bluez) continue;   /* a Bluetooth device */
         for (size_t m = 0; m < nmods; m++) if (hit[m]) load(&mods[m], devs[d]);
     }
+    free(hit);
     return 0;
 }
