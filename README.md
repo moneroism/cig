@@ -269,10 +269,11 @@ dropped and reported in the build log.
 |---|---|
 | `CIG_GPUS="amd intel"` | GPU vendors to build for (default: detected from `/sys`) |
 | `CIG_PROFILE=generic` | build for all common hardware (prebuilt packages, install media) |
-| `CIG_KERNEL_PROFILE=local\|generic` | kernel drivers: this machine (`lsmod`) or everything |
+| `CIG_KERNEL_PROFILE=local\|generic` | kernel drivers: this machine (`lsmod`, and what the installed kernel has) or everything (default: as the installed kernel) |
+| `CIG_KERNEL_LSMOD=<file>` | a kernel for this machine with the drivers of this list only (`lsmod` format) |
 | `CIG_KERNEL_IWD=yes\|no` | the crypto interface iwd needs, in a kernel for this machine (default: if iwd is installed) |
 | `CIG_KERNEL_WIREGUARD=yes\|no` | WireGuard and the firewall modules `wg-quick` uses, in a kernel for this machine (default: if wireguard-tools is installed) |
-| `CIG_KERNEL_EXTRA_MODULES` | always include these kernel modules |
+| `CIG_KERNEL_EXTRA_MODULES` | include these kernel modules too; later updates keep them |
 | `CIG_KERNEL_CMDLINE_EXTRA` | appended to the built-in command line |
 | `CIG_ROOT` | root device (default `PARTLABEL=cig-root`) |
 | `CIG_FIRMWARE=all` | install all firmware instead of the detected set |
@@ -494,6 +495,11 @@ With finished packages (`smoke update -p`) two are still made on your computer, 
 which is compiled, and `linux-firmware` (a large download; only the files this computer needs are kept). smoke says so before
 it asks. They come last, after everything else is updated; the build tools for the kernel are removed again. If the kernel cannot
 be made, the rest stays updated, the old kernel goes on starting, and `smoke update -p` continues there.
+
+A kernel for this machine has the drivers that were in use when it was made. A new device may need one more: plug in what you
+use and give the driver's name, for example `doas env CIG_KERNEL_EXTRA_MODULES="xpad" cigbuild rebuild linux`. Updates keep every
+driver the installed kernel has, whether its device is plugged in or not, and a generic kernel stays generic (compiling all
+drivers takes much longer; `CIG_KERNEL_PROFILE=local` makes the next one for this machine).
 
 The developer signs with `CIG_SIGNING_KEY=<fingerprint> scripts/sign-release.sh
 cig-<version>.iso` (the key must be listed in `release-key` with its public half in

@@ -1,8 +1,10 @@
 # linux - linux-hardened kernel, configured for this machine.
 #
-#   CIG_KERNEL_PROFILE=local    (default) only drivers for hardware in use
-#                               (lsmod of the running system, or CIG_KERNEL_LSMOD=<file>)
+#   CIG_KERNEL_PROFILE=local    only drivers for hardware in use (lsmod of the running system) and
+#                               those the installed kernel has, unless that one is generic; with
+#                               CIG_KERNEL_LSMOD=<file> only the file's
 #   CIG_KERNEL_PROFILE=generic  all drivers of cig's config, files/base.config (install media)
+#                               Default: generic where the installed kernel is, else local
 #   CIG_KERNEL_EXTRA_MODULES="a b"   always include these modules (local profile)
 #   CIG_KERNEL_IWD=yes|no            local profile: with the crypto interface iwd needs (default:
 #                                    if iwd is installed; the installer says what was chosen)
@@ -81,13 +83,21 @@ _ima_key() {
 # There is no initramfs: the driver of the disk the system is on has to be built in, a module would
 # lie on the disk it is needed for. AHCI, NVMe, USB, eMMC and virtio always are (cig.config); these
 # others in the generic kernel, and in a local one when this machine uses them. VMD: Intel's RST/VMD
-# mode hides NVMe disks behind it, the setting many laptops are sold with
+# mode hides NVMe disks behind it, the setting many laptops are sold with. lsmod names modules only, and
+# where the running kernel has the driver built in (the install medium's, or an update's) it is not there:
+# the devices a driver has are links in its folder in /sys
 _root_drivers() {
-    local d
-    for d in vmd:VMD ata_piix:ATA_PIIX ufshcd_pci:SCSI_UFSHCD,SCSI_UFSHCD_PCI \
-             virtio_scsi:SCSI_VIRTIO vmw_pvscsi:VMWARE_PVSCSI; do
-        [ ! -f "$WORK/lsmod" ] || grep -q "^${d%%:*} " "$WORK/lsmod" || continue
-        echo "${d#*:}" | tr , '\n'
+    local d l used
+    for d in vmd:vmd:VMD ata_piix:ata_piix:ATA_PIIX ufshcd_pci:ufshcd:SCSI_UFSHCD,SCSI_UFSHCD_PCI \
+             virtio_scsi:virtio_scsi:SCSI_VIRTIO vmw_pvscsi:vmw_pvscsi:VMWARE_PVSCSI; do
+        if [ -f "$WORK/lsmod" ] && ! grep -q "^${d%%:*} " "$WORK/lsmod"; then
+            used=no; l=${d#*:}
+            for l in /sys/bus/*/drivers/"${l%%:*}"/*; do
+                if [ -L "$l" ] && [ "${l##*/}" != module ]; then used=yes; fi
+            done
+            [ "$used" = yes ] || continue
+        fi
+        echo "${d##*:}" | tr , '\n'
     done
 }
 
@@ -109,6 +119,16 @@ _cig_settings() {
     make olddefconfig
 }
 
+# The modules of the installed kernel, which an update must not lose: the device one is for may not be
+# plugged in right now. Of the package installed now only, not of the one kept for rollback
+_installed_modules() {
+    local f
+    f=$(awk '$1 == "linux" { print $6; exit }' /usr/pkg/INVENTORY 2>/dev/null || true)
+    [ -n "$f" ] || return 0
+    find "/usr/pkg/linux/$f" -name '*.ko' 2>/dev/null |
+        sed 's|.*/||; s|\.ko$||; s|-|_|g' | sort -u
+}
+
 pre_build() {
     patch -p1 < "$WORK/src/linux-hardened-$_tag.patch"
 }
@@ -118,7 +138,19 @@ do_build() {
     rm -f "$WORK/lsmod"
     _cig_settings
 
-    if [ "${CIG_KERNEL_PROFILE:-local}" = local ]; then
+    # a kernel for one machine has a few hundred modules, the generic one (also an older, larger one) thousands
+    local profile=${CIG_KERNEL_PROFILE:-} had="$WORK/modules-installed" generic=no
+    _installed_modules > "$had"
+    [ "$(wc -l < "$had")" -lt 1500 ] || generic=yes
+    if [ -z "$profile" ]; then
+        profile=local
+        if [ "$generic" = yes ] && [ -z "${CIG_KERNEL_LSMOD:-}" ]; then
+            profile=generic
+            echo "the installed kernel is the generic one: all drivers again (CIG_KERNEL_PROFILE=local: only this machine's)"
+        fi
+    fi
+
+    if [ "$profile" = local ]; then
         local l="$WORK/lsmod" m
         if [ -n "${CIG_KERNEL_LSMOD:-}" ]; then cp "$CIG_KERNEL_LSMOD" "$l"; else lsmod > "$l"; fi
         # kept whatever lsmod showed: devices plugged in after the install (USB sticks with their
@@ -139,7 +171,13 @@ do_build() {
         [ -n "$wg" ] || [ ! -e /usr/bin/wg ] || wg=yes
         [ "$wg" != yes ] || keep="$keep wireguard nf_tables nf_conntrack nft_ct nft_fib nft_fib_ipv4 nft_fib_ipv6"
         for m in $keep ${CIG_KERNEL_EXTRA_MODULES:-}; do echo "$m 0 0" >> "$l"; done
-        echo "local profile: $(($(wc -l < "$l") - 1)) modules from the running system"
+        if [ "$generic" = no ] && [ -z "${CIG_KERNEL_LSMOD:-}" ]; then
+            # without iwd its door to the kernel's cryptography closes again (unless something has it open now)
+            [ "$iwd" = yes ] || sed -i '/^af_alg$/d; /^algif_/d' "$had"
+            sed 's/$/ 0 0/' "$had" >> "$l"
+            echo "local profile: with the $(wc -l < "$had") modules of the installed kernel"
+        fi
+        echo "local profile: $(cut -d' ' -f1 "$l" | grep -v '^Module$' | sort -u | wc -l) modules in all"
         make LSMOD="$l" localmodconfig < /dev/null
         _cig_settings            # localmodconfig must not undo cig's settings
     fi
