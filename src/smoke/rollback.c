@@ -349,9 +349,8 @@ bool rollback(bool yes)
 	for (size_t i = 0; i < back.n; i++) {
 		struct strv w = { 0 }, files = { 0 };
 		sv_words(&w, back.v[i]);
-		char *D = xasprintf("%s/%s/%s", PKGROOT, w.v[0], w.v[5]), *ff = xasprintf("%s/.meta/FILES", D);
 		const struct inv_ent kept = { .name = w.v[0], .folder = w.v[5] };
-		char *lp = xasprintf("%s/.meta/LAYOUT", D);
+		char *D = pkg_path(&kept, ""), *lp = pkg_path(&kept, "/.meta/LAYOUT");
 		if (!is_real_dir(D) || !is_file(lp) || !has_file_list(&kept) || !intact(D)) {
 			warn("%s %s: its old files are not all there", w.v[0], w.v[1]);
 			bad = true;
@@ -363,7 +362,7 @@ bool rollback(bool yes)
 				bad = true;
 			}
 		free(d);
-		read_lines(ff, &files);
+		pkg_files(&kept, &files);
 		for (size_t j = 0; j < files.n; j++) {
 			char *at = xasprintf("%s/%s", ROOT, files.v[j]), *o = link_owner(at);
 			if (o && strcmp(o, w.v[0]) && inv_get(o) && !in_names(&back, o) && !sv_has(&gone, o)) {
@@ -373,7 +372,7 @@ bool rollback(bool yes)
 			free(at); free(o);
 		}
 		sv_free(&w); sv_free(&files);
-		free(D); free(ff); free(lp);
+		free(D); free(lp);
 	}
 	if (bad)
 		die("this update cannot be undone as a whole (above): nothing changed");

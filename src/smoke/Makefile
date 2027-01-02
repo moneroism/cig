@@ -8,7 +8,7 @@ CFLAGS  += -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE \
            -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE
 LDFLAGS ?= -Wl,-z,relro,-z,now
 LDFLAGS += -pie
-OBJ     = main.o util.o sha256.o inventory.o install.o claims.o takeover.o pending.o rollback.o bootentry.o bootmenu.o box.o efi.o plan.o remove.o audit.o symbols.o apart.o services.o ima.o libre.o mem.o
+OBJ     = main.o util.o sha256.o inventory.o install.o claims.o takeover.o pending.o rollback.o bootentry.o bootmenu.o box.o efi.o plan.o remove.o audit.o symbols.o apart.o services.o ima.o libre.o mem.o apk.o
 
 smoke: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDFLAGS) -lcrypto
@@ -18,6 +18,9 @@ $(OBJ): smoke.h ../mem/mem.h
 # memory and strings, shared with the installer
 mem.o: ../mem/mem.c
 	$(CC) $(CFLAGS) -c -o $@ ../mem/mem.c
+
+apk.o: ../apk/apk.c ../apk/apk.h
+	$(CC) $(CFLAGS) -c -o $@ ../apk/apk.c
 
 # the libre-meter, shared with the installer
 libre.o: ../libre/libre.c ../libre/libre.h

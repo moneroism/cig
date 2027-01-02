@@ -100,8 +100,9 @@ char *meta_field(const char *text, const char *key)
 	struct meta m = { 0 };
 	char *v;
 	parse_assignments(text, &m, NULL);
-	v = !strcmp(key, "link_dirs") && m.linkdirs ? xstrdup(m.linkdirs) :
-	    !strcmp(key, "depends") && m.depends ? xstrdup(m.depends) : NULL;
+	v = !strcmp(key, "link_dirs") ? m.linkdirs : !strcmp(key, "copy_files") ? m.copy :
+	    !strcmp(key, "depends") ? m.depends : NULL;
+	v = v ? xstrdup(v) : NULL;
 	free_meta(&m);
 	return v;
 }
@@ -172,10 +173,7 @@ char *link_owner(const char *path)
 	char *t = read_link(path), *owner = NULL;
 	if (t && starts_with(t, "/usr/pkg/")) {
 		const char *s = t + strlen("/usr/pkg/");
-		size_t n = strcspn(s, "/");
-		owner = xmalloc(n + 1);
-		memcpy(owner, s, n);
-		owner[n] = '\0';
+		owner = xasprintf("%.*s", (int)strcspn(s, "/"), s);
 	}
 	free(t);
 	return owner;
@@ -292,9 +290,7 @@ char *link_dir_top(const char *p, const char *globs)
 				break;
 		if (depth != 0 && p[len] == '\0')         /* p has no more components than g */
 			continue;
-		char *t = xmalloc(len + 1);
-		memcpy(t, p, len);
-		t[len] = '\0';
+		char *t = xasprintf("%.*s", (int)len, p);
 		if (glob_match(g.v[i], t) && strcmp(t, p) != 0)
 			top = t;
 		else
@@ -320,12 +316,7 @@ static char *join_depends(const char *depends)
 		sv_free(&d);
 		return xstrdup("-");
 	}
-	out = xstrdup(d.v[0]);
-	for (size_t i = 1; i < d.n; i++) {
-		char *n = xasprintf("%s,%s", out, d.v[i]);
-		free(out);
-		out = n;
-	}
+	out = sv_join(&d, ",");
 	sv_free(&d);
 	return out;
 }
@@ -333,7 +324,7 @@ static char *join_depends(const char *depends)
 /* is the installed package's file list there? Without it, it has to go in again */
 bool has_file_list(const struct inv_ent *e)
 {
-	char *d = xasprintf("%s/%s/%s", PKGROOT, e->name, e->folder), *f = xasprintf("%s/.meta/FILES", d);
+	char *d = pkg_path(e, ""), *f = pkg_path(e, "/.meta/FILES");
 	char *text = read_file(f);
 	bool yes = text != NULL;
 	if (text && !*text) {   /* empty: right only for a package without files (build-tools) */
@@ -382,11 +373,8 @@ static void placing_set(const char *name, const char *folder)
 	read_lines(f, &l);
 	for (size_t i = 0; i < l.n; i++) {
 		size_t n = strlen(name);
-		if (!strncmp(l.v[i], name, n) && l.v[i][n] == ' ')
-			continue;
-		char *t = xasprintf("%s%s\n", out, l.v[i]);
-		free(out);
-		out = t;
+		if (strncmp(l.v[i], name, n) || l.v[i][n] != ' ')
+			xappend(&out, "%s\n", l.v[i]);
 	}
 	if (*out)
 		write_file(f, out);

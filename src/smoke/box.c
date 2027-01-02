@@ -214,9 +214,7 @@ int box_cmd(int n, char **args)
 			had = true;
 			continue;
 		}
-		char *t = xasprintf("%s%s\n", text, l.v[i]);
-		free(text);
-		text = t;
+		xappend(&text, "%s\n", l.v[i]);
 	}
 	if (path && !share && !had)
 		die("%s was not shared with %s", path, args[1]);

@@ -36,7 +36,7 @@ can_repack() {
 }
 _same_source() {
     local s
-    for s in smoke libre efi mem pledge; do
+    for s in smoke libre efi mem apk pledge; do
         diff -r "$1/share/cig/src/$s" "$CIG_REPO/src/$s" > /dev/null 2>&1 || return 1
     done
     [ -x "$1/share/cig/smoke" ] && [ -x "$1/bin/pledge" ]
@@ -52,8 +52,8 @@ do_build() {
         return 0
     fi
     rm -rf "$WORK/src"
-    mkdir -p "$WORK/src"   # with src/libre, src/efi and src/mem, shared with the installer
-    cp -R "$CIG_REPO/src/smoke" "$CIG_REPO/src/libre" "$CIG_REPO/src/efi" "$CIG_REPO/src/mem" "$CIG_REPO/src/pledge" "$WORK/src/"
+    mkdir -p "$WORK/src"   # with what it shares with the installer
+    cp -R "$CIG_REPO/src/smoke" "$CIG_REPO/src/libre" "$CIG_REPO/src/efi" "$CIG_REPO/src/mem" "$CIG_REPO/src/apk" "$CIG_REPO/src/pledge" "$WORK/src/"
     make -C "$WORK/src/smoke" clean    # copied from the checkout: drop any host build first
     make -C "$WORK/src/smoke" smoke
     make -C "$WORK/src/pledge" clean

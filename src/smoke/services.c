@@ -40,15 +40,13 @@ static void load_known(void)
 	known = xmalloc(sizeof(*known));
 	for (size_t i = 0; i < inv_count(); i++) {
 		const struct inv_ent *e = inv_at(i);
-		char *D = xasprintf("%s/%s/%s", PKGROOT, e->name, e->folder);
-		char *ff = xasprintf("%s/.meta/FILES", D);
 		struct strv files = { 0 };
-		read_lines(ff, &files);
+		pkg_files(e, &files);
 		for (size_t j = 0; j < files.n; j++) {
 			const char *rel = files.v[j];
 			if (!starts_with(rel, "etc/sv/"))
 				continue;
-			char *prist = xasprintf("%s/.meta/root/%s", D, rel), *want = NULL;
+			char *in = xasprintf("/.meta/root/%s", rel), *prist = pkg_path(e, in), *want = NULL;
 			char *t = read_link(prist);
 			if (t) {
 				want = xasprintf("-> %s", t);
@@ -60,14 +58,13 @@ static void load_known(void)
 				if (lstat(prist, &st) == 0 && S_ISREG(st.st_mode) && sha256_file(prist, hex))
 					want = xstrdup(hex);
 			}
-			free(prist);
+			free(in); free(prist);
 			if (!want)   /* a folder, or no checksum: nothing to compare */
 				continue;
 			known = xrealloc(known, (nknown + 1) * sizeof(*known));
 			known[nknown++] = (struct svfile){ xstrdup(rel), xstrdup(e->name), want };
 		}
 		sv_free(&files);
-		free(ff); free(D);
 	}
 }
 

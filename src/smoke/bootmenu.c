@@ -165,9 +165,7 @@ char *menu_text(const char *old, const struct strv *titles, const struct strv *p
 	const char *b = old ? strstr(old, BEGIN) : NULL, *e = b ? strstr(b, END) : NULL;
 	if (old && !e)
 		return NULL;
-	char *out = b ? xasprintf("%.*s", (int)(b - old), old) : xstrdup(HEAD), *n = xasprintf("%s%s", out, BEGIN);
-	free(out);
-	out = n;
+	char *out = b ? xasprintf("%.*s" BEGIN, (int)(b - old), old) : xstrdup(HEAD BEGIN);
 	for (size_t i = 0; i < titles->n; i++) {
 		bool fw = entry && !strcmp(titles->v[i], "Windows");
 		char *t = b ? old_name(b, e, fw ? "entry: " : "path: ", fw ? entry : paths->v[i]) : NULL;
@@ -176,17 +174,14 @@ char *menu_text(const char *old, const struct strv *titles, const struct strv *p
 			t = old_name(b, e, fw ? "path: " : "entry: ", fw ? paths->v[i] : EFI_WINDOWS);
 		const char *title = t ? t : titles->v[i];
 		if (fw)
-			n = xasprintf("%s/%s\n    protocol: efi_boot_entry\n    entry: %s\n    # encrypted (BitLocker): the firmware starts it, "
-			              "or Windows asks for its recovery key\n", out, title, entry);
+			xappend(&out, "/%s\n    protocol: efi_boot_entry\n    entry: %s\n    # encrypted (BitLocker): the firmware starts it, "
+			              "or Windows asks for its recovery key\n", title, entry);
 		else
-			n = xasprintf("%s/%s\n    protocol: efi\n    path: %s\n", out, title, paths->v[i]);
-		free(out);
+			xappend(&out, "/%s\n    protocol: efi\n    path: %s\n", title, paths->v[i]);
 		free(t);
-		out = n;
 	}
-	n = xasprintf("%s%s%s", out, END, e ? e + strlen(END) : "");
-	free(out);
-	return n;
+	xappend(&out, "%s%s", END, e ? e + strlen(END) : "");
+	return out;
 }
 
 /* ---------------- this computer ---------------- */

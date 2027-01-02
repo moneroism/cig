@@ -29,7 +29,7 @@ build_one() {
     local t=$1 f skip=
     # every source file of the program but its main.c and the one the target includes itself: a
     # new file must not stop the fuzzing (it did, twice)
-    local objs=("$src/libre/libre.c" "$src/efi/efi.c" "$src/mem/mem.c") dir=
+    local objs=("$src/libre/libre.c" "$src/efi/efi.c" "$src/mem/mem.c" "$src/apk/apk.c") dir=
     case $t in
         answers|other) dir=installer ;;
         wifi)    dir=installer skip=wifi ;;

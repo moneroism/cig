@@ -63,12 +63,9 @@ bool others_have(const char *p, const char *name)
 		struct strv files = { 0 };
 		if (!strcmp(e->name, name))
 			continue;
-		char *ff = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
-		if (is_file(ff))
-			read_lines(ff, &files);
+		pkg_files(e, &files);
 		found = sv_has(&files, p);
 		sv_free(&files);
-		free(ff);
 	}
 	return found;
 }
@@ -99,9 +96,8 @@ void remove_pkg(const char *name, bool force)
 	info("%s: removing", name);
 	ff = xasprintf("%s/.meta/FILES", D);
 	if (is_file(ff)) {
-		char *lp = xasprintf("%s/.meta/LAYOUT", D), *layout = read_file(lp);
-		bool linkdirs = layout && strstr(layout, "link_dirs=\"") &&
-		                !strstr(layout, "link_dirs=\"\"");
+		char *ld = pkg_layout(e, "link_dirs");
+		bool linkdirs = *ld != '\0';
 		read_lines(ff, &files);
 		for (size_t i = 0; i < files.n; i++) {
 			const char *p = files.v[i];
@@ -142,8 +138,7 @@ void remove_pkg(const char *name, bool force)
 		for (size_t i = dirs.n; i-- > 0; ) {
 			rmdir_up(dirs.v[i]);
 		}
-		free(layout);
-		free(lp);
+		free(ld);
 	}
 	inv_del(name);   /* before its folder goes: cut off here, the same command finishes it or only the folder is left */
 	rm_rf(D);

@@ -230,17 +230,15 @@ static void claim_installed(struct claims *c, const struct strv *order, size_t f
 			if (!strcmp(order->v[j], e->name))
 				to = j - first + 1;
 		struct strv files = { 0 };
-		char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
-		char *l = xasprintf("%s/%s/%s/.meta/LAYOUT", PKGROOT, e->name, e->folder), *layout = read_file(l);
-		char *dirs = layout ? meta_field(layout, "link_dirs") : NULL;
+		char *dirs = pkg_layout(e, "link_dirs");
 		/* without its list nobody knows what is its own; it can only be put in again itself */
 		if (!has_file_list(e) && to == FOREVER && !(name && !strcmp(name, e->name)))
 			die("%s: its file list is missing, nothing changed; smoke add %s puts it in again", e->name, e->name);
-		read_lines(f, &files);
+		pkg_files(e, &files);
 		size_t taken = taken_at(e->name, &files, order, first);
 		claim_files(c, &files, dirs, e->name, 0, taken < to ? taken : to);
 		sv_free(&files);
-		free(f); free(l); free(layout); free(dirs);
+		free(dirs);
 	}
 }
 
@@ -308,11 +306,9 @@ size_t claims_check_one(const char *name, const struct strv *files, const char *
 		if (!before || strcmp(before, c.v[i].pkg)) {
 			struct strv theirs = { 0 };
 			const struct inv_ent *e = inv_get(c.v[i].pkg);
-			char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
-			read_lines(f, &theirs);
+			pkg_files(e, &theirs);
 			mine = takes_over(e->name, &theirs, name, own);
 			sv_free(&theirs);
-			free(f);
 			before = c.v[i].pkg;
 		}
 		if (mine)

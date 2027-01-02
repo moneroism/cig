@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include "smoke.h"
+#include "../apk/apk.h"
 #include "../libre/libre.h"
 
 const char *ROOT, *PKGROOT, *INV, *CIG_VAR, *CIG_REPO, *CIGBUILD;
@@ -71,17 +72,6 @@ static _Noreturn void usage(void)
 	exit(1);
 }
 
-static char *joined(const struct strv *s)
-{
-	char *out = xstrdup("");
-	for (size_t i = 0; i < s->n; i++) {
-		char *n = xasprintf("%s%s%s", out, i ? " " : "", s->v[i]);
-		free(out);
-		out = n;
-	}
-	return out;
-}
-
 /* ---------------- queries ---------------- */
 
 /* the value of a "key=" line of a recipe or a PKGINFO (quotes dropped), or ""; caller frees */
@@ -121,20 +111,6 @@ static bool has_word(const char *s, const char *w)
 	return !n;
 }
 
-/* an Alpine package that is a part of another (documentation, headers, completions, ...):
- * cig builds against its own headers and installs no documentation */
-static bool alpine_part(const char *name)
-{
-	static const char *const ends[] = { "-doc", "-dev", "-dbg", "-pyc", "-lang", "-openrc", "-completion" };
-	size_t n = strlen(name);
-	for (size_t i = 0; i < sizeof(ends) / sizeof(*ends); i++) {
-		size_t l = strlen(ends[i]);
-		if (n > l && !strcmp(name + n - l, ends[i]))
-			return true;
-	}
-	return false;
-}
-
 /* the indexes cigbuild alpine fetched and checked: $CIG_VAR/alpine/<branch>/<repo>/APKINDEX,
  * sorted (records of "X:value" lines, a blank line between them) */
 static void alpine_indexes(struct strv *idx)
@@ -146,25 +122,6 @@ static void alpine_indexes(struct strv *idx)
 			sv_push(idx, g.gl_pathv[i]);
 	globfree(&g);
 	free(pat);
-}
-
-/* one index record (changed in place): its name, version, description and size (-1: unknown) */
-static void alpine_fields(char *rec, const char **P, const char **V, const char **T, long *I)
-{
-	*P = NULL, *V = "", *T = "", *I = -1;
-	for (char *l = rec, *e; l; l = e) {
-		e = strchr(l, '\n');
-		if (e)
-			*e++ = 0;
-		if (starts_with(l, "P:"))
-			*P = l + 2;
-		else if (starts_with(l, "V:"))
-			*V = l + 2;
-		else if (starts_with(l, "T:"))
-			*T = l + 2;
-		else if (starts_with(l, "I:"))
-			*I = atol(l + 2);
-	}
 }
 
 /* Alpine Linux's packages that match a word. Names cig has a recipe for are left out: cig's own
@@ -182,25 +139,19 @@ static void list_alpine(const char *word, const struct strv *cig)
 			continue;
 		bool head = false;
 		const char *rel = idx.v[k] + strlen(top) + 1;   /* <branch>/<repo>/APKINDEX */
-		for (char *rec = text, *next; rec && *rec; rec = next) {
-			next = strstr(rec, "\n\n");
-			if (next)
-				*next = 0, next += 2;
-			const char *P, *V, *T;
-			long I;
-			alpine_fields(rec, &P, &V, &T, &I);
-			if (!P || sv_has(cig, P) || alpine_part(P) || (!has_word(P, word) && !has_word(T, word)))
+		char *at = text;
+		for (struct apk a; apk_next(&at, &a);) {
+			if (sv_has(cig, a.name) || apk_part(a.name) || (!has_word(a.name, word) && !has_word(a.what, word)))
 				continue;
 			if (!head) {
 				printf("\nAlpine Linux %.*s (prebuilt by Alpine, not verified by cig: smoke add <name>)\n",
 				       (int)(strrchr(rel, '/') - rel), rel);
 				head = true;
 			}
-			char *mine = xasprintf("alpine-%s", P), *size = I < 0 ? xstrdup("") :
-			             I >= 1048576 ? xasprintf("%.1f MiB", (double)I / 1048576) : xasprintf("%ld KiB", (I + 1023) / 1024);
+			char *mine = xasprintf("alpine-%s", a.name), *size = apk_size(a.size);
 			for (char *c = mine; *c; c++)
 				*c = (char)tolower((unsigned char)*c);
-			printf(" %c %-22s %9s  %s (%s)\n", inv_get(mine) ? '*' : ' ', P, size, T, V);
+			printf(" %c %-22s %9s  %s (%s)\n", inv_get(mine) ? '*' : ' ', a.name, size, a.what, a.version);
 			free(mine);
 			free(size);
 		}
@@ -308,7 +259,7 @@ static void list_pkgs(void)
 		const struct inv_ent *e = inv_at(i);
 		struct strv users = { 0 };
 		needed_by(e->name, &users);
-		char *u = joined(&users);
+		char *u = sv_join(&users, " ");
 		printf("%-24s %-22s %-11s %s\n", e->name, e->version, e->reason, u);
 		free(u);
 		sv_free(&users);
@@ -344,18 +295,26 @@ static void files_pkg(const char *name)
 	struct strv files = { 0 };
 	if (!e)
 		die("%s is not installed", name);
-	char *p = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, name, e->folder);
-	read_lines(p, &files);
+	pkg_files(e, &files);
 	for (size_t i = 0; i < files.n; i++)
 		printf("/%s\n", files.v[i]);
 	sv_free(&files);
-	free(p);
 }
+
+static bool one_of(const char *s, const char *const *words)
+{
+	while (*words && strcmp(s, *words))
+		words++;
+	return *words != NULL;
+}
+
+/* an INVENTORY field: anything else (a space) would make the file unreadable */
+static const char *const reasons[] = { "explicit", "dependency", "build", NULL };
 
 static void mark_pkg(const char *reason, const char *name)
 {
 	const struct inv_ent *e;
-	if (strcmp(reason, "explicit") && strcmp(reason, "dependency") && strcmp(reason, "build"))
+	if (!one_of(reason, reasons))
 		die("reason must be explicit, dependency or build");
 	if (!(e = inv_get(name)))
 		die("%s is not installed", name);
@@ -603,19 +562,12 @@ static bool alpine_record(const char *name, char **P, char **V, char **T)
 	bool found = false;
 	alpine_indexes(&idx);
 	for (size_t k = idx.n; k-- > 0 && !found;) {   /* the newest branch first */
-		char *text = read_file(idx.v[k]);
-		for (char *rec = text, *next; rec && *rec && !found; rec = next) {
-			next = strstr(rec, "\n\n");
-			if (next)
-				*next = 0, next += 2;
-			const char *p, *v, *t;
-			long size;
-			alpine_fields(rec, &p, &v, &t, &size);
-			if (p && !strcasecmp(p, name)) {
-				*P = xstrdup(p), *V = xstrdup(v), *T = xstrdup(t);
+		char *text = read_file(idx.v[k]), *at = text;
+		for (struct apk a; !found && apk_next(&at, &a);)
+			if (!strcasecmp(a.name, name)) {
+				*P = xstrdup(a.name), *V = xstrdup(a.version), *T = xstrdup(a.what);
 				found = true;
 			}
-		}
 		free(text);
 	}
 	sv_free(&idx);
@@ -1039,7 +991,7 @@ static void recipe_diff(const char *name)
 		return;
 	const struct inv_ent *e = inv_get(name);
 	char *newr = recipe_path(name), *newd = dir_name(newr);
-	char *old = xasprintf("%s/%s/%s/.meta/RECIPE", PKGROOT, name, e->folder);
+	char *old = pkg_path(e, "/.meta/RECIPE");
 	if (!is_real_dir(old)) {
 		free(old);
 		old = xasprintf("%s/usr/share/cig/packages/%s", ROOT, name);
@@ -1182,11 +1134,8 @@ static int update(int argc, char **argv, bool check, enum compile compile, bool 
 	sv_free(&lines);
 
 	char *what = xstrdup("smoke update");
-	for (int i = 0; i < argc; i++) {
-		char *t = xasprintf("%s %s", what, argv[i]);
-		free(what);
-		what = t;
-	}
+	for (int i = 0; i < argc; i++)
+		xappend(&what, " %s", argv[i]);
 	if (!todo.n) {
 		puts("Every installed package matches its recipe.");
 		if (!check) {
@@ -1386,19 +1335,16 @@ static int hooks(int argc, char **argv)
  * recorded) its recipe */
 static char *installed_license(const struct inv_ent *e)
 {
-	char *p = xasprintf("%s/%s/%s/.meta/PKGINFO", PKGROOT, e->name, e->folder), *t = read_file(p), *v;
-	free(p);
-	v = t ? recipe_var(t, "license") : xstrdup("");
-	free(t);
-	if (!*v) {
-		free(v);
-		p = recipe_path(e->name);
-		t = read_file(p);
-		free(p);
-		v = t ? recipe_var(t, "license") : xstrdup("");
-		free(t);
+	char *in[] = { pkg_path(e, "/.meta/PKGINFO"), recipe_path(e->name) }, *v = NULL;
+	for (size_t i = 0; i < 2; i++) {
+		char *t = v && *v ? NULL : read_file(in[i]);
+		if (t) {
+			free(v);
+			v = recipe_var(t, "license");
+		}
+		free(t); free(in[i]);
 	}
-	return v;
+	return v ? v : xstrdup("");
 }
 
 static int libre_cmd(void)
@@ -1407,8 +1353,7 @@ static int libre_cmd(void)
 	inv_init();
 	/* the index in linux-firmware's own folder: the /usr link is absolute, wrong under SMOKE_ROOT */
 	const struct inv_ent *fwp = inv_get("linux-firmware");
-	char *fwindex = fwp ? xasprintf("%s/linux-firmware/%s/share/cig/firmware.licenses", PKGROOT, fwp->folder)
-	                    : xstrdup("");
+	char *fwindex = fwp ? pkg_path(fwp, "/share/cig/firmware.licenses") : xstrdup("");
 	if (!libre_init(&l, CIG_REPO, is_file(fwindex) ? fwindex : NULL)) {
 		free(fwindex);
 		return 1;
@@ -1484,6 +1429,20 @@ static void pledge_refresh(void)
 		chmod("/usr/share/man/mandoc.db", 0644);   /* root's umask: users read it too */
 }
 
+/* only one at a time holds this lock: waits for another one, and says for what. It is let go when smoke ends */
+static void lock(const char *path, const char *what)
+{
+	int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+	if (fd < 0)
+		die("cannot open %s: %s", path, strerror(errno));
+	if (flock(fd, LOCK_EX | LOCK_NB) == 0)
+		return;
+	fprintf(stderr, "==> another %s: waiting for it to end\n", what);
+	while (flock(fd, LOCK_EX) != 0)
+		if (errno != EINTR)
+			die("cannot lock %s: %s", path, strerror(errno));
+}
+
 /* smoke _as-builder <user> -- <command>...: (internal, for cigbuild) the command as the build
  * user: its own uid and group only, no_new_privs, HOME and the like set, umask 022. Afterwards
  * every process the build left behind as that user is killed, so nothing changes the build's
@@ -1498,17 +1457,9 @@ static int as_builder(const char *user, char **cmd)
 		die("_as-builder: %s is not a user other than root", user);
 	uid_t uid = pw->pw_uid;
 	gid_t gid = pw->pw_gid;
-	char *lock = xasprintf("/run/smoke-builder.%u", (unsigned)uid);   /* let go when smoke ends */
-	int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-	if (fd < 0)
-		die("cannot open %s: %s", lock, strerror(errno));
-	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-		fprintf(stderr, "==> another build is running: waiting for it to end\n");
-		while (flock(fd, LOCK_EX) != 0)
-			if (errno != EINTR)
-				die("cannot lock %s: %s", lock, strerror(errno));
-	}
-	free(lock);
+	char *one = xasprintf("/run/smoke-builder.%u", (unsigned)uid);
+	lock(one, "build is running");
+	free(one);
 	fflush(NULL);
 	pid_t pid = fork();
 	if (pid < 0)
@@ -1583,16 +1534,8 @@ static void one_at_a_time(void)
 {
 	if (*ROOT || getenv("SMOKE_LOCKED"))
 		return;
-	int fd = open("/run/smoke.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-	if (fd < 0)
-		die("cannot open /run/smoke.lock: %s", strerror(errno));
-	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-		fprintf(stderr, "==> another smoke is changing the system: waiting for it to end\n");
-		while (flock(fd, LOCK_EX) != 0)
-			if (errno != EINTR)
-				die("cannot lock /run/smoke.lock: %s", strerror(errno));
-	}
-	setenv("SMOKE_LOCKED", "1", 1);   /* the file stays open, and locked, until smoke ends */
+	lock("/run/smoke.lock", "smoke is changing the system");
+	setenv("SMOKE_LOCKED", "1", 1);
 	usr_writable();
 	inv_reload();
 }
@@ -1612,11 +1555,10 @@ int main(int argc, char **argv)
 	if (!strcmp(cmd, "install") && !(n >= 2 && !strcmp(args[0], "--as")))
 		cmd = "add";   /* smoke install <pkg>: the same as add */
 	bool check_only = !strcmp(cmd, "update") && n > 0 && is_opt(args[0], "-n", "--check");
-	static const char *const privileged[] = { "add", "install", "remove", "autoremove", "update", "rollback", "mark", "seal",
-	                                          "hooks", "audit", "services", "sign", "boot-menu" };
-	bool need_root = false;
-	for (size_t i = 0; i < sizeof(privileged) / sizeof(*privileged); i++)
-		need_root |= !strcmp(cmd, privileged[i]);
+	static const char *const changing[] = { "add", "install", "remove", "autoremove", "update", "rollback", "mark", "seal",
+	                                        "hooks", "sign", NULL };
+	static const char *const reading[] = { "audit", "services", "boot-menu", NULL };
+	bool changes = one_of(cmd, changing), need_root = changes || one_of(cmd, reading);
 	if (!strcmp(cmd, "box")) {
 		if (!box_args(n, args))
 			usage();
@@ -1624,10 +1566,8 @@ int main(int argc, char **argv)
 	}
 	if (need_root && !check_only && geteuid() != 0 && !*ROOT)
 		as_root(argc, argv);
-	static const char *const changing[] = { "add", "install", "remove", "autoremove", "update", "rollback", "mark", "seal", "hooks", "sign" };
-	for (size_t i = 0; i < sizeof(changing) / sizeof(*changing) && !check_only; i++)
-		if (!strcmp(cmd, changing[i]))
-			one_at_a_time();
+	if (changes && !check_only)
+		one_at_a_time();
 
 	if (!strcmp(cmd, "add")) {
 		enum compile compile = ASK;
@@ -1653,9 +1593,7 @@ int main(int argc, char **argv)
 		pending_end();
 	} else if (!strcmp(cmd, "install")) {   /* internal: used by cigbuild (--as <reason>) */
 		const char *reason = args[1];
-		/* an INVENTORY field: anything else (a space) would make the file unreadable */
-		if (strcmp(reason, "explicit") && strcmp(reason, "dependency") && strcmp(reason, "build") &&
-		    strcmp(reason, "keep"))
+		if (!one_of(reason, reasons) && strcmp(reason, "keep"))
 			die("reason must be explicit, dependency, build or keep");
 		n -= 2;
 		args += 2;

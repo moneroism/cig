@@ -25,6 +25,7 @@ struct strv {
 };
 void sv_push(struct strv *s, const char *str);
 void sv_free(struct strv *s);
+char *sv_join(const struct strv *s, const char *sep);
 bool sv_has(const struct strv *s, const char *str);
 void sv_words(struct strv *s, const char *str);   /* split on blanks */
 void sv_sort(struct strv *s);
@@ -94,6 +95,9 @@ const struct inv_ent *inv_get(const char *name);
 void inv_put(const char *name, const char *version, const char *reason,
              const char *depends, const char *sha, const char *folder);
 void inv_del(const char *name);
+char *pkg_path(const struct inv_ent *e, const char *rel);        /* ROOT/usr/pkg/<name>/<folder> and rel behind it */
+void pkg_files(const struct inv_ent *e, struct strv *out);       /* its files, as in the package: usr/..., etc/... */
+char *pkg_layout(const struct inv_ent *e, const char *key);      /* its link_dirs or copy_files; "" without */
 void needed_by(const char *name, struct strv *out);
 
 /* install.c */

@@ -27,76 +27,63 @@ static void flag(const char *fmt, ...)
 	problems++;
 }
 
-/* a small string -> string hash table (open addressing) */
+/* a small hash table (open addressing): a path -> the package it is from */
 struct map {
-	char **k, **v;
+	char **k;
+	const struct inv_ent **v;
 	size_t cap, n;
 };
 
-static uint64_t hash(const char *s)
+/* k's place, or the empty one where it would go */
+static size_t map_at(const struct map *m, const char *k)
 {
 	uint64_t h = 1469598103934665603ULL;
-	while (*s)
-		h = (h ^ (unsigned char)*s++) * 1099511628211ULL;
-	return h;
+	for (const char *s = k; *s; s++)
+		h = (h ^ (unsigned char)*s) * 1099511628211ULL;
+	size_t j = h & (m->cap - 1);
+	while (m->k[j] && strcmp(m->k[j], k))
+		j = (j + 1) & (m->cap - 1);
+	return j;
 }
 
-static void map_put(struct map *m, const char *k, const char *v)
+static void map_put(struct map *m, const char *k, const struct inv_ent *v)
 {
 	if ((m->n + 1) * 2 > m->cap) {
-		struct map g = { 0 };
-		g.cap = m->cap ? m->cap * 2 : 1024;
-		g.k = calloc(g.cap, sizeof(char *));
-		g.v = calloc(g.cap, sizeof(char *));
+		struct map g = { .cap = m->cap ? m->cap * 2 : 1024, .n = m->n };
+		g.k = calloc(g.cap, sizeof(*g.k));
+		g.v = calloc(g.cap, sizeof(*g.v));
 		if (!g.k || !g.v)
 			die("out of memory");
 		for (size_t i = 0; i < m->cap; i++)
 			if (m->k[i]) {
-				size_t j = hash(m->k[i]) & (g.cap - 1);
-				while (g.k[j])
-					j = (j + 1) & (g.cap - 1);
+				size_t j = map_at(&g, m->k[i]);
 				g.k[j] = m->k[i];
 				g.v[j] = m->v[i];
-				g.n++;
 			}
 		free(m->k);
 		free(m->v);
 		*m = g;
 	}
-	size_t j = hash(k) & (m->cap - 1);
-	while (m->k[j] && strcmp(m->k[j], k))
-		j = (j + 1) & (m->cap - 1);
-	if (m->k[j]) {
-		free(m->v[j]);
-	} else {
+	size_t j = map_at(m, k);
+	if (!m->k[j]) {
 		m->k[j] = xstrdup(k);
 		m->n++;
 	}
-	m->v[j] = xstrdup(v);
+	m->v[j] = v;
+}
+
+static const struct inv_ent *map_get(const struct map *m, const char *k)
+{
+	return m->cap ? m->v[map_at(m, k)] : NULL;
 }
 
 static void map_free(struct map *m)
 {
-	for (size_t i = 0; i < m->cap; i++) {
+	for (size_t i = 0; i < m->cap; i++)
 		free(m->k[i]);
-		free(m->v[i]);
-	}
 	free(m->k);
 	free(m->v);
 	memset(m, 0, sizeof(*m));
-}
-
-static const char *map_get(const struct map *m, const char *k)
-{
-	if (!m->cap)
-		return NULL;
-	size_t j = hash(k) & (m->cap - 1);
-	while (m->k[j]) {
-		if (!strcmp(m->k[j], k))
-			return m->v[j];
-		j = (j + 1) & (m->cap - 1);
-	}
-	return NULL;
 }
 
 /* every file and link below dir (not dirs), skipping skip; paths start with "/" relative to ROOT */
@@ -127,32 +114,19 @@ static void walk(const char *dir, const char *skip, struct strv *out, bool links
 /* lexically clean an absolute path: //, /./ and /../ */
 static char *clean_path(const char *p)
 {
-	struct strv parts = { 0 }, keep = { 0 };
-	char *copy = xstrdup(p), *save = NULL, *out;
-	size_t len = 2;
+	struct strv keep = { 0 };
+	char *copy = xstrdup(p), *save = NULL;
 	for (char *c = strtok_r(copy, "/", &save); c; c = strtok_r(NULL, "/", &save)) {
-		if (!strcmp(c, "."))
-			continue;
 		if (!strcmp(c, "..")) {
 			if (keep.n)
 				free(keep.v[--keep.n]);
-			continue;
+		} else if (strcmp(c, ".")) {
+			sv_push(&keep, c);
 		}
-		sv_push(&keep, c);
 	}
-	for (size_t i = 0; i < keep.n; i++)
-		len += strlen(keep.v[i]) + 1;
-	out = xmalloc(len);
-	out[0] = '\0';
-	for (size_t i = 0; i < keep.n; i++) {
-		strcat(out, "/");
-		strcat(out, keep.v[i]);
-	}
-	if (!keep.n)
-		strcpy(out, "/");
+	char *in = sv_join(&keep, "/"), *out = xasprintf("/%s", in);
 	sv_free(&keep);
-	sv_free(&parts);
-	free(copy);
+	free(copy); free(in);
 	return out;
 }
 
@@ -286,10 +260,7 @@ static bool depends_on(const char *name, const char *want)
 	sv_push(&todo, name);
 	while (todo.n && !found) {
 		char *p = todo.v[--todo.n];
-		bool dup = false;
-		for (size_t i = 0; i < seen.n && !dup; i++)
-			dup = !strcmp(seen.v[i], p);
-		if (dup) {
+		if (sv_has(&seen, p)) {
 			free(p);
 			continue;
 		}
@@ -355,7 +326,7 @@ int audit_libraries(const char *only)
 		const struct inv_ent *e = inv_at(i);
 		if (only && strcmp(only, e->name))
 			continue;
-		char *D = xasprintf("%s/%s/%s", PKGROOT, e->name, e->folder), *meta = xasprintf("%s/.meta", D);
+		char *D = pkg_path(e, ""), *meta = pkg_path(e, "/.meta");
 		struct strv files = { 0 };
 		walk(D, meta, &files, true);
 		for (size_t j = 0; j < files.n; j++) {
@@ -416,260 +387,254 @@ int audit_libraries(const char *only)
 	return problems - before;
 }
 
-int audit(bool quick)
+/* the whole audit's own: whose each file is, and which files each package (by its place) copies instead of linking */
+static struct map owner;
+static char **copied;
+static struct strv ignored;   /* /etc/smoke/audit.ignore */
+
+static bool is_copied(const struct inv_ent *e, const char *p)
 {
-	struct map owner = { 0 }, copypat = { 0 }, folder = { 0 };
-	struct strv ign = { 0 }, usr = { 0 };
-	char *ignf = xasprintf("%s/etc/smoke/audit.ignore", ROOT);
+	return matches_any(p, copied[e - inv_at(0)]);
+}
 
-	bool tty = isatty(2);   /* the progress line only on a terminal (rc.init logs the boot audit) */
-	problems = 0;
-	printf("smoke audit%s\n", quick ? " (quick: package checksums skipped)" : "");
-	puts("-- inventory");
-	if (!exists(INV)) {
-		puts("  no inventory at /usr/pkg/INVENTORY");
-		free(ignf);
-		return 1;
-	}
-	if (!inv_sealed())
-		flag("INVENTORY was changed outside smoke (checksum mismatch; smoke seal shows the change and accepts it)");
-	if (pending_show())
-		flag("a change to the system did not finish");
-	for (size_t i = 0; i < inv_count(); i++)
-		map_put(&folder, inv_at(i)->name, inv_at(i)->folder);
-	{
-		struct strv l = { 0 };
-		read_lines(ignf, &l);
-		for (size_t i = 0; i < l.n; i++)
-			if (l.v[i][0] != '#')
-				sv_push(&ign, l.v[i]);
-		sv_free(&l);
-	}
-
-	puts("-- package folders");
-	{
-		DIR *d = opendir(PKGROOT);
-		struct dirent *e;
-		while (d && (e = readdir(d))) {
-			if (e->d_name[0] == '.')
-				continue;
-			char *pd = xasprintf("%s/%s", PKGROOT, e->d_name);
-			if (!is_real_dir(pd)) {
-				free(pd);
-				continue;
-			}
-			const char *f = map_get(&folder, e->d_name);
-			if (!f) {
-				flag("/usr/pkg/%s is not in the inventory (installed outside smoke?)", e->d_name);
-			} else {
-				DIR *b = opendir(pd);
-				struct dirent *be;
-				while (b && (be = readdir(b))) {
-					if (be->d_name[0] == '.')
-						continue;
-					char *bd = xasprintf("%s/%s", pd, be->d_name);
-					if (is_real_dir(bd) && strcmp(be->d_name, f) && !rollback_keeps(e->d_name, be->d_name))
-						flag("/usr/pkg/%s/%s: stale build folder", e->d_name, be->d_name);
-					free(bd);
-				}
-				if (b)
-					closedir(b);
-			}
+/* folders in /usr/pkg that no installed package has */
+static void audit_strays(void)
+{
+	DIR *d = opendir(PKGROOT), *b;
+	struct dirent *n, *f;
+	while (d && (n = readdir(d))) {
+		char *pd = xasprintf("%s/%s", PKGROOT, n->d_name);
+		const struct inv_ent *e = inv_get(n->d_name);
+		if (n->d_name[0] == '.' || !is_real_dir(pd)) {
 			free(pd);
+			continue;
 		}
-		if (d)
-			closedir(d);
+		if (!e)
+			flag("/usr/pkg/%s is not in the inventory (installed outside smoke?)", n->d_name);
+		b = e ? opendir(pd) : NULL;
+		while (b && (f = readdir(b))) {
+			char *bd = xasprintf("%s/%s", pd, f->d_name);
+			if (f->d_name[0] != '.' && is_real_dir(bd) && strcmp(f->d_name, e->folder) &&
+			    !rollback_keeps(e->name, f->d_name))
+				flag("/usr/pkg/%s/%s: stale build folder", e->name, f->d_name);
+			free(bd);
+		}
+		if (b)
+			closedir(b);
+		free(pd);
 	}
+	if (d)
+		closedir(d);
+}
+
+/* the files in a package's folder (files: what it lists): as they were put there, and nothing else */
+static void audit_contents(const struct inv_ent *e, const struct strv *files)
+{
+	struct strv sums = { 0 }, found = { 0 };
+	struct map mine = { 0 };
+	char *D = pkg_path(e, ""), *meta = pkg_path(e, "/.meta"), *sf = pkg_path(e, "/.meta/SUMS"), hex[65];
+	char *dirs = pkg_layout(e, "link_dirs");
+	read_lines(sf, &sums);
+	for (size_t j = 0; j < sums.n; j++) {
+		const char *l = sums.v[j], *rel = strstr(l, "  ");
+		if (!rel)
+			continue;
+		rel += 2;
+		char *full = xasprintf("%s/%s", D, rel);
+		errno = 0;
+		if (!sha256_file(full, hex)) {
+			/* a file kept from users (dbus's launch helper is 0110) is not modified */
+			if (errno == EACCES)
+				flag("%s: unreadable file (audit as root to check it): %s", e->name, rel);
+			else if (errno == ENOENT)
+				flag("%s: missing file: %s", e->name, rel);
+			else
+				flag("%s: cannot read file: %s (%s)", e->name, rel, strerror(errno));
+		} else if (strncmp(hex, l, 64)) {
+			flag("%s: modified file: %s", e->name, rel);
+		}
+		free(full);
+	}
+	/* link_dirs folders are exempt from the second: the system writes there (depmod: modules.dep.bb) */
+	size_t pre = strlen(D) - strlen(ROOT) + 1;   /* "/usr/pkg/<name>/<folder>/" */
+	for (size_t j = 0; j < files->n; j++)
+		if (starts_with(files->v[j], "usr/"))
+			map_put(&mine, files->v[j] + 4, e);
+	walk(D, meta, &found, false);
+	for (size_t j = 0; j < found.n; j++) {
+		char *u = xasprintf("usr/%s", found.v[j] + pre);
+		if (!map_get(&mine, found.v[j] + pre) && !(*dirs && matches_any(u, dirs)))
+			flag("%s: file not in the package: %s", e->name, found.v[j] + pre);
+		free(u);
+	}
+	map_free(&mine);
+	sv_free(&sums); sv_free(&found);
+	free(D); free(meta); free(sf); free(dirs);
+}
+
+static void audit_packages(bool quick)
+{
+	bool tty = isatty(2);   /* the progress line only on a terminal (rc.init logs the boot audit) */
 	for (size_t i = 0; i < inv_count(); i++) {
 		const struct inv_ent *e = inv_at(i);
-		char *D = xasprintf("%s/%s/%s", PKGROOT, e->name, e->folder);
+		struct strv files = { 0 };
+		char *D = pkg_path(e, "");
+		copied[i] = pkg_layout(e, "copy_files");
 		if (!is_real_dir(D)) {
 			flag("%s is in the inventory but its folder is missing", e->name);
 			free(D);
 			continue;
 		}
-		/* file -> owner index, and each package's copy_files patterns */
-		struct strv files = { 0 }, sums = { 0 };
-		char *ff = xasprintf("%s/.meta/FILES", D), *lp = xasprintf("%s/.meta/LAYOUT", D);
-		char *layout = read_file(lp), *cp = layout ? strstr(layout, "copy_files=\"") : NULL;
-		read_lines(ff, &files);
+		pkg_files(e, &files);
 		for (size_t j = 0; j < files.n; j++)
-			map_put(&owner, files.v[j], e->name);
-		if (cp) {
-			cp += strlen("copy_files=\"");
-			cp[strcspn(cp, "\"")] = '\0';
-		}
-		map_put(&copypat, e->name, cp ? cp : "");
+			map_put(&owner, files.v[j], e);
 		if (!quick) {
-			char *sf = xasprintf("%s/.meta/SUMS", D), hex[65];
 			if (tty)
 				fprintf(stderr, "\r   checking package files: %zu/%zu %.40s\033[K", i + 1, inv_count(), e->name);
-			read_lines(sf, &sums);
-			for (size_t j = 0; j < sums.n; j++) {
-				const char *l = sums.v[j], *rel = strstr(l, "  ");
-				if (!rel)
-					continue;
-				rel += 2;
-				char *full = xasprintf("%s/%s", D, rel);
-				errno = 0;
-				if (!sha256_file(full, hex)) {
-					/* a file kept from users (dbus's launch helper is 0110) is not modified */
-					if (errno == EACCES)
-						flag("%s: unreadable file (audit as root to check it): %s", e->name, rel);
-					else if (errno == ENOENT)
-						flag("%s: missing file: %s", e->name, rel);
-					else
-						flag("%s: cannot read file: %s (%s)", e->name, rel, strerror(errno));
-				} else if (strncmp(hex, l, 64)) {
-					flag("%s: modified file: %s", e->name, rel);
-				}
-				free(full);
-			}
-			free(sf);
-			/* nothing in the package folder that the package does not list (FILES); link_dirs
-			 * folders are exempt: the system writes there (depmod: modules.dep.bb) */
-			char *ld = layout ? strstr(layout, "link_dirs=\"") : NULL, *ldirs;
-			ldirs = ld ? xasprintf("%.*s", (int)strcspn(ld + 11, "\""), ld + 11) : xstrdup("");
-			struct map mine = { 0 };
-			struct strv found = { 0 };
-			char *meta = xasprintf("%s/.meta", D);
-			size_t pre = strlen(D) - strlen(ROOT) + 1;   /* "/usr/pkg/<name>/<folder>/" */
-			for (size_t j = 0; j < files.n; j++)
-				if (starts_with(files.v[j], "usr/"))
-					map_put(&mine, files.v[j] + 4, "");
-			walk(D, meta, &found, false);
-			for (size_t j = 0; j < found.n; j++) {
-				char *u = xasprintf("usr/%s", found.v[j] + pre);
-				if (!map_get(&mine, found.v[j] + pre) && !(*ldirs && matches_any(u, ldirs)))
-					flag("%s: file not in the package: %s", e->name, found.v[j] + pre);
-				free(u);
-			}
-			free(ldirs);
-			map_free(&mine);
-			sv_free(&found);
-			free(meta);
+			audit_contents(e, &files);
 		}
-		sv_free(&files); sv_free(&sums);
-		free(ff); free(lp); free(layout); free(D);
+		sv_free(&files);
+		free(D);
 	}
 	if (!quick && tty)
 		fputs("\r\033[K", stderr);
+}
 
-	puts("-- /usr");
-	{
-		char *u = xasprintf("%s/usr", ROOT), *skip = xasprintf("%s/usr/pkg", ROOT);
-		walk(u, skip, &usr, false);
-		sv_sort(&usr);
-		free(u); free(skip);
+/* a link in /usr: to its own package's file, and to something that is there */
+static void audit_link(const char *p, const char *full)
+{
+	const struct inv_ent *own = map_get(&owner, p + 1);
+	if (own && !is_copied(own, p + 1)) {
+		char *want = xasprintf("/usr/pkg/%s/%s/%s", own->name, own->folder, p + 5), *t = read_link(full);
+		if (t && strcmp(t, want))
+			flag("%s -> %s (%s installs a link to %s)", p, t, own->name, want);
+		free(t);
+		free(want);
 	}
+	/* follow links that stay in /usr (outside /usr/pkg), max 8 hops */
+	char *real = xstrdup(p);
+	for (int hop = 0; hop < 8; hop++) {
+		char *rf = xasprintf("%s%s", ROOT, real), *t;
+		bool follow = starts_with(real, "/usr/") && !starts_with(real, "/usr/pkg/") &&
+		              (t = read_link(rf)) != NULL;
+		free(rf);
+		if (!follow)
+			break;
+		char *d = dir_name(real), *joined = t[0] == '/' ? xstrdup(t) : xasprintf("%s/%s", d, t);
+		free(real);
+		real = clean_path(joined);
+		free(joined); free(d); free(t);
+	}
+	char *rr = xasprintf("%s%s", ROOT, real);
+	if (starts_with(real, "/usr/pkg/")) {
+		const char *s = real + strlen("/usr/pkg/");
+		char *n = xasprintf("%.*s", (int)strcspn(s, "/"), s);
+		if (!(own && !strcmp(own->name, n)) && !inv_get(n))
+			flag("%s -> %s (package not in inventory)", p, real);
+		free(n);
+	}
+	/* a link that leads nowhere in Alpine's own package (icon sizes, dictionaries) is no damage */
+	if (!root_exists(real) && !(starts_with(p, "/usr/lib/alpine/") && is_link(rr)))
+		flag("%s -> %s (broken link)", p, real);
+	free(rr);
+	free(real);
+}
+
+static void audit_usr(void)
+{
+	struct strv usr = { 0 };
+	char *u = xasprintf("%s/usr", ROOT);
+	walk(u, PKGROOT, &usr, false);
+	sv_sort(&usr);
+	free(u);
 	for (size_t i = 0; i < usr.n; i++) {
 		const char *p = usr.v[i];
-		char *full = xasprintf("%s%s", ROOT, p);
 		/* mandoc's index of the manual pages, made by makewhatis after every change */
-		if (sv_has(&ign, p) || !strcmp(p, "/usr/share/man/mandoc.db")) {
-			free(full);
+		if (sv_has(&ignored, p) || !strcmp(p, "/usr/share/man/mandoc.db"))
 			continue;
-		}
+		char *full = xasprintf("%s%s", ROOT, p);
 		if (is_link(full)) {
-			/* a package's link must point at that package's own file */
-			const char *own = map_get(&owner, p + 1);
-			if (own && !matches_any(p + 1, map_get(&copypat, own))) {
-				char *want = xasprintf("/usr/pkg/%s/%s/%s", own, map_get(&folder, own), p + 5);
-				char *t = read_link(full);
-				if (t && strcmp(t, want))
-					flag("%s -> %s (%s installs a link to %s)", p, t, own, want);
-				free(t);
-				free(want);
-			}
-			/* follow links that stay in /usr (outside /usr/pkg), max 8 hops */
-			char *real = xstrdup(p);
-			for (int hop = 0; hop < 8; hop++) {
-				char *rf = xasprintf("%s%s", ROOT, real), *t;
-				bool follow = starts_with(real, "/usr/") && !starts_with(real, "/usr/pkg/") &&
-				              (t = read_link(rf)) != NULL;
-				free(rf);
-				if (!follow)
-					break;
-				char *d = dir_name(real), *joined = t[0] == '/' ? xstrdup(t) : xasprintf("%s/%s", d, t);
-				free(real);
-				real = clean_path(joined);
-				free(joined); free(d); free(t);
-			}
-			char *rr = xasprintf("%s%s", ROOT, real);
-			if (starts_with(real, "/usr/pkg/")) {
-				const char *s = real + strlen("/usr/pkg/");
-				char *n = xstrdup(s);
-				n[strcspn(n, "/")] = '\0';
-				if (!map_get(&folder, n))
-					flag("%s -> %s (package not in inventory)", p, real);
-				free(n);
-			}
-			/* a link that leads nowhere in Alpine's own package (icon sizes, dictionaries) is no damage */
-			if (!root_exists(real) && !(starts_with(p, "/usr/lib/alpine/") && is_link(rr)))
-				flag("%s -> %s (broken link)", p, real);
-			free(rr);
-			free(real);
+			audit_link(p, full);
 		} else {
-			const char *n = map_get(&owner, p + 1);
-			if (!n)
+			const struct inv_ent *own = map_get(&owner, p + 1);
+			if (!own)
 				flag("%s: not managed by any package", p);
-			else if (!matches_any(p + 1, map_get(&copypat, n)))
-				flag("%s: real file where %s installs a link (replaced?)", p, n);
+			else if (!is_copied(own, p + 1))
+				flag("%s: real file where %s installs a link (replaced?)", p, own->name);
 		}
 		free(full);
 	}
-
+	sv_free(&usr);
 	/* the other way round: what a package has in /usr is there (a folder that is one link: that link) */
 	for (size_t i = 0; i < inv_count(); i++) {
 		const struct inv_ent *e = inv_at(i);
-		char *meta = xasprintf("%s/%s/%s/.meta", PKGROOT, e->name, e->folder);
-		char *ff = xasprintf("%s/FILES", meta), *lp = xasprintf("%s/LAYOUT", meta), *layout = read_file(lp);
-		char *globs = layout ? meta_field(layout, "link_dirs") : NULL, *last = NULL;
+		char *dirs = pkg_layout(e, "link_dirs"), *last = NULL;
 		struct strv files = { 0 };
-		read_lines(ff, &files);
+		pkg_files(e, &files);
 		for (size_t j = 0; j < files.n; j++) {
 			if (!starts_with(files.v[j], "usr/"))
 				continue;
-			char *top = globs && *globs ? link_dir_top(files.v[j], globs) : NULL;
+			char *top = *dirs ? link_dir_top(files.v[j], dirs) : NULL;
 			char *p = xasprintf("/%s", top ? top : files.v[j]), *full = xasprintf("%s%s", ROOT, p);
-			if (!(last && !strcmp(last, p)) && !exists(full) && !is_link(full) && !sv_has(&ign, p))
+			if (!(last && !strcmp(last, p)) && !exists(full) && !is_link(full) && !sv_has(&ignored, p))
 				flag("%s: missing (it belongs to %s; smoke add %s puts it back)", p, e->name, e->name);
 			free(last);
 			last = p;
 			free(top); free(full);
 		}
 		sv_free(&files);
-		free(last); free(meta); free(ff); free(lp); free(layout); free(globs);
+		free(last); free(dirs);
 	}
+}
 
-	puts("-- libraries");
-	audit_libraries(NULL);
-
-	puts("-- /etc (changed configuration, for information)");
+static void audit_etc(void)
+{
 	for (size_t i = 0; i < inv_count(); i++) {
 		const struct inv_ent *e = inv_at(i);
-		char *base = xasprintf("%s/%s/%s/.meta/root", PKGROOT, e->name, e->folder);
-		char *etc = xasprintf("%s/etc", base);
 		struct strv files = { 0 };
-		if (is_real_dir(etc)) {
-			walk(etc, NULL, &files, true);
-			sv_sort(&files);
-			for (size_t j = 0; j < files.n; j++) {
-				/* walk() strips $ROOT; the part after .meta/root is the live path */
-				char *pf = xasprintf("%s%s", ROOT, files.v[j]);
-				const char *rel = strstr(pf, "/.meta/root/") + strlen("/.meta/root/");
-				char *live = xasprintf("%s/%s", ROOT, rel);
+		pkg_files(e, &files);
+		for (size_t j = 0; j < files.n; j++) {
+			const char *rel = files.v[j];
+			char *in = xasprintf("/.meta/root/%s", rel), *kept = pkg_path(e, in), *live = xasprintf("%s/%s", ROOT, rel);
+			if (starts_with(rel, "etc/") && is_file(kept) && !is_link(kept)) {
 				if (!exists(live))
 					printf("  /%s (%s): missing\n", rel, e->name);
-				else if (!same_content(pf, live))
+				else if (!same_content(kept, live))
 					printf("  /%s (%s): changed\n", rel, e->name);
-				free(live); free(pf);
 			}
+			free(in); free(kept); free(live);
 		}
 		sv_free(&files);
-		free(etc); free(base);
 	}
+}
 
+int audit(bool quick)
+{
+	problems = 0;
+	printf("smoke audit%s\n", quick ? " (quick: package checksums skipped)" : "");
+	puts("-- inventory");
+	if (!exists(INV)) {
+		puts("  no inventory at /usr/pkg/INVENTORY");
+		return 1;
+	}
+	if (!inv_sealed())
+		flag("INVENTORY was changed outside smoke (checksum mismatch; smoke seal shows the change and accepts it)");
+	if (pending_show())
+		flag("a change to the system did not finish");
+	char *f = xasprintf("%s/etc/smoke/audit.ignore", ROOT);
+	read_lines(f, &ignored);   /* "# ..." is no path */
+	free(f);
+	copied = xmalloc((inv_count() + 1) * sizeof(*copied));
+
+	puts("-- package folders");
+	audit_strays();
+	audit_packages(quick);
+	puts("-- /usr");
+	audit_usr();
+	puts("-- libraries");
+	audit_libraries(NULL);
+	puts("-- /etc (changed configuration, for information)");
+	audit_etc();
 	puts("-- orphans");
 	for (size_t i = 0; i < inv_count(); i++) {
 		struct strv users = { 0 };
@@ -681,9 +646,11 @@ int audit(bool quick)
 		sv_free(&users);
 	}
 
-	sv_free(&ign); sv_free(&usr);
-	map_free(&owner); map_free(&copypat); map_free(&folder);
-	free(ignf);
+	for (size_t i = 0; i < inv_count(); i++)
+		free(copied[i]);
+	free(copied);
+	sv_free(&ignored);
+	map_free(&owner);
 	if (problems == 0) {
 		puts("audit: clean");
 		return 0;

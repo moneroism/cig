@@ -112,6 +112,15 @@ void sv_free(struct strv *s)
 	s->n = s->cap = 0;
 }
 
+/* all of them, with sep between two (malloc) */
+char *sv_join(const struct strv *s, const char *sep)
+{
+	char *out = xstrdup("");
+	for (size_t i = 0; i < s->n; i++)
+		xappend(&out, "%s%s", i ? sep : "", s->v[i]);
+	return out;
+}
+
 bool sv_has(const struct strv *s, const char *str)
 {
 	for (size_t i = 0; i < s->n; i++)

@@ -73,7 +73,7 @@ bool takes_over(const char *a, const struct strv *files, const char *b, const ch
 
 static char *installed_files(const struct inv_ent *e)
 {
-	char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder), *text = read_file(f);
+	char *f = pkg_path(e, "/.meta/FILES"), *text = read_file(f);
 	free(f);
 	return text;
 }
@@ -142,12 +142,10 @@ void take_over(const char *name)
 		if (!starts_with(e->name, "alpine-") || starts_with(e->name, "alpine-app-"))
 			continue;
 		struct strv files = { 0 };
-		char *f = xasprintf("%s/%s/%s/.meta/FILES", PKGROOT, e->name, e->folder);
-		read_lines(f, &files);
+		pkg_files(e, &files);
 		if (takes_over(e->name, &files, name, text))
 			sv_push(&gone, e->name);
 		sv_free(&files);
-		free(f);
 	}
 	free(text);
 	for (size_t i = 0; i < gone.n; i++) {

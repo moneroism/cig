@@ -196,6 +196,26 @@ const struct inv_ent *inv_get(const char *name)
 	return NULL;
 }
 
+char *pkg_path(const struct inv_ent *e, const char *rel)
+{
+	return xasprintf("%s/%s/%s%s", PKGROOT, e->name, e->folder, rel);
+}
+
+void pkg_files(const struct inv_ent *e, struct strv *out)
+{
+	char *p = pkg_path(e, "/.meta/FILES");
+	read_lines(p, out);
+	free(p);
+}
+
+char *pkg_layout(const struct inv_ent *e, const char *key)
+{
+	char *p = pkg_path(e, "/.meta/LAYOUT"), *text = read_file(p), *v = text ? meta_field(text, key) : NULL;
+	free(p);
+	free(text);
+	return v ? v : xstrdup("");
+}
+
 /* rewrite: header lines first, then the package lines sorted as `sort` would (C locale) */
 static void save(const char *skip, const char *extra)
 {

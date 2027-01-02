@@ -239,10 +239,10 @@ int ima_cmd_sign(int n, char **args)
 		inv_init();
 		for (size_t i = 0; i < inv_count(); i++) {
 			const struct inv_ent *e = inv_at(i);
-			char *D = xasprintf("%s/%s/%s", PKGROOT, e->name, e->folder), *fl = xasprintf("%s/.meta/FILES", D);
+			char *D = pkg_path(e, "");
 			struct strv files = { 0 };
 			count += ima_sign_tree(D);
-			read_lines(fl, &files);
+			pkg_files(e, &files);
 			for (size_t j = 0; j < files.n; j++) {   /* a real file where the package's file is: a copy */
 				char *p = xasprintf("%s/%s", ROOT, files.v[j]);
 				if (ima_wants(p)) {
@@ -253,7 +253,6 @@ int ima_cmd_sign(int n, char **args)
 			}
 			sv_free(&files);
 			free(D);
-			free(fl);
 		}
 		info("Layer 3: %zu files signed", count);
 		return 0;
