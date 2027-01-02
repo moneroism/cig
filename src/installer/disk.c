@@ -120,6 +120,11 @@ void layout_copy(struct layout *dst, const struct layout *src)
 		dst->orig[i].line = src->orig[i].line ? xstrdup(src->orig[i].line) : NULL;
 }
 
+const char *kind_name(enum kind k)
+{
+	return k == K_ESP ? "esp" : k == K_LINUX ? "linux" : k == K_SWAP ? "swap" : "other";
+}
+
 static const char *default_mkfs(enum kind k)
 {
 	return k == K_ESP ? "vfat" : k == K_SWAP ? "swap" : FS_LINUX[0];
@@ -354,21 +359,28 @@ static uint64_t align_up(const struct layout *l, uint64_t s)
 	return (s + l->align - 1) / l->align * l->align;
 }
 
-/* the free space between the partitions that stay: gs[i] to ge[i]; returns how many */
-static int gaps(const struct layout *l, uint64_t gs[MAX_PARTS + 1], uint64_t ge[MAX_PARTS + 1])
+/* these partitions (their places in l->p) in the order of key */
+static void sort_by(int order[], int n, const uint64_t key[])
 {
-	int ng = 0, order[MAX_PARTS], nk = 0;
-	/* kept partitions, sorted by start */
-	for (int i = 0; i < l->n; i++)
-		if (!l->p[i].isnew)
-			order[nk++] = i;
-	for (int a = 1; a < nk; a++)
-		for (int b = a; b > 0 && l->p[order[b]].start < l->p[order[b - 1]].start; b--) {
+	for (int a = 1; a < n; a++)
+		for (int b = a; b > 0 && key[order[b]] < key[order[b - 1]]; b--) {
 			int t = order[b];
 			order[b] = order[b - 1];
 			order[b - 1] = t;
 		}
-	uint64_t s = l->first;   /* free gaps between the kept partitions */
+}
+
+/* the free space between the partitions that stay: gs[i] to ge[i]; returns how many */
+static int gaps(const struct layout *l, uint64_t gs[MAX_PARTS + 1], uint64_t ge[MAX_PARTS + 1])
+{
+	int ng = 0, order[MAX_PARTS], nk = 0;
+	uint64_t s = l->first, start[MAX_PARTS] = { 0 };
+	for (int i = 0; i < l->n; i++) {
+		start[i] = l->p[i].start;
+		if (!l->p[i].isnew)
+			order[nk++] = i;
+	}
+	sort_by(order, nk, start);
 	for (int j = 0; j < nk; j++) {
 		const struct part *k = &l->p[order[j]];
 		if (k->start > s) {
@@ -385,16 +397,26 @@ static int gaps(const struct layout *l, uint64_t gs[MAX_PARTS + 1], uint64_t ge[
 	return ng;
 }
 
-uint64_t layout_gap(const struct layout *l)
+/* the gap with the most room for a partition, -1: none has any */
+static int largest(const struct layout *l, const uint64_t gs[], const uint64_t ge[], int ng, uint64_t *size)
 {
-	uint64_t gs[MAX_PARTS + 1], ge[MAX_PARTS + 1], best = 0;
-	int ng = gaps(l, gs, ge);
+	int best = -1;
+	*size = 0;
 	for (int j = 0; j < ng; j++) {
 		uint64_t s = align_up(l, gs[j]), n = s <= ge[j] ? (ge[j] - s + 1) / l->align * l->align : 0;
-		if (n > best)
-			best = n;
+		if (n > *size) {
+			*size = n;
+			best = j;
+		}
 	}
 	return best;
+}
+
+uint64_t layout_gap(const struct layout *l)
+{
+	uint64_t gs[MAX_PARTS + 1], ge[MAX_PARTS + 1], size;
+	largest(l, gs, ge, gaps(l, gs, ge), &size);
+	return size;
 }
 
 static char place_err[160];
@@ -413,13 +435,9 @@ static void size_name(char *out, size_t n, uint64_t bytes)
 static const char *no_room(const struct layout *l, int i, const uint64_t *gs, const uint64_t *ge, int ng)
 {
 	const struct part *p = &l->p[i];
-	uint64_t best = 0;
+	uint64_t best;
 	char want[32], have[32];
-	for (int j = 0; j < ng; j++) {
-		uint64_t s = align_up(l, gs[j]);
-		if (s <= ge[j] && ge[j] - s + 1 > best)
-			best = ge[j] - s + 1;
-	}
+	largest(l, gs, ge, ng, &best);
 	size_name(want, sizeof(want), p->size * l->sect);
 	size_name(have, sizeof(have), best * l->sect);
 	snprintf(place_err, sizeof(place_err), "not enough free space for partition %d (%s%s%s); the largest free space is %s",
@@ -466,21 +484,11 @@ const char *layout_place(struct layout *l)
 		struct part *p = &l->p[i];
 		if (!p->isnew || p->size)
 			continue;
-		int bi = -1;
-		uint64_t best = 0;
-		for (int j = 0; j < ng; j++) {
-			s = align_up(l, gs[j]);
-			uint64_t n = s <= ge[j] ? (ge[j] - s + 1) / l->align * l->align : 0;
-			if (n > best) {
-				best = n;
-				bi = j;
-			}
-		}
+		int bi = largest(l, gs, ge, ng, &p->psize);
 		if (bi < 0)
 			return no_room(l, i, gs, ge, ng);
 		p->pstart = align_up(l, gs[bi]);
-		p->psize = best;
-		gs[bi] = p->pstart + best;
+		gs[bi] = p->pstart + p->psize;
 	}
 	for (int j = 0; j < ng; j++) {
 		s = align_up(l, gs[j]);
@@ -489,15 +497,13 @@ const char *layout_place(struct layout *l)
 	}
 	/* new partitions get the lowest free numbers, in the order they lie on the disk */
 	int nn = 0, news[MAX_PARTS];
-	for (int i = 0; i < l->n; i++)
+	uint64_t start[MAX_PARTS] = { 0 };
+	for (int i = 0; i < l->n; i++) {
+		start[i] = l->p[i].pstart;
 		if (l->p[i].isnew)
 			news[nn++] = i;
-	for (int a = 1; a < nn; a++)
-		for (int b = a; b > 0 && l->p[news[b]].pstart < l->p[news[b - 1]].pstart; b--) {
-			int t = news[b];
-			news[b] = news[b - 1];
-			news[b - 1] = t;
-		}
+	}
+	sort_by(news, nn, start);
 	for (int j = 0; j < nn; j++) {
 		int num = 1;
 		while (used[num])
@@ -557,11 +563,10 @@ char *layout_check(struct layout *l)
 	for (int i = 0; i < l->n; i++) {
 		const struct part *p = &l->p[i];
 		const char *m = p->mount, *fs = eff_fs(p);
-		static const char *kinds[] = { "esp", "linux", "swap", "other" };
 		bool ok = !*m || (!strcmp(m, "/") && p->kind == K_LINUX) || ((!strcmp(m, "/home") || mount_ok(m)) && p->kind == K_LINUX) ||
 		          (!strcmp(m, "/boot") && p->kind == K_ESP) || (!strcmp(m, "swap") && p->kind == K_SWAP);
 		if (!ok)
-			xappend(&err, "partition %d: a %s partition can't be %s\n", i + 1, kinds[p->kind], m);
+			xappend(&err, "partition %d: a %s partition can't be %s\n", i + 1, kind_name(p->kind), m);
 		if (!strcmp(m, "/")) {
 			nroot++;
 			if (!p->format)
@@ -608,15 +613,13 @@ char *table_script(const struct layout *l)
 {
 	char *out = NULL, dev[96];
 	int order[MAX_PARTS];
+	uint64_t num[MAX_PARTS] = { 0 };
 	xappend(&out, "%s", l->wipe ? "label: gpt\nunit: sectors\n" : (l->header ? l->header : ""));
-	for (int i = 0; i < l->n; i++)
+	for (int i = 0; i < l->n; i++) {
 		order[i] = i;
-	for (int a = 1; a < l->n; a++)
-		for (int b = a; b > 0 && l->p[order[b]].num < l->p[order[b - 1]].num; b--) {
-			int t = order[b];
-			order[b] = order[b - 1];
-			order[b - 1] = t;
-		}
+		num[i] = (uint64_t)l->p[i].num;
+	}
+	sort_by(order, l->n, num);
 	for (int j = 0; j < l->n; j++) {
 		const struct part *p = &l->p[order[j]];
 		const char *name = part_name(l, order[j]);

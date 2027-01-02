@@ -230,43 +230,31 @@ void recipe_value(const char *text, const char *key, char *out, size_t n)
 	}
 }
 
+bool listed(const char *list, const char *line)
+{
+	char *needle = xasprintf("\n%s\n", line);
+	bool yes = strstr(list, needle) != NULL;
+	free(needle);
+	return yes;
+}
+
 /* the named packages (space-separated) and every runtime dependency their recipes name, as a
  * "\n"-separated list starting with "\n" */
 char *pkg_closure(const char *share, const char *names)
 {
-	char *todo = xasprintf("\n%s", names), *done = xstrdup("\n");
-	for (char *c = todo; *c; c++)
-		if (*c == ' ')
-			*c = '\n';
-	char *t = xasprintf("%s\n", todo);
-	free(todo);
-	todo = t;
-	for (char *p = todo + 1; *p;) {
-		size_t l = strcspn(p, "\n");
-		char *name = xasprintf("%.*s", (int)l, p), *needle = xasprintf("\n%s\n", name);
-		p += l + (p[l] == '\n');
-		if (!l || strstr(done, needle)) {
-			free(name);
-			free(needle);
-			continue;
-		}
-		free(needle);
-		t = xasprintf("%s%s\n", done, name);
-		free(done);
-		done = t;
-		char *rp = xasprintf("%s/packages/%s/recipe", share, name), *text = read_text(rp), dep[1024];
-		free(rp);
-		if (text) {
-			recipe_value(text, "depends", dep, sizeof(dep));
-			char *sv = NULL;
-			for (char *w = strtok_r(dep, " \t", &sv); w; w = strtok_r(NULL, " \t", &sv)) {
-				size_t off = (size_t)(p - todo);   /* todo moves when it grows */
-				t = xasprintf("%s%s\n", todo, w);
-				free(todo);
-				todo = t;
-				p = todo + off;
+	char *todo = xstrdup(names), *done = xstrdup("\n");
+	for (size_t at = 0, l; todo[at]; at += l + (todo[at + l] != '\0')) {
+		l = strcspn(todo + at, " \t\n");
+		char *name = xasprintf("%.*s", (int)l, todo + at);
+		if (l && !listed(done, name)) {
+			xappend(&done, "%s\n", name);
+			char *rp = xasprintf("%s/packages/%s/recipe", share, name), *text = read_text(rp), dep[1024];
+			free(rp);
+			if (text) {
+				recipe_value(text, "depends", dep, sizeof(dep));
+				xappend(&todo, " %s", dep);
+				free(text);
 			}
-			free(text);
 		}
 		free(name);
 	}
@@ -279,25 +267,25 @@ char *pkg_closure(const char *share, const char *names)
 long pkg_size(const char *list, int *unknown)
 {
 	char *path = xasprintf("%s/pkgs/sizes", getenv("CIG_VAR") ? getenv("CIG_VAR") : "/var/cig");
-	char *sizes = read_text(path);
+	char *sizes = read_text(path), *hay = xasprintf("\n%s", sizes ? sizes : "");
 	free(path);
+	free(sizes);
 	long kib = 0;
 	*unknown = 0;
 	for (const char *p = list + (*list == '\n'); *p;) {
 		size_t l = strcspn(p, "\n");
 		if (l) {
-			char *needle = xasprintf("\n%.*s ", (int)l, p), *hay = sizes ? xasprintf("\n%s", sizes) : NULL;
-			const char *hit = hay ? strstr(hay, needle) : NULL;
+			char *needle = xasprintf("\n%.*s ", (int)l, p);
+			const char *hit = strstr(hay, needle);
 			if (hit)
 				kib += atol(hit + strlen(needle));
 			else
 				(*unknown)++;
 			free(needle);
-			free(hay);
 		}
 		p += l + (p[l] == '\n');
 	}
-	free(sizes);
+	free(hay);
 	return kib;
 }
 
@@ -352,9 +340,7 @@ int load_components(const char *share, struct comp **out, char **base)
 		recipe_value(text, "group", g, sizeof(g));
 		recipe_value(text, "default", def, sizeof(def));
 		if (!strcmp(g, "base")) {
-			char *nb = xasprintf("%s%s%s", b, *b ? " " : "", e->d_name);
-			free(b);
-			b = nb;
+			xappend(&b, "%s%s", *b ? " " : "", e->d_name);
 		} else if (*g) {
 			if (n == cap) {
 				cap = cap ? cap * 2 : 32;
@@ -411,22 +397,17 @@ int load_components(const char *share, struct comp **out, char **base)
 	for (int i = 0; i < n; i++) {
 		char *cl = pkg_closure(share, c[i].name), *add = xstrdup("\n");
 		c[i].needs = xmalloc((size_t)n * sizeof(bool));
-		for (int j = 0; j < n; j++) {
-			char *needle = xasprintf("\n%s\n", c[j].name);
-			c[i].needs[j] = j != i && strstr(cl, needle);
-			free(needle);
-		}
+		for (int j = 0; j < n; j++)
+			c[i].needs[j] = j != i && listed(cl, c[j].name);
 		int count = 0, unknown;
 		for (char *p = cl + 1; *p;) {
 			size_t l = strcspn(p, "\n");
-			char *needle = xasprintf("\n%.*s\n", (int)l, p);
-			if (!strstr(bl, needle)) {
-				char *t = xasprintf("%s%.*s\n", add, (int)l, p);
-				free(add);
-				add = t;
+			char *name = xasprintf("%.*s", (int)l, p);
+			if (!listed(bl, name)) {
+				xappend(&add, "%s\n", name);
 				count++;
 			}
-			free(needle);
+			free(name);
 			p += l + (p[l] == '\n');
 		}
 		long kib = pkg_size(add, &unknown);
@@ -470,11 +451,8 @@ static char *module_firmware(const char *ko)
 		if ((i == 0 || buf[i - 1] == '\0') && !memcmp(buf + i, "firmware=", 9)) {
 			const char *fw = buf + i + 9;
 			if (strncmp(fw, "intel-ucode/", 12) && strncmp(fw, "amd-ucode/", 10) && *fw &&
-			    !word_in(out, fw)) {   /* never CPU microcode */
-				char *n = xasprintf("%s%s%s", out, *out ? " " : "", fw);
-				free(out);
-				out = n;
-			}
+			    !word_in(out, fw))   /* never CPU microcode */
+				xappend(&out, "%s%s", *out ? " " : "", fw);
 		}
 	}
 	free(buf);
@@ -548,11 +526,8 @@ char *wired_interfaces(const char *sysnet)
 		char *dev = xasprintf("%s/%s/device", sysnet, e[i]->d_name);
 		char *phy = xasprintf("%s/%s/phy80211", sysnet, e[i]->d_name);
 		char *tp = xasprintf("%s/%s/type", sysnet, e[i]->d_name), *type = read_text(tp);
-		if (e[i]->d_name[0] != '.' && file_exists(dev) && !file_exists(phy) && type && atoi(type) == 1) {
-			char *t = xasprintf("%s %s", out, e[i]->d_name);
-			free(out);
-			out = t;
-		}
+		if (e[i]->d_name[0] != '.' && file_exists(dev) && !file_exists(phy) && type && atoi(type) == 1)
+			xappend(&out, " %s", e[i]->d_name);
 		free(type);
 		free(tp);
 		free(phy);

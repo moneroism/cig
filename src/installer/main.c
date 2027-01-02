@@ -284,19 +284,26 @@ bool comp_in(const struct state *s, int i)
 	return in;
 }
 
-bool comp_on(const struct state *s, const char *name)
+/* the component of this name, NULL: the installer offers none */
+static struct comp *comp_named(const struct state *s, const char *name)
 {
 	for (int i = 0; i < s->ncomp; i++)
 		if (!strcmp(s->comps[i].name, name))
-			return comp_in(s, i);
-	return false;
+			return &s->comps[i];
+	return NULL;
+}
+
+bool comp_on(const struct state *s, const char *name)
+{
+	const struct comp *c = comp_named(s, name);
+	return c && comp_in(s, (int)(c - s->comps));
 }
 
 void comp_set(struct state *s, const char *name, bool on)
 {
-	for (int i = 0; i < s->ncomp; i++)
-		if (!strcmp(s->comps[i].name, name))
-			s->comps[i].on = on;
+	struct comp *c = comp_named(s, name);
+	if (c)
+		c->on = on;
 }
 
 const struct comp *session_comp(const struct state *s)
@@ -315,6 +322,11 @@ const struct comp *session_comp(const struct state *s)
 				first = &s->comps[i];
 		}
 	return first;
+}
+
+static const char *on_off(bool on)
+{
+	return on ? "on" : "off";
 }
 
 const char *dns_value(const struct state *s)
@@ -576,9 +588,7 @@ static char *selected(const struct state *s)
 	char *out = xstrdup("");
 	for (int i = 0; i < s->ncomp; i++)
 		if (comp_in(s, i)) {
-			char *t = xasprintf("%s %s", out, s->comps[i].name);
-			free(out);
-			out = t;
+			xappend(&out, " %s", s->comps[i].name);
 			n++;
 		}
 	/* the count and size first: a long list is cut at the screen's edge. The size: everything
@@ -595,9 +605,7 @@ static char *selected(const struct state *s)
 	bool graphical = false;
 	for (int i = 0; i < s->ncomp; i++)
 		if (s->comps[i].on && *s->comps[i].set) {
-			char *more = xasprintf("%s and %s", set, s->comps[i].name);
-			free(set);
-			set = more;
+			xappend(&set, " and %s", s->comps[i].name);
 			graphical |= comp_login(&s->comps[i]);
 		}
 	const char *login = graphical ? "graphical" : ses ? ses->name : "console";
@@ -626,11 +634,8 @@ static char *disk_value(struct state *s)
 		if (!*p->mount && !p->isnew)
 			continue;
 		char *sz = size_h((unsigned long long)p->psize * s->lay.sect);
-		char *n = xasprintf("%s%s %s %s, ", out, *p->mount ? p->mount : "unused", sz,
-		                    p->isnew ? "new" : p->format ? "format" : "keep");
-		free(out);
+		xappend(&out, "%s %s %s, ", *p->mount ? p->mount : "unused", sz, p->isnew ? "new" : p->format ? "format" : "keep");
 		free(sz);
-		out = n;
 	}
 	if (s->swap_file)
 		xappend(&out, "swap file %uG, ", s->swap_g);
@@ -910,17 +915,23 @@ static _Noreturn void bad_answer(const char *path, int line, const char *msg)
 
 static bool menu_said;   /* the answers name the boot menu's component (limine) */
 
-static bool yes_no(const char *v, const char *path, int line)
+/* which of these words the value is; msg: it is none of them */
+static int one_of(const char *v, const char *path, int line, const char *msg, const char *const words[])
 {
-	if (!strcmp(v, "yes"))
-		return true;
-	if (!strcmp(v, "no"))
-		return false;
-	bad_answer(path, line, "yes or no");
+	for (int i = 0; words[i]; i++)
+		if (!strcmp(v, words[i]))
+			return i;
+	bad_answer(path, line, msg);
 }
+#define ONE_OF(msg, ...) one_of(v, path, ln, msg, (const char *const[]){ __VA_ARGS__, NULL })
 
 static void read_answers(struct state *s, const char *path)
 {
+	const struct { const char *key; bool *set; } yes_no[] = {
+		{ "swap_file", &s->swap_file }, { "home", &s->sep_home }, { "wifi_hidden", &s->hidden },
+		{ "compile", &s->compile_pkgs }, { "noexec", &s->noexec }, { "readonly", &s->readonly },
+		{ "listed_services", &s->listed_services }, { "lock_modules", &s->lock_modules },
+		{ "rollback", &s->rollback }, { "layer3", &s->layer3 } };
 	struct stat st;
 	bool there = stat(path, &st) == 0;
 	char *text = there && !S_ISDIR(st.st_mode) ? read_text(path) : NULL, erase[64] = "", *seen = xstrdup("\n");
@@ -966,26 +977,23 @@ static void read_answers(struct state *s, const char *path)
 			v[--vn] = '\0';
 		/* two lines for one answer: a mistake, and the wrong one could count */
 		if (strcmp(k, "components") && strcmp(k, "start")) {
-			char *key = xasprintf("\n%s\n", k), *t = xasprintf("%s%s\n", seen, k);
-			if (strstr(seen, key))
+			if (listed(seen, k))
 				bad_answer(path, ln, "this key is given twice");
-			free(key);
-			free(seen);
-			seen = t;
+			xappend(&seen, "%s\n", k);
 		}
-		if (!strcmp(k, "disk") || !strcmp(k, "erase")) {
+		bool *set = NULL;
+		for (size_t i = 0; i < sizeof(yes_no) / sizeof(*yes_no) && !set; i++)
+			set = strcmp(k, yes_no[i].key) ? NULL : yes_no[i].set;
+		if (set) {
+			*set = !ONE_OF("yes or no", "yes", "no");
+		} else if (!strcmp(k, "disk") || !strcmp(k, "erase")) {
 			if (!*v || strchr(v, '/') || vn >= sizeof(s->disk))
 				bad_answer(path, ln, "a disk name as in /sys/block, e.g. sda");
 			snprintf(!strcmp(k, "disk") ? s->disk : erase, sizeof(erase), "%s", v);
-		} else if (!strcmp(k, "layout") || !strcmp(k, "boot_default")) {
-			bool lay = *k == 'l', second = !strcmp(v, lay ? "alongside" : "other");
-			if (!second && strcmp(v, lay ? "erase" : "cig"))
-				bad_answer(path, ln, lay ? "layout: erase or alongside" : "boot_default: cig or other");
-			*(lay ? &s->alongside : &s->boot_last) = second;
-		} else if (!strcmp(k, "swap_file")) {
-			s->swap_file = yes_no(v, path, ln);
-		} else if (!strcmp(k, "home")) {
-			s->sep_home = yes_no(v, path, ln);
+		} else if (!strcmp(k, "layout")) {
+			s->alongside = ONE_OF("layout: erase or alongside", "erase", "alongside");
+		} else if (!strcmp(k, "boot_default")) {
+			s->boot_last = ONE_OF("boot_default: cig or other", "cig", "other");
 		} else if (!strcmp(k, "root_size") || !strcmp(k, "swap")) {
 			if (!parse_g(v, !strcmp(k, "swap") ? &s->swap_g : &s->root_g))
 				bad_answer(path, ln, "a whole number of G (GiB)");
@@ -1014,12 +1022,10 @@ static void read_answers(struct state *s, const char *path)
 		} else if (!strcmp(k, "components")) {
 			char *w2 = NULL;
 			for (char *w = strtok_r(v, " \t", &w2); w; w = strtok_r(NULL, " \t", &w2)) {
-				int i = 0;
-				while (i < s->ncomp && strcmp(s->comps[i].name, w + 1))
-					i++;
-				if ((*w != '+' && *w != '-') || i == s->ncomp)
+				struct comp *c = *w == '+' || *w == '-' ? comp_named(s, w + 1) : NULL;
+				if (!c)
 					bad_answer(path, ln, "components: +name or -name of a component the installer offers");
-				s->comps[i].on = *w == '+';
+				c->on = *w == '+';
 				menu_said |= !strcmp(w + 1, "limine");
 			}
 		} else if (!strcmp(k, "session")) {
@@ -1031,33 +1037,26 @@ static void read_answers(struct state *s, const char *path)
 			for (char *w = strtok_r(v, " \t", &w2); w; w = strtok_r(NULL, " \t", &w2)) {
 				if (!alpine_name_ok(w))
 					bad_answer(path, ln, "alpine: names of Alpine packages");
-				char *t = xasprintf("%s %s", list, w);
-				free(list);
-				list = t;
+				xappend(&list, " %s", w);
 			}
 			free(s->alpine);
 			s->alpine = list;
 		} else if (!strcmp(k, "start")) {
 			char *w2 = NULL;
 			for (char *w = strtok_r(v, " \t", &w2); w; w = strtok_r(NULL, " \t", &w2)) {
-				int i = 0;
-				while (i < s->ncomp && (strcmp(s->comps[i].name, w) || !s->comps[i].ask_start))
-					i++;
-				if (i == s->ncomp)
+				struct comp *c = comp_named(s, w);
+				if (!c || !c->ask_start)
 					bad_answer(path, ln, "start: components that are services not started by themselves");
-				s->comps[i].start = true;
+				c->start = true;
 			}
 		} else if (!strcmp(k, "firmware")) {
-			if (strcmp(v, "detected") && strcmp(v, "none"))
-				bad_answer(path, ln, "firmware: detected or none");
+			bool none = ONE_OF("firmware: detected or none", "detected", "none");
 			for (int i = 0; i < s->ndrv; i++)
-				s->drvs[i].on = s->drvs[i].on && !strcmp(v, "detected");
+				s->drvs[i].on = s->drvs[i].on && !none;
 		} else if (!strcmp(k, "wifi_ssid")) {
 			if (!*v || vn > 32)
 				bad_answer(path, ln, "a network name has 1 to 32 characters");
 			snprintf(s->ssid, sizeof(s->ssid), "%s", v);
-		} else if (!strcmp(k, "wifi_hidden")) {
-			s->hidden = yes_no(v, path, ln);
 		} else if (!strcmp(k, "wifi_psk")) {
 			bool ok = vn >= 8 && vn <= 63;
 			for (size_t i = 0; i < vn && ok; i++)
@@ -1066,40 +1065,15 @@ static void read_answers(struct state *s, const char *path)
 				bad_answer(path, ln, "a WiFi password has 8 to 63 printable ASCII characters");
 			snprintf(s->psk, sizeof(s->psk), "%s", v);
 		} else if (!strcmp(k, "dns")) {
-			if (!strcmp(v, "tls"))
-				s->dns = DNS_TLS;
-			else if (!strcmp(v, "recursive"))
-				s->dns = DNS_RECURSIVE;
-			else if (!strcmp(v, "dhcp"))
-				s->dns = DNS_DHCP;
-			else
-				bad_answer(path, ln, "dns: tls, recursive or dhcp");
-		} else if (!strcmp(k, "compile")) {
-			s->compile_pkgs = yes_no(v, path, ln);
-		} else if (!strcmp(k, "noexec")) {
-			s->noexec = yes_no(v, path, ln);
-		} else if (!strcmp(k, "readonly")) {
-			s->readonly = yes_no(v, path, ln);
-		} else if (!strcmp(k, "listed_services")) {
-			s->listed_services = yes_no(v, path, ln);
-		} else if (!strcmp(k, "lock_modules")) {
-			s->lock_modules = yes_no(v, path, ln);
-		} else if (!strcmp(k, "rollback")) {
-			s->rollback = yes_no(v, path, ln);
-		} else if (!strcmp(k, "layer3")) {
-			s->layer3 = yes_no(v, path, ln);
+			s->dns = (enum dns)ONE_OF("dns: tls, recursive or dhcp", "tls", "recursive", "dhcp");   /* in enum dns' order */
 		} else if (!strcmp(k, "layer3_key")) {
-			s->l3_mode = !strcmp(v, "always") ? 0 : !strcmp(v, "boot") ? 1 : !strcmp(v, "none") ? 2 : -1;
-			if (s->l3_mode < 0)
-				bad_answer(path, ln, "layer3_key: always, boot or none");
+			s->l3_mode = ONE_OF("layer3_key: always, boot or none", "always", "boot", "none");
 		} else if (!strcmp(k, "layer3_passphrase")) {
 			if (!*v || vn >= sizeof(s->l3pass))
 				bad_answer(path, ln, "an empty or too long passphrase");
 			snprintf(s->l3pass, sizeof(s->l3pass), "%s", v);
 		} else if (!strcmp(k, "kernel")) {
-			if (strcmp(v, "local") && strcmp(v, "generic"))
-				bad_answer(path, ln, "kernel: local or generic");
-			s->generic_kernel = !strcmp(v, "generic");
+			s->generic_kernel = ONE_OF("kernel: local or generic", "local", "generic");
 		} else {
 			bad_answer(path, ln, "unknown key");
 		}
@@ -1281,8 +1255,8 @@ static int install_answers(struct state *s, const char *path, bool check)
 	       "libre-meter: %s\n"
 	       "security: Layer 1 %s, Layer 2 %s, Layer 3 %s, module lock %s, read-only /usr %s\nold versions kept at updates (smoke rollback): %s\n",
 	       s->version, s->disk, s->alongside ? "in its free space" : "ERASED", s->host, s->user, s->root_lock ? "locked" : "with password", s->zone, pk, al, lv,
-	       s->noexec ? "on" : "off", s->listed_services ? "on" : "off", s->layer3 ? "on" : "off",
-	       s->lock_modules ? "on" : "off", s->readonly ? "on" : "off", s->rollback ? "yes" : "no");
+	       on_off(s->noexec), on_off(s->listed_services), on_off(s->layer3), on_off(s->lock_modules), on_off(s->readonly),
+	       s->rollback ? "yes" : "no");
 	free(lv);
 	free(al);
 	free(pk);
@@ -1504,11 +1478,8 @@ int main(int argc, char **argv)
 		int wifi = file_exists("/sys/class/net/wlan0");
 		char *pk = selected(&s), *fw = xstrdup("");
 		for (int i = 0; i < s.ndrv; i++)
-			if (s.drvs[i].on) {
-				char *n = xasprintf("%s%s ", fw, s.drvs[i].name);
-				free(fw);
-				fw = n;
-			}
+			if (s.drvs[i].on)
+				xappend(&fw, "%s ", s.drvs[i].name);
 		v[0] = disk_value(&s);
 		v[1] = *s.user ? xasprintf("host %s, user %s, root %s", s.host, s.user, s.root_lock ? "locked" : "with password")
 		               : xstrdup("not set");
@@ -1518,9 +1489,8 @@ int main(int argc, char **argv)
 		v[4] = xasprintf("firmware: %s; WiFi: %s; DNS: %s", *fw ? fw : "none", !s.wifi_card ? "no card found" : *s.ssid ? s.ssid : "not set",
 		                 dns_value(&s));
 		v[5] = xasprintf("Layer 1 (only installed programs run) %s, Layer 2 (only package services start) %s, "
-		                 "Layer 3 (only signed files run) %s, module lock %s, read-only /usr %s", s.noexec ? "on" : "off",
-		                 s.listed_services ? "on" : "off", s.layer3 ? "on" : "off", s.lock_modules ? "on" : "off",
-		                 s.readonly ? "on" : "off");
+		                 "Layer 3 (only signed files run) %s, module lock %s, read-only /usr %s", on_off(s.noexec),
+		                 on_off(s.listed_services), on_off(s.layer3), on_off(s.lock_modules), on_off(s.readonly));
 		v[6] = xasprintf("packages %s, kernel %s%s", s.compile_pkgs ? "compiled here" : "prebuilt",
 		                 s.generic_kernel ? "generic" : "compiled for this machine",
 		                 s.rollback ? ", updates keep the old versions" : "");

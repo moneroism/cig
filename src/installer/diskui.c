@@ -155,11 +155,6 @@ static char *problems(struct state *s)
 	return rc ? xstrdup("sfdisk rejects this table (details in the log)") : NULL;
 }
 
-static const char *kind_name(enum kind k)
-{
-	return k == K_ESP ? "esp" : k == K_LINUX ? "linux" : k == K_SWAP ? "swap" : "other";
-}
-
 static void choose_mount(struct state *s, int i)
 {
 	struct part *p = &s->lay.p[i];

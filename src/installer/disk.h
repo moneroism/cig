@@ -93,6 +93,7 @@ char *layout_bar(const struct layout *l, bool after, int width);
 char *layout_plan(const struct layout *l);
 /* a folder a partition with data may be mounted at, besides / and /home */
 bool mount_ok(const char *path);
+const char *kind_name(enum kind k);   /* esp, linux, swap or other */
 /* what a partition's type says ("Windows data", "Microsoft reserved"), "" for the common ones */
 const char *type_name(const char *type);
 /* GPT name for partition i ("" = leave unchanged) */

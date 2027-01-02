@@ -11,26 +11,14 @@
 #include "sys.h"
 #include "ui.h"
 
-/* "\n" + a word + "\n" in a "\n"-separated list */
-static bool listed(const char *list, const char *w)
-{
-	char *needle = xasprintf("\n%s\n", w);
-	bool r = strstr(list, needle) != NULL;
-	free(needle);
-	return r;
-}
-
 /* the packages to be installed: the base and the chosen components with every runtime
  * dependency, and the kernel */
 static char *closure(const struct state *s)
 {
 	char *names = xasprintf("%s linux", s->base);
 	for (int i = 0; i < s->ncomp; i++)
-		if (s->comps[i].on) {
-			char *n = xasprintf("%s %s", names, s->comps[i].name);
-			free(names);
-			names = n;
-		}
+		if (s->comps[i].on)
+			xappend(&names, " %s", s->comps[i].name);
 	char *c = pkg_closure(s->share, names);
 	free(names);
 	return c;
@@ -143,15 +131,10 @@ void libre_screen(struct state *s)
 		const struct drv *d = &s->drvs[i];
 		if (!d->on || d->loaded <= 0 || d->loaded == d->nreq)
 			continue;
-		char *t = xasprintf("%s  %s: %d of %d files (only those it loaded)\n", trim, d->name, d->loaded, d->nreq);
-		free(trim);
-		trim = t;
+		xappend(&trim, "  %s: %d of %d files (only those it loaded)\n", d->name, d->loaded, d->nreq);
 	}
-	if (*trim) {
-		char *t = xasprintf("%s\nFirmware left out (not needed by this machine):\n%s", r, trim);
-		free(r);
-		r = t;
-	}
+	if (*trim)
+		xappend(&r, "\nFirmware left out (not needed by this machine):\n%s", trim);
 	free(trim);
 	ui_text("Libre-meter", r);
 	free(r);

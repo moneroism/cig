@@ -156,9 +156,7 @@ void probe_esp(const char *dir, struct part *p)
 		} else if (!strcasecmp(name, "cig")) {
 			cig = true;
 		} else if (loaders += has_loader(sub, 2, true), has_loader(sub, 2, false) && ++others <= 4) {
-			char *t = xasprintf("%s%s%s", list, *list ? ", " : "", !strcasecmp(name, "Microsoft") ? "Windows" : name);
-			free(list);
-			list = t;
+			xappend(&list, "%s%s", *list ? ", " : "", !strcasecmp(name, "Microsoft") ? "Windows" : name);
 		}
 		free(sub);
 	}
@@ -255,11 +253,8 @@ char *probe_summary(const struct layout *l)
 	for (int esp = 0; esp < 2; esp++)   /* boot files only when no system was found: it may be encrypted */
 		for (int i = 0; i < l->norig && !(esp && *out); i++) {
 			const struct part *o = &l->orig[i];
-			if (!*o->os || (o->kind == K_ESP) != esp || strstr(out, o->os))
-				continue;
-			char *t = xasprintf("%s%s%s", out, *out ? ", " : "", o->os);
-			free(out);
-			out = t;
+			if (*o->os && (o->kind == K_ESP) == esp && !strstr(out, o->os))
+				xappend(&out, "%s%s", *out ? ", " : "", o->os);
 		}
 	return out;
 }

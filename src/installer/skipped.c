@@ -96,13 +96,9 @@ void skipped_left(struct state *s, enum section sec, bool esc)
 char *skipped_ask(struct state *s, enum section sec)
 {
 	char *out = NULL;
-	for (size_t i = 0; i < N; i++) {
-		if (!is_open(s, i) || checks[i].sec != sec || s->accepted >> i & 1)
-			continue;
-		char *t = xasprintf("%s%s%s\n%s", out ? out : "", out ? "\n\n" : "", checks[i].what, checks[i].then);
-		free(out);
-		out = t;
-	}
+	for (size_t i = 0; i < N; i++)
+		if (is_open(s, i) && checks[i].sec == sec && !(s->accepted >> i & 1))
+			xappend(&out, "%s%s\n%s", out ? "\n\n" : "", checks[i].what, checks[i].then);
 	return out;
 }
 
@@ -116,12 +112,8 @@ void skipped_accept(struct state *s, enum section sec)
 char *skipped_list(struct state *s, const char *prefix)
 {
 	char *out = xstrdup("");
-	for (size_t i = 0; i < N; i++) {
-		if (!is_open(s, i))
-			continue;
-		char *t = xasprintf("%s%s%s %s\n", out, prefix, checks[i].what, checks[i].then);
-		free(out);
-		out = t;
-	}
+	for (size_t i = 0; i < N; i++)
+		if (is_open(s, i))
+			xappend(&out, "%s%s %s\n", prefix, checks[i].what, checks[i].then);
 	return out;
 }

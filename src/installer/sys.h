@@ -54,6 +54,7 @@ int load_components(const char *share, struct comp **out, char **base);
 /* the named packages (space-separated) with every runtime dependency, "\n"-separated starting
  * with "\n"; their installed KiB (*unknown: how many have no recorded size); a size as text
  * (NULL when no size of the n packages is known) */
+bool listed(const char *list, const char *line);   /* in a "\n"-separated list that starts with "\n" */
 char *pkg_closure(const char *share, const char *names);
 long pkg_size(const char *list, int *unknown);
 char *size_text(long kib, int unknown, int n);

@@ -4,10 +4,12 @@
  * and, when asked for, its whole index (fetched and checked by cigbuild alpine --index).
  * Alpine's builds, not compiled here: marked as such everywhere (docs/alpine.md). */
 #include <dirent.h>
+#include <glob.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "../apk/apk.h"
 #include "alpineui.h"
 #include "sys.h"
 #include "ui.h"
@@ -58,13 +60,8 @@ char *alpine_value(const struct state *s)
 /* a part of another package (documentation, headers, ...), or one cig has a recipe for */
 static bool skipped(const struct state *s, const char *name)
 {
-	static const char *const ends[] = { "-doc", "-dev", "-dbg", "-pyc", "-lang", "-openrc", "-completion" };
-	size_t n = strlen(name);
-	for (size_t i = 0; i < sizeof(ends) / sizeof(*ends); i++) {
-		size_t l = strlen(ends[i]);
-		if (n > l && !strcmp(name + n - l, ends[i]))
-			return true;
-	}
+	if (apk_part(name))
+		return true;
 	char *r = xasprintf("%s/packages/%s/recipe", s->share, name);
 	bool cig = file_exists(r);
 	free(r);
@@ -92,11 +89,8 @@ void alpine_choose(struct state *s, const char *name, bool on)
 	} else {
 		list = xstrdup("");
 		for (char *w = strtok_r(old, " ", &save); w; w = strtok_r(NULL, " ", &save))
-			if (strcmp(w, name)) {
-				char *l = xasprintf("%s %s", list, w);
-				free(list);
-				list = l;
-			}
+			if (strcmp(w, name))
+				xappend(&list, " %s", w);
 	}
 	free(old);
 	s->alpine = list;
@@ -133,68 +127,33 @@ static int load_index(const struct state *s, struct program **out)
 {
 	int n = 0, cap = 0;
 	struct program *v = NULL;
-	char *top = xasprintf("%s/alpine", ALPINE_VAR);
-	DIR *b = opendir(top);
-	struct dirent *be, *re;
-	while (b && (be = readdir(b))) {
-		if (be->d_name[0] == '.')
-			continue;
-		char *bd = xasprintf("%s/%s", top, be->d_name);
-		DIR *r = opendir(bd);
-		while (r && (re = readdir(r))) {
-			if (re->d_name[0] == '.')
+	glob_t g;
+	if (glob(ALPINE_VAR "/alpine/*/*/APKINDEX", 0, NULL, &g) != 0)
+		g.gl_pathc = 0;
+	for (size_t i = 0; i < g.gl_pathc; i++) {
+		char *text = read_text(g.gl_pathv[i]), *at = text;
+		const char *branch = g.gl_pathv[i] + strlen(ALPINE_VAR "/alpine/"), *repo = strchr(branch, '/') + 1;
+		char *group = xasprintf("All of Alpine %.*s: %.*s", (int)(repo - 1 - branch), branch, (int)strcspn(repo, "/"), repo);
+		int first = n;
+		for (struct apk a; apk_next(&at, &a);) {
+			if (!alpine_name_ok(a.name) || skipped(s, a.name))
 				continue;
-			char *f = xasprintf("%s/%s/APKINDEX", bd, re->d_name), *text = read_text(f);
-			char *group = xasprintf("All of Alpine %s: %s", be->d_name, re->d_name);
-			int first = n;
-			free(f);
-			/* records of "X:value" lines, a blank line between them; the text stays allocated:
-			 * the entries point into it */
-			for (char *rec = text, *next; rec && *rec; rec = next) {
-				next = strstr(rec, "\n\n");
-				if (next)
-					*next = 0, next += 2;
-				char *P = NULL, *V = "", *T = "";
-				long I = -1;
-				for (char *l = rec, *e; l; l = e) {
-					e = strchr(l, '\n');
-					if (e)
-						*e++ = 0;
-					if (!strncmp(l, "P:", 2))
-						P = l + 2;
-					else if (!strncmp(l, "V:", 2))
-						V = l + 2;
-					else if (!strncmp(l, "T:", 2))
-						T = l + 2;
-					else if (!strncmp(l, "I:", 2))
-						I = atol(l + 2);
-				}
-				if (!P || !alpine_name_ok(P) || skipped(s, P))
-					continue;
-				if (n == cap) {
-					cap = cap ? cap * 2 : 4096;
-					v = xrealloc(v, (size_t)cap * sizeof(*v));
-				}
-				char *size = I < 0 ? xstrdup("") : I >= 1048576 ? xasprintf("%.1f MiB", (double)I / 1048576)
-				                                                : xasprintf("%ld KiB", (I + 1023) / 1024);
-				v[n].name = P;
-				v[n].group = group;
-				v[n].desc = xasprintf("%9s  %s (%s)", size, T, V);
-				free(size);
-				n++;
+			if (n == cap) {
+				cap = cap ? cap * 2 : 4096;
+				v = xrealloc(v, (size_t)cap * sizeof(*v));
 			}
-			if (n == first) {   /* none of them points into it */
-				free(text);
-				free(group);
-			}
+			char *size = apk_size(a.size);
+			v[n].name = a.name;   /* the text stays allocated: the entries point into it */
+			v[n].group = group;
+			v[n++].desc = xasprintf("%9s  %s (%s)", size, a.what, a.version);
+			free(size);
 		}
-		if (r)
-			closedir(r);
-		free(bd);
+		if (n == first) {   /* none of them points into it */
+			free(text);
+			free(group);
+		}
 	}
-	if (b)
-		closedir(b);
-	free(top);
+	globfree(&g);
 	*out = v;
 	return n;
 }

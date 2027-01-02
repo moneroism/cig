@@ -9,7 +9,7 @@ CFLAGS  += -std=c17 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE \
 LDFLAGS ?= -Wl,-z,relro,-z,now
 LDFLAGS += -pie
 LIBS    = -lncursesw
-OBJ     = main.o ui.o diskui.o disk.o install.o sys.o libreui.o wifi.o fwlog.o alpineui.o libre.o efi.o skipped.o osprobe.o started.o zone.o mem.o
+OBJ     = main.o ui.o diskui.o disk.o install.o sys.o libreui.o wifi.o fwlog.o alpineui.o libre.o efi.o skipped.o osprobe.o started.o zone.o mem.o apk.o
 
 cig-install: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDFLAGS) $(LIBS)
@@ -19,6 +19,9 @@ $(OBJ): disk.h state.h sys.h ui.h libreui.h wifi.h fwlog.h alpineui.h skipped.h 
 # memory and strings, shared with smoke
 mem.o: ../mem/mem.c
 	$(CC) $(CFLAGS) -c -o $@ ../mem/mem.c
+
+apk.o: ../apk/apk.c ../apk/apk.h
+	$(CC) $(CFLAGS) -c -o $@ ../apk/apk.c
 
 # the libre-meter, shared with smoke
 libre.o: ../libre/libre.c ../libre/libre.h

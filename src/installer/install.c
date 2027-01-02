@@ -318,6 +318,39 @@ static void must_run(char *const argv[])
 
 #define RUN(...) must_run((char *const[]){ __VA_ARGS__, NULL })
 
+/* an optional step that did not work: for the last screen */
+static void warning(struct state *s, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void warning(struct state *s, const char *fmt, ...)
+{
+	size_t n = strlen(s->warnings);
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(s->warnings + n, sizeof(s->warnings) - n, fmt, ap);
+	va_end(ap);
+}
+
+/* a program that reads a password ("<user>:" before it, or ""): never in a command line or the log */
+static bool run_secret(char *const argv[], const char *before, const char *secret)
+{
+	char *in = xasprintf("%s%s\n", before, secret);
+	bool ok = run_input(argv, in) == 0;
+	explicit_bzero(in, strlen(in));
+	free(in);
+	return ok;
+}
+
+/* the new system starts this service at every boot */
+static void start_at_boot(const char *service)
+{
+	char *to = xasprintf("/etc/sv/%s", service), *at = xasprintf(TARGET "/etc/service/%s", service);
+	unlink(at);
+	if (symlink(to, at) != 0)
+		fail(xasprintf("cannot enable the service %s", service));
+	logf_("starts at boot: %s\n", service);
+	free(to);
+	free(at);
+}
+
 /* is dev the disk itself or one of its partitions? (sda: sda, sda1, not sdab; nvme0n1:
  * nvme0n1, nvme0n1p1, not nvme0n12) */
 static bool on_disk(const char *dev, const char *disk)
@@ -657,8 +690,7 @@ static void boot_menu(struct state *s)
 	unlink(MENU_MADE);
 	char *t = run(argv) == 0 && file_exists(TARGET "/boot/EFI/cig/limine.efi") ? read_text(conf) : NULL;
 	if (!t) {
-		snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-		         "The boot menu could not be set up (see /var/log/cig-install.log).\n");
+		warning(s, "The boot menu could not be set up (see /var/log/cig-install.log).\n");
 		return;
 	}
 	char *at = strstr(t, def), *other = s->boot_last && at ? starts_now(s, t) : NULL;
@@ -697,6 +729,21 @@ static char *wifi_block(const struct state *s, bool in_target)
 	char *b = wpa_block(s->ssid, s->psk, s->hidden, net);
 	free(net);
 	return b;
+}
+
+/* that block behind these lines at the end of the file, which is root's alone; wipes and frees it */
+static bool write_block(const char *conf, const char *mode, const char *before, char *net)
+{
+	FILE *f = net ? fopen(conf, mode) : NULL;
+	bool ok = f && chmod(conf, 0600) == 0;
+	if (f) {
+		fprintf(f, "%s%s", before, net);
+		ok = fclose(f) == 0 && ok;
+	}
+	if (net)
+		explicit_bzero(net, strlen(net));
+	free(net);
+	return ok;
 }
 
 /* the WiFi network chosen at the start, for iwd: /var/lib/iwd/<network>.psk, root only */
@@ -802,17 +849,7 @@ static bool wifi_network(const struct state *s)
 	if (!*s->ssid || !file_exists("/sys/class/net/wlan0"))
 		return false;
 	const char *conf = "/run/cig-install-wpa.conf";
-	char *net = wifi_block(s, false);
-	FILE *f = net ? fopen(conf, "w") : NULL;
-	bool ok = f && chmod(conf, 0600) == 0;
-	if (f) {
-		fprintf(f, "ctrl_interface=/run/wpa_supplicant\n%s", net);
-		ok = fclose(f) == 0 && ok;
-	}
-	if (net) {
-		explicit_bzero(net, strlen(net));
-		free(net);
-	}
+	bool ok = write_block(conf, "w", "ctrl_interface=/run/wpa_supplicant\n", wifi_block(s, false));
 	char *rf[] = { "rfkill", "unblock", "wifi", NULL };
 	char *ws[] = { "wpa_supplicant", "-B", "-i", "wlan0", "-c", (char *)conf, NULL };
 	/* one left running by an earlier attempt (another network, or the install failed
@@ -1001,46 +1038,38 @@ static void make_swap_file(const struct state *s)
 
 /* ---------------- the install ---------------- */
 
-void do_install(struct state *s)
+/* the machine's hardware: the medium's cig-check (a temporary, removable package), quick and without
+ * questions, read only; its report goes into this log, a failure is no reason to stop */
+static void check_hardware(void)
 {
-	char dev[96], *DEV_ESP = NULL, *DEV_ROOT = NULL, *DEV_HOME = NULL, *DEV_SWAP = NULL;
-	const char *FS_ROOT = "", *FS_HOME = "";
-	int N_ROOT = 0;
-	S = s;
-	run_tick = redraw;
-	unlink(MENU_MADE);
-	{   /* the log of an earlier try stays, once */
-		char *old = xasprintf("%s.old", LOG);
-		rename(LOG, old);
-		free(old);
-	}
-	put_file(LOG, "", 0600);
+	if (!file_exists("/usr/bin/cig-check") || getenv("CIG_INSTALL_DEMO"))
+		return;
+	step("Checking this machine's hardware (cig-check, read only)");
+	char *argv[] = { "sh", "-c",
+		"d=$(mktemp -d) || exit 1; cig-check --quick --no-ask --out \"$d\" > /dev/null 2>&1;"
+		" cat \"$d\"/cig-check-*.log; rm -rf \"$d\"", NULL };
+	if (run(argv) != 0)
+		logf_("    ! cig-check did not finish (the install goes on)\n");
+}
 
-	/* ---- the machine's hardware: the medium's cig-check (a temporary, removable package), quick
-	 * and without questions, read only; its report goes into this log, a failure is no reason
-	 * to stop ---- */
-	if (file_exists("/usr/bin/cig-check") && !getenv("CIG_INSTALL_DEMO")) {
-		step("Checking this machine's hardware (cig-check, read only)");
-		char *argv[] = { "sh", "-c",
-			"d=$(mktemp -d) || exit 1; cig-check --quick --no-ask --out \"$d\" > /dev/null 2>&1;"
-			" cat \"$d\"/cig-check-*.log; rm -rf \"$d\"", NULL };
-		if (run(argv) != 0)
-			logf_("    ! cig-check did not finish (the install goes on)\n");
-	}
+/* all that is needed can be had: before anything on the disk changes */
+static void check_packages(struct state *s)
+{
+	if (getenv("CIG_INSTALL_DEMO"))
+		return;
+	if (wants_network(s))
+		live_network(s);
+	else   /* all is on the medium: asking the pool for each package, without a network, takes minutes each */
+		setenv("CIG_POOL_URL", "", 1);
+	char *missing = base_missing(s);
+	if (missing)
+		fail(xasprintf("cig's package pool does not have %s, which this version needs: a test image, or a\n"
+		               "medium older than the pool. Nothing on the disk was changed. Use the newest medium, or choose\n"
+		               "to compile the packages here.", missing));
+}
 
-	if (!getenv("CIG_INSTALL_DEMO")) {
-		if (wants_network(s))
-			live_network(s);
-		else   /* all is on the medium: asking the pool for each package, without a network, takes minutes each */
-			setenv("CIG_POOL_URL", "", 1);
-		char *missing = base_missing(s);
-		if (missing)
-			fail(xasprintf("cig's package pool does not have %s, which this version needs: a test image, or a\n"
-			               "medium older than the pool. Nothing on the disk was changed. Use the newest medium, or choose\n"
-			               "to compile the packages here.", missing));
-	}
-
-	/* ---- partitioning ---- */
+static void write_table(struct state *s)
+{
 	step("Partitioning /dev/%s", s->disk);
 	cleanup_mounts();
 	const char *busy = disk_busy(s->disk);
@@ -1055,567 +1084,509 @@ void do_install(struct state *s)
 	if (!getenv("CIG_INSTALL_DEMO") && strcasecmp(old_table ? old_table : "", s->lay.dump ? s->lay.dump : ""))
 		fail("the partitions on the disk are not the ones that were there when you chose it (was a disk plugged in or out?).\n"
 		     "Go to Disk again and look at what is on it now.");
-	{
-		char *script = table_script(&s->lay), *d = xasprintf("/dev/%s", s->disk);
-		logf_("%s", script);
-		char *wipe = s->lay.wipe ? "always" : "never";   /* kept partitions are never wiped */
-		*s->disk_changed = true;
-		char *argv[] = { "sfdisk", "--wipe", wipe, "--wipe-partitions", wipe, d, NULL };
-		if (run_input(argv, script) != 0) {
-			char *now = disk_table(s->disk);   /* refused, or written and then failed? */
-			*s->disk_changed = !old_table || !now || strcmp(old_table, now);
-			fail("sfdisk could not write the partition table");
-		}
-		free(script);
-		free(d);
-		sleep(2);
-		char *mdev[] = { "mdev", "-s", NULL };
-		run(mdev);
+	char *script = table_script(&s->lay), *d = xasprintf("/dev/%s", s->disk);
+	logf_("%s", script);
+	char *wipe = s->lay.wipe ? "always" : "never";   /* kept partitions are never wiped */
+	*s->disk_changed = true;
+	char *argv[] = { "sfdisk", "--wipe", wipe, "--wipe-partitions", wipe, d, NULL };
+	if (run_input(argv, script) != 0) {
+		char *now = disk_table(s->disk);   /* refused, or written and then failed? */
+		*s->disk_changed = !old_table || !now || strcmp(old_table, now);
+		fail("sfdisk could not write the partition table");
 	}
+	free(script);
+	free(d);
+	sleep(2);
+	char *mdev[] = { "mdev", "-s", NULL };
+	run(mdev);
+}
 
-	/* ---- formatting ---- */
+/* the new system's own partitions: their devices ("": there is none), filesystems and UUIDs (labels are not
+ * unique when several cig disks are attached) */
+enum { ESP, ROOT, HOME, SWAP, NFS };
+struct fs {
+	char dev[96], *uuid;
+	const char *type;
+};
+
+/* ... and the PARTUUID of / */
+static char *make_filesystems(struct state *s, struct fs fs[NFS])
+{
+	static const char *const mounts[NFS] = { "/boot", "/", "/home", "swap" };
+	char dev[96], *root = NULL;
 	step("Formatting");
 	for (int i = 0; i < s->lay.n; i++) {
 		struct part *p = &s->lay.p[i];
 		part_dev(s->disk, p->num, dev, sizeof(dev));
-		if (!strcmp(p->mount, "/")) {
-			DEV_ROOT = xstrdup(dev);
-			N_ROOT = p->num;
-			FS_ROOT = eff_fs(p);
-		} else if (!strcmp(p->mount, "/home")) {
-			DEV_HOME = xstrdup(dev);
-			FS_HOME = eff_fs(p);
-		} else if (!strcmp(p->mount, "/boot")) {
-			DEV_ESP = xstrdup(dev);
-		} else if (!strcmp(p->mount, "swap")) {
-			DEV_SWAP = xstrdup(dev);
-		}
 		if (p->format)
 			make_fs(p->mkfs, dev, p->mount);
+		for (int j = 0; j < NFS; j++)
+			if (!strcmp(p->mount, mounts[j])) {
+				memcpy(fs[j].dev, dev, sizeof(dev));
+				fs[j].type = eff_fs(p);
+				fs[j].uuid = fs_uuid(dev);
+				if (j == ROOT)
+					root = part_uuid(s->disk, p->num);
+			}
 	}
-	if (!DEV_ROOT || !DEV_ESP)
+	if (!*fs[ROOT].dev || !*fs[ESP].dev)
 		fail("no / or /boot partition");
-
-	/* unique IDs: labels are not unique when several cig disks are attached */
-	char *U_ESP = fs_uuid(DEV_ESP), *U_ROOT = fs_uuid(DEV_ROOT);
-	char *U_HOME = DEV_HOME ? fs_uuid(DEV_HOME) : NULL, *U_SWAP = DEV_SWAP ? fs_uuid(DEV_SWAP) : NULL;
-	char *PU_ROOT = part_uuid(s->disk, N_ROOT);
-	logf_("+ ids: esp=%s root=%s home=%s swap=%s root-partuuid=%s\n", U_ESP ? U_ESP : "",
-	      U_ROOT ? U_ROOT : "", U_HOME ? U_HOME : "", U_SWAP ? U_SWAP : "", PU_ROOT ? PU_ROOT : "");
-	if (!U_ESP || !U_ROOT || !PU_ROOT || !*PU_ROOT || (DEV_HOME && !U_HOME) || (DEV_SWAP && !U_SWAP))
+	for (int j = 0; j < NFS; j++) {
+		logf_("+ %s: %s UUID=%s\n", mounts[j], fs[j].dev, fs[j].uuid ? fs[j].uuid : "");
+		if (*fs[j].dev && !fs[j].uuid)
+			fail("could not read the partition IDs");
+	}
+	logf_("+ / is PARTUUID=%s\n", root ? root : "");
+	if (!root || !*root)
 		fail("could not read the partition IDs");
+	return root;
+}
 
-	/* ---- mounting, base layout ---- */
+static void mount_target(const struct state *s, const struct fs fs[NFS])
+{
 	step("Mounting");
 	mkdirs(TARGET);
-	RUN("mount", "-t", (char *)FS_ROOT, DEV_ROOT, TARGET);
+	RUN("mount", "-t", (char *)fs[ROOT].type, (char *)fs[ROOT].dev, TARGET);
 	mkdirs(TARGET "/boot");
 	mkdirs(TARGET "/home");
-	RUN("mount", "-t", "vfat", DEV_ESP, TARGET "/boot");
-	if (DEV_HOME)
-		RUN("mount", "-t", (char *)FS_HOME, DEV_HOME, TARGET "/home");
-	{   /* now, not after hours of compiling */
-		const char *t = TARGET "/boot/cig-test";
-		int fd = open(t, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-		if (fd < 0)
-			fail("the ESP cannot be written to (is it damaged, full or read-only?)");
-		close(fd);
-		unlink(t);
-	}
+	RUN("mount", "-t", "vfat", (char *)fs[ESP].dev, TARGET "/boot");
+	if (*fs[HOME].dev)
+		RUN("mount", "-t", (char *)fs[HOME].type, (char *)fs[HOME].dev, TARGET "/home");
+	/* now, not after hours of compiling */
+	const char *t = TARGET "/boot/cig-test";
+	int fd = open(t, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	if (fd < 0)
+		fail("the ESP cannot be written to (is it damaged, full or read-only?)");
+	close(fd);
+	unlink(t);
 	if (s->swap_file)
 		make_swap_file(s);
+}
 
+static void write_fstab(const struct state *s, const struct fs fs[NFS])
+{
+	char *fstab = xasprintf(
+		"# device                                   mount  type   options                                dump pass\n"
+		"UUID=%-37s %-6s %-6s %-38s 0    1\n", fs[ROOT].uuid, "/", fs[ROOT].type, "defaults,noatime");
+	if (*fs[HOME].dev)
+		xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    2\n", fs[HOME].uuid,
+		        "/home", fs[HOME].type, "defaults,noatime,nodev,nosuid");
+	xappend(&fstab, "UUID=%-37s /boot  vfat   noauto,nodev,nosuid,noexec,umask=0077  0    0\n", fs[ESP].uuid);
+	if (*fs[SWAP].dev)
+		xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    0\n", fs[SWAP].uuid, "none", "swap", "sw");
+	if (s->swap_file)
+		xappend(&fstab, "%-42s %-6s %-6s %-38s 0    0\n", "/swapfile", "none", "swap", "sw");
+	const struct part *data[MAX_PARTS];
+	for (int i = 0, n = data_parts(s, data); i < n; i++) {   /* for files, not for programs (Layer 1) */
+		char dev[96];
+		part_dev(s->disk, data[i]->num, dev, sizeof(dev));
+		char *u = fs_uuid(dev), *at = xasprintf(TARGET "%s", data[i]->mount);
+		if (!u)
+			fail(xasprintf("could not read the ID of %s", dev));
+		mkdirs(at);
+		xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    2\n", u, data[i]->mount,
+		        eff_fs(data[i]), "defaults,noatime,nodev,nosuid,noexec");
+		free(u);
+		free(at);
+	}
+	xappend(&fstab, "tmpfs                                      /tmp   tmpfs  "
+	        "nosuid,nodev,noexec,mode=1777          0    0\n");
+	put_file(TARGET "/etc/fstab", fstab, 0644);
+	free(fstab);
+}
+
+static void base_layout(const struct state *s)
+{
 	step("Base layout");
-	{
-		static const char *dirs[] = { "usr/bin", "usr/lib", "usr/sbin", "etc/cig", "var/log", "var/tmp",
-		                              "dev", "proc", "sys", "run", "tmp", "root", "mnt" };
-		for (size_t i = 0; i < sizeof(dirs) / sizeof(*dirs); i++) {
-			char *p = xasprintf("%s/%s", TARGET, dirs[i]);
-			mkdirs(p);
-			free(p);
-		}
-		if (symlink("usr/bin", TARGET "/bin") || symlink("usr/lib", TARGET "/lib") ||
-		    symlink("usr/sbin", TARGET "/sbin"))
-			fail("cannot create /bin, /lib, /sbin");
-		chmod(TARGET "/tmp", 01777);
-		chmod(TARGET "/var/tmp", 01777);
-		chmod(TARGET "/root", 0750);
-		put_file(TARGET "/etc/passwd", "root:x:0:0:root:/root:/bin/bash\n"
-		                               "nobody:x:65534:65534:nobody:/:/bin/false\n", 0644);
-		put_file(TARGET "/etc/group", "root:x:0:\ntty:x:5:\nwheel:x:10:\naudio:x:11:\nvideo:x:12:\n"
-		                              "input:x:24:\nusers:x:100:\nnogroup:x:65534:\n", 0644);
-		put_file(TARGET "/etc/shadow", "root:!:20000:0:99999:7:::\nnobody:!:20000:0:99999:7:::\n", 0600);
-		char *t = xasprintf("%s\n", s->host);
-		put_file(TARGET "/etc/hostname", t, 0644);
-		free(t);
-		t = xasprintf("127.0.0.1 localhost %s\n::1       localhost %s\n", s->host, s->host);
-		put_file(TARGET "/etc/hosts", t, 0644);
-		free(t);
-		put_file(TARGET "/etc/resolv.conf", "", 0644);
-		t = xasprintf("/usr/share/zoneinfo/%s", s->zone);   /* package tzdata */
-		if (symlink(t, TARGET "/etc/localtime"))
-			fail("cannot set the time zone");
-		free(t);
+	static const char *dirs[] = { "usr/bin", "usr/lib", "usr/sbin", "etc/cig", "var/log", "var/tmp",
+	                              "dev", "proc", "sys", "run", "tmp", "root", "mnt" };
+	for (size_t i = 0; i < sizeof(dirs) / sizeof(*dirs); i++) {
+		char *p = xasprintf("%s/%s", TARGET, dirs[i]);
+		mkdirs(p);
+		free(p);
+	}
+	if (symlink("usr/bin", TARGET "/bin") || symlink("usr/lib", TARGET "/lib") ||
+	    symlink("usr/sbin", TARGET "/sbin"))
+		fail("cannot create /bin, /lib, /sbin");
+	chmod(TARGET "/tmp", 01777);
+	chmod(TARGET "/var/tmp", 01777);
+	chmod(TARGET "/root", 0750);
+	put_file(TARGET "/etc/passwd", "root:x:0:0:root:/root:/bin/bash\n"
+	                               "nobody:x:65534:65534:nobody:/:/bin/false\n", 0644);
+	put_file(TARGET "/etc/group", "root:x:0:\ntty:x:5:\nwheel:x:10:\naudio:x:11:\nvideo:x:12:\n"
+	                              "input:x:24:\nusers:x:100:\nnogroup:x:65534:\n", 0644);
+	put_file(TARGET "/etc/shadow", "root:!:20000:0:99999:7:::\nnobody:!:20000:0:99999:7:::\n", 0600);
+	char *t = xasprintf("%s\n", s->host);
+	put_file(TARGET "/etc/hostname", t, 0644);
+	free(t);
+	t = xasprintf("127.0.0.1 localhost %s\n::1       localhost %s\n", s->host, s->host);
+	put_file(TARGET "/etc/hosts", t, 0644);
+	free(t);
+	put_file(TARGET "/etc/resolv.conf", "", 0644);
+	t = xasprintf("/usr/share/zoneinfo/%s", s->zone);   /* package tzdata */
+	if (symlink(t, TARGET "/etc/localtime"))
+		fail("cannot set the time zone");
+	free(t);
+}
 
-		char *fstab = xasprintf(
-			"# device                                   mount  type   options                                dump pass\n"
-			"UUID=%-37s %-6s %-6s %-38s 0    1\n", U_ROOT, "/", FS_ROOT, "defaults,noatime");
-		if (DEV_HOME)
-			xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    2\n", U_HOME,
-			        "/home", FS_HOME, "defaults,noatime,nodev,nosuid");
-		xappend(&fstab, "UUID=%-37s /boot  vfat   noauto,nodev,nosuid,noexec,umask=0077  0    0\n", U_ESP);
-		if (DEV_SWAP)
-			xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    0\n", U_SWAP, "none", "swap", "sw");
-		if (s->swap_file)
-			xappend(&fstab, "%-42s %-6s %-6s %-38s 0    0\n", "/swapfile", "none", "swap", "sw");
-		const struct part *data[MAX_PARTS];
-		for (int i = 0, n = data_parts(s, data); i < n; i++) {   /* for files, not for programs (Layer 1) */
-			part_dev(s->disk, data[i]->num, dev, sizeof(dev));
-			char *u = fs_uuid(dev), *at = xasprintf(TARGET "%s", data[i]->mount);
-			if (!u)
-				fail(xasprintf("could not read the ID of %s", dev));
-			mkdirs(at);
-			xappend(&fstab, "UUID=%-37s %-6s %-6s %-38s 0    2\n", u, data[i]->mount,
-			        eff_fs(data[i]), "defaults,noatime,nodev,nosuid,noexec");
-			free(u);
-			free(at);
-		}
-		xappend(&fstab, "tmpfs                                      /tmp   tmpfs  "
-		        "nosuid,nodev,noexec,mode=1777          0    0\n");
-		put_file(TARGET "/etc/fstab", fstab, 0644);
-		free(fstab);
-		/* the kernel goes to EFI/BOOT/BOOTX64.EFI: kernels built before cig-kernel-install
-		 * made that its only path still need this switch */
-		put_file(TARGET "/etc/cig/efi-fallback", "", 0644);
-		/* the security choices: read by rc.init at every boot */
-		if (s->noexec)
-			put_file(TARGET "/etc/cig/noexec",
-			         "# Layer 1: only installed programs run (rc.init). Remove this file and reboot to turn it off.\n",
-			         0644);
-		if (s->listed_services)
-			put_file(TARGET "/etc/cig/listed-services",
-			         "# Layer 2: only services from installed packages start, smoke audit at boot (rc.init).\n"
-			         "# Remove this file and reboot to turn it off.\n",
-			         0644);
-		if (s->readonly)
-			put_file(TARGET "/etc/cig/readonly",
-			         "# Only smoke changes /usr (rc.init). Remove this file and reboot to turn it off.\n", 0644);
-		if (s->lock_modules)
-			put_file(TARGET "/etc/lock-modules", "", 0644);
-		/* Layer 3: compiling gets its own filesystem (an image file, sparse, as large as the root
-		 * filesystem may hold), which the policy exempts by its UUID: IMA cannot exempt a folder,
-		 * and builds run programs nothing signed (rc.init mounts it, cig-base) */
-		if (s->layer3) {
-			struct statvfs vf;
-			const char *img = TARGET "/var/cig/build.img";
-			mkdirs(TARGET "/var/cig/build");   /* its mount point */
-			int fd = open(img, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-			if (fd < 0 || statvfs(TARGET, &vf) != 0 || ftruncate(fd, (off_t)vf.f_blocks * (off_t)vf.f_frsize) != 0)
-				fail("Layer 3: cannot create /var/cig/build.img");
-			close(fd);
-			RUN("mkfs.ext4", "-q", "-F", "-L", "cig-build", (char *)img);
-			char *ub = fs_uuid(img);
-			if (!ub)
-				fail("Layer 3: no UUID for /var/cig/build.img");
-			mkdirs(TARGET "/etc/cig/ima");
-			chmod(TARGET "/etc/cig/ima", 0700);
-			char *pol = xasprintf("dont_appraise fsuuid=%s\n"
-			                      "appraise func=BPRM_CHECK appraise_type=imasig\n"
-			                      "appraise func=MMAP_CHECK mask=MAY_EXEC appraise_type=imasig\n", ub);
-			put_file(TARGET "/etc/cig/ima/policy", pol, 0600);
-			put_file(TARGET "/etc/cig/ima/mode", s->l3_mode == 0 ? "always\n" : s->l3_mode == 1 ? "boot\n" : "none\n",
-			         0600);
-			logf_("Layer 3: build filesystem %s, passphrase %s\n", ub,
-			      s->l3_mode == 0 ? "at every change" : s->l3_mode == 1 ? "once per boot" : "none");
-			free(pol);
-			free(ub);
-		}
-		/* the desktop that starts after logging in on tty1 (profile.d/zz-cig-session.sh) */
-		const struct comp *ses = session_comp(s);
-		if (ses) {
-			char *st = xasprintf("# The desktop started after logging in on tty1 (tty2 stays a console), by\n"
-			                    "# /etc/profile.d/zz-cig-session.sh: its command. Remove this file to turn it off.\n%s\n",
-			                    ses->session);
-			put_file(TARGET "/etc/cig/session", st, 0644);
-			free(st);
-		}
+/* Layer 3: compiling gets its own filesystem (an image file, sparse, as large as the root filesystem may
+ * hold), which the policy exempts by its UUID: IMA cannot exempt a folder, and builds run programs nothing
+ * signed (rc.init mounts it, cig-base) */
+static void layer3_policy(const struct state *s)
+{
+	struct statvfs vf;
+	const char *img = TARGET "/var/cig/build.img";
+	mkdirs(TARGET "/var/cig/build");   /* its mount point */
+	int fd = open(img, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	if (fd < 0 || statvfs(TARGET, &vf) != 0 || ftruncate(fd, (off_t)vf.f_blocks * (off_t)vf.f_frsize) != 0)
+		fail("Layer 3: cannot create /var/cig/build.img");
+	close(fd);
+	RUN("mkfs.ext4", "-q", "-F", "-L", "cig-build", (char *)img);
+	char *ub = fs_uuid(img);
+	if (!ub)
+		fail("Layer 3: no UUID for /var/cig/build.img");
+	mkdirs(TARGET "/etc/cig/ima");
+	chmod(TARGET "/etc/cig/ima", 0700);
+	char *pol = xasprintf("dont_appraise fsuuid=%s\n"
+	                      "appraise func=BPRM_CHECK appraise_type=imasig\n"
+	                      "appraise func=MMAP_CHECK mask=MAY_EXEC appraise_type=imasig\n", ub);
+	put_file(TARGET "/etc/cig/ima/policy", pol, 0600);
+	put_file(TARGET "/etc/cig/ima/mode", s->l3_mode == 0 ? "always\n" : s->l3_mode == 1 ? "boot\n" : "none\n",
+	         0600);
+	logf_("Layer 3: build filesystem %s, passphrase %s\n", ub,
+	      s->l3_mode == 0 ? "at every change" : s->l3_mode == 1 ? "once per boot" : "none");
+	free(pol);
+	free(ub);
+}
+
+/* what the new system's own scripts read in /etc/cig, and the firmware the build below selects */
+static void write_choices(const struct state *s)
+{
+	/* the kernel goes to EFI/BOOT/BOOTX64.EFI: kernels built before cig-kernel-install
+	 * made that its only path still need this switch */
+	put_file(TARGET "/etc/cig/efi-fallback", "", 0644);
+	/* the security choices: read by rc.init at every boot */
+	if (s->noexec)
+		put_file(TARGET "/etc/cig/noexec",
+		         "# Layer 1: only installed programs run (rc.init). Remove this file and reboot to turn it off.\n",
+		         0644);
+	if (s->listed_services)
+		put_file(TARGET "/etc/cig/listed-services",
+		         "# Layer 2: only services from installed packages start, smoke audit at boot (rc.init).\n"
+		         "# Remove this file and reboot to turn it off.\n",
+		         0644);
+	if (s->readonly)
+		put_file(TARGET "/etc/cig/readonly",
+		         "# Only smoke changes /usr (rc.init). Remove this file and reboot to turn it off.\n", 0644);
+	if (s->lock_modules)
+		put_file(TARGET "/etc/lock-modules", "", 0644);
+	if (s->layer3)
+		layer3_policy(s);
+	/* the desktop that starts after logging in on tty1 (profile.d/zz-cig-session.sh) */
+	const struct comp *ses = session_comp(s);
+	if (ses) {
+		char *st = xasprintf("# The desktop started after logging in on tty1 (tty2 stays a console), by\n"
+		                    "# /etc/profile.d/zz-cig-session.sh: its command. Remove this file to turn it off.\n%s\n",
+		                    ses->session);
+		put_file(TARGET "/etc/cig/session", st, 0644);
+		free(st);
 	}
 
-	/* hardware choices for the builds below */
-	{
-		char *list = xstrdup("");
-		int count = 0;
-		for (int i = 0; i < s->ndrv; i++) {
-			if (!s->drvs[i].on)
-				continue;
-			char *copy = xstrdup(s->drvs[i].files), *sv = NULL;
-			for (char *f = strtok_r(copy, " ", &sv); f; f = strtok_r(NULL, " ", &sv)) {
-				char *needle = xasprintf("\n%s\n", f), *hay = xasprintf("\n%s", list);
-				if (!strstr(hay, needle)) {
-					char *longer = xasprintf("%s%s\n", list, f);
-					free(list);
-					list = longer;
-					count++;
-				}
-				free(needle);
-				free(hay);
+	char *list = xstrdup("\n");   /* one file to a line, a line feed before the first as well */
+	int count = 0;
+	for (int i = 0; i < s->ndrv; i++) {
+		char *copy = xstrdup(s->drvs[i].on ? s->drvs[i].files : ""), *sv = NULL;
+		for (char *f = strtok_r(copy, " ", &sv); f; f = strtok_r(NULL, " ", &sv)) {
+			if (!listed(list, f)) {
+				xappend(&list, "%s\n", f);
+				count++;
 			}
-			free(copy);
 		}
-		put_file(TARGET "/etc/cig/firmware.list", list, 0644);
-		free(list);
-		logf_("firmware: %d file(s)\n", count);
+		free(copy);
 	}
+	put_file(TARGET "/etc/cig/firmware.list", list + 1, 0644);
+	free(list);
+	logf_("firmware: %d file(s)\n", count);
+}
 
-	/* ---- packages ---- */
-	/* Everything is built on the target disk, in the new system's own /var/cig. Nothing
-	 * is copied in bulk: cigbuild takes a source (or, for prebuilt, a package) from the
-	 * install media only when a chosen package needs it (checked by smoke audit below). */
-	/* a copy: CIG_VAR is set to the target below */
-	char *media_var = xstrdup(getenv("CIG_VAR") ? getenv("CIG_VAR") : "/var/cig");
-	char *media_sources = xasprintf("%s/sources", media_var), *media_pkgs = xasprintf("%s/pkgs", media_var);
-	char *media_generic = xasprintf("%s/generic", media_var);
-	setenv("CIG_VAR", TARGET "/var/cig", 1);
-	mkdirs(TARGET "/var/cig/sources");
-	mkdirs(TARGET "/var/cig/pkgs");
-	mkdirs(TARGET "/var/cig/build");
-	mkdirs(TARGET "/var/cig/logs");
-	setenv("CIG_SOURCE_MIRROR", media_sources, 1);
-	step("Preparing packages (%s)", s->compile_pkgs ? "compile" : "prebuilt");
-	if (s->generic_kernel) {   /* the media's generic kernel (only looked up when chosen) */
-		char *media_linux = cigbuild_pkgfile("linux", media_generic);
-		/* a plain copy: root's, whoever owned the file on the medium */
-		RUN("cp", media_linux, TARGET "/var/cig/pkgs/");
-		free(media_linux);
-	}
-	/* Layer 3: this machine's own signing key; the kernel compiled below trusts it alone */
-	if (s->layer3) {
-		step("Layer 3: making this machine's signing key");
-		const char *key = TARGET "/etc/cig/ima/device.key";
-		char *in = xasprintf("%s\n", s->l3pass);
-		/* without a passphrase the lists end at the NULL, before the cipher and -pass */
-		char *gen[] = { "openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
-		                "-out", (char *)key, s->l3_mode == 2 ? NULL : "-aes-256-cbc", "-pass", "stdin", NULL };
-		char *pub[] = { "openssl", "pkey", "-in", (char *)key, "-pubout", "-out", WORKDIR "/ima.pub",
-		                s->l3_mode == 2 ? NULL : "-passin", "stdin", NULL };
-		if (run_input(gen, in) != 0 || chmod(key, 0600) != 0 || run_input(pub, in) != 0)
-			fail("Layer 3: the signing key could not be made");
-		explicit_bzero(in, strlen(in));
-		free(in);
-		setenv("CIG_KERNEL_IMA_KEY", WORKDIR "/ima.pub", 1);
-	}
-	/* kernel and firmware are always made for this machine's selection */
-	if (!s->generic_kernel) {
-		char *f = cigbuild_pkgfile("linux", TARGET "/var/cig"), *root = xasprintf("PARTUUID=%s", PU_ROOT);
-		unlink(f);
-		step("Compiling the kernel for this machine (this takes a while)");
-		setenv("CIG_KERNEL_PROFILE", "local", 1);
-		setenv("CIG_KERNEL_LSMOD", WORKDIR "/lsmod", 1);
-		setenv("CIG_ROOT", root, 1);
-		setenv("CIG_KERNEL_IWD", comp_on(s, "iwd") ? "yes" : "no", 1);   /* its crypto interface */
-		setenv("CIG_KERNEL_WIREGUARD", comp_on(s, "wireguard-tools") ? "yes" : "no", 1);
-		RUN(s->cigbuild, "build", "linux");
-		unsetenv("CIG_KERNEL_IWD");
-		unsetenv("CIG_KERNEL_PROFILE");
-		unsetenv("CIG_KERNEL_LSMOD");
-		unsetenv("CIG_ROOT");
-		unsetenv("CIG_KERNEL_IMA_KEY");
-		free(f);
-		free(root);
-	}
-	{
-		char *f = cigbuild_pkgfile("linux-firmware", TARGET "/var/cig");
-		unlink(f);
-		free(f);
-		step("Selecting firmware");
-		setenv("CIG_FIRMWARE_LIST", TARGET "/etc/cig/firmware.list", 1);
-		/* from the live system's firmware (the medium's, all of linux-firmware, zstd-compressed)
-		 * instead of downloading the whole linux-firmware archive for a few files */
-		if (file_exists("/etc/cig/live") && file_exists("/usr/share/cig/firmware.licenses"))
-			setenv("CIG_FIRMWARE_TREE", "/usr/lib/firmware", 1);
-		RUN(s->cigbuild, "build", "linux-firmware");
-		unsetenv("CIG_FIRMWARE_LIST");
-		unsetenv("CIG_FIRMWARE_TREE");
-	}
-	if (!s->compile_pkgs)
-		setenv("CIG_PKG_MIRROR", media_pkgs, 1);   /* only after kernel and firmware */
+/* Layer 3: this machine's own signing key; the kernel compiled below trusts it alone */
+static void layer3_key(const struct state *s)
+{
+	step("Layer 3: making this machine's signing key");
+	const char *key = TARGET "/etc/cig/ima/device.key";
+	/* without a passphrase the lists end at the NULL, before the cipher and -pass */
+	char *gen[] = { "openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
+	                "-out", (char *)key, s->l3_mode == 2 ? NULL : "-aes-256-cbc", "-pass", "stdin", NULL };
+	char *pub[] = { "openssl", "pkey", "-in", (char *)key, "-pubout", "-out", WORKDIR "/ima.pub",
+	                s->l3_mode == 2 ? NULL : "-passin", "stdin", NULL };
+	if (!run_secret(gen, "", s->l3pass) || chmod(key, 0600) != 0 || !run_secret(pub, "", s->l3pass))
+		fail("Layer 3: the signing key could not be made");
+	setenv("CIG_KERNEL_IMA_KEY", WORKDIR "/ima.pub", 1);
+}
 
+/* the kernel and the firmware are always made for this machine's selection */
+static void make_kernel(const struct state *s, const char *root_id)
+{
+	char *f = cigbuild_pkgfile("linux", TARGET "/var/cig"), *root = xasprintf("PARTUUID=%s", root_id);
+	unlink(f);
+	step("Compiling the kernel for this machine (this takes a while)");
+	setenv("CIG_KERNEL_PROFILE", "local", 1);
+	setenv("CIG_KERNEL_LSMOD", WORKDIR "/lsmod", 1);
+	setenv("CIG_ROOT", root, 1);
+	setenv("CIG_KERNEL_IWD", comp_on(s, "iwd") ? "yes" : "no", 1);   /* its crypto interface */
+	setenv("CIG_KERNEL_WIREGUARD", comp_on(s, "wireguard-tools") ? "yes" : "no", 1);
+	RUN(s->cigbuild, "build", "linux");
+	unsetenv("CIG_KERNEL_IWD");
+	unsetenv("CIG_KERNEL_PROFILE");
+	unsetenv("CIG_KERNEL_LSMOD");
+	unsetenv("CIG_ROOT");
+	unsetenv("CIG_KERNEL_IMA_KEY");
+	free(f);
+	free(root);
+}
+
+static void select_firmware(const struct state *s)
+{
+	char *f = cigbuild_pkgfile("linux-firmware", TARGET "/var/cig");
+	unlink(f);
+	free(f);
+	step("Selecting firmware");
+	setenv("CIG_FIRMWARE_LIST", TARGET "/etc/cig/firmware.list", 1);
+	/* from the live system's firmware (the medium's, all of linux-firmware, zstd-compressed)
+	 * instead of downloading the whole linux-firmware archive for a few files */
+	if (file_exists("/etc/cig/live") && file_exists("/usr/share/cig/firmware.licenses"))
+		setenv("CIG_FIRMWARE_TREE", "/usr/lib/firmware", 1);
+	RUN(s->cigbuild, "build", "linux-firmware");
+	unsetenv("CIG_FIRMWARE_LIST");
+	unsetenv("CIG_FIRMWARE_TREE");
+}
+
+/* installs these components (" a b"); returns those that failed. One that fails is skipped, never a failed
+ * install: builds can run for hours unattended (the smoke audit at the end still checks everything) */
+static char *add_components(const struct state *s, char *names, bool again)
+{
+	char *skipped = xstrdup(""), *sv = NULL;
+	for (char *p = strtok_r(names, " ", &sv); p; p = strtok_r(NULL, " ", &sv)) {
+		char *argv[] = { s->smoke, "add", s->compile_pkgs ? "-c" : "-p", "-y", p, NULL };
+		step("Installing packages: %s%s", p, again ? ", second try" : "");
+		if (import_set(s, p) && run(argv) == 0)
+			continue;
+		logf_("    ! %s failed %sand was skipped\n", p, again ? "again " : "");
+		xappend(&skipped, " %s", p);
+	}
+	return skipped;
+}
+
+static void install_packages(struct state *s)
+{
+	char *base = xstrdup(s->base), *names = xstrdup(""), *sv = NULL;
 	step("Installing packages");
-	setenv("SMOKE_ROOT", TARGET, 1);
-	{
-		char *all = xstrdup(s->base);
-		/* what is made of Alpine's packages last: a library that cig has (curl) is there by then and is
-		 * used; the other way round Alpine's came first and what only that needed stayed */
-		for (int set = 0; set < 2; set++)
-			for (int i = 0; i < s->ncomp; i++)
-				if (s->comps[i].on && !*s->comps[i].set == !set)
-					xappend(&all, " %s", s->comps[i].name);
-		char *sv = NULL, *skipped = xstrdup("");
-		size_t nbase = strlen(s->base);
-		for (char *p = strtok_r(all, " ", &sv); p; p = strtok_r(NULL, " ", &sv)) {
-			bool prebuilt = !s->compile_pkgs || !strcmp(p, "linux") || !strcmp(p, "linux-firmware");
-			step("Installing packages: %s", p);
-			if ((size_t)(p - all) < nbase) {   /* base packages: the system needs them */
-				RUN(s->smoke, "add", prebuilt ? "-p" : "-c", "-y", p);
-				continue;
-			}
-			/* an optional component that fails is skipped, never a failed install: builds
-			 * can run for hours unattended (the final smoke audit still checks everything) */
-			char *argv[] = { s->smoke, "add", prebuilt ? "-p" : "-c", "-y", p, NULL };
-			if (!import_set(s, p) || run(argv) != 0) {
-				logf_("    ! %s failed and was skipped\n", p);
-				char *n = xasprintf("%s %s", skipped, p);
-				free(skipped);
-				skipped = n;
-			}
-		}
-		free(all);
-		if (*skipped) {   /* once more, when all else is there: the network, or the pool while it was being renewed */
-			char *again = skipped, *av = NULL;
-			skipped = xstrdup("");
-			/* its list of packages counts as old: fetched anew (not deleted: an older one than it is refused) */
-			const struct timespec old[2] = { { 0 }, { 0 } };
-			utimensat(AT_FDCWD, TARGET "/var/cig/pool/INDEX", old, 0);
-			for (char *p = strtok_r(again, " ", &av); p; p = strtok_r(NULL, " ", &av)) {
-				char *argv[] = { s->smoke, "add", s->compile_pkgs ? "-c" : "-p", "-y", p, NULL };
-				step("Installing packages: %s, second try", p);
-				if (import_set(s, p) && run(argv) == 0)
-					continue;
-				logf_("    ! %s failed again and was skipped\n", p);
-				char *n = xasprintf("%s %s", skipped, p);
-				free(skipped);
-				skipped = n;
-			}
-			free(again);
-		}
-		if (*skipped)
-			snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-			         "Not installed (failed, see /var/log/cig-install.log%s):%s\n"
-			         "Try again after the first boot: smoke add <name>\n",
-			         log_to_medium() ? ", also on the medium's CIG-DATA partition" : "", skipped);
-		free(skipped);
+	for (char *p = strtok_r(base, " ", &sv); p; p = strtok_r(NULL, " ", &sv)) {   /* the system needs them */
+		bool made = !strcmp(p, "linux") || !strcmp(p, "linux-firmware");
+		step("Installing packages: %s", p);
+		RUN(s->smoke, "add", made || !s->compile_pkgs ? "-p" : "-c", "-y", p);
 	}
-	unsetenv("CIG_SOURCE_MIRROR");
-
-	/* packages from Alpine Linux (alpineui.c): checked against Alpine's signed index and
-	 * unpacked into cig packages by cigbuild alpine, for the new system (its libraries decide
-	 * what else is imported; the local recipes stay in its /var/cig/local), then installed.
-	 * Optional like the components: one that fails is skipped */
-	if (s->alpine && *s->alpine) {
-		char *list = xstrdup(s->alpine), *sv = NULL, *skipped = xstrdup("");
-		for (char *p = strtok_r(list, " ", &sv); p; p = strtok_r(NULL, " ", &sv)) {
-			step("Packages from Alpine Linux: %s", p);
-			char *n = xasprintf("alpine-%s", p);
-			for (char *c = n; *c; c++)
-				if (*c >= 'A' && *c <= 'Z')
-					*c = (char)(*c - 'A' + 'a');
-			char *imp[] = { s->cigbuild, "alpine", p, NULL }, *add[] = { s->smoke, "add", "-p", "-y", n, NULL };
-			if (run(imp) != 0 || run(add) != 0) {
-				logf_("    ! %s (Alpine) failed and was skipped\n", p);
-				char *t = xasprintf("%s %s", skipped, p);
-				free(skipped);
-				skipped = t;
-			}
-			free(n);
-		}
-		if (*skipped)
-			snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-			         "Not installed from Alpine (see /var/log/cig-install.log):%s\n"
-			         "Try again after the first boot: smoke add <name>\n", skipped);
-		free(skipped);
-		free(list);
+	/* what is made of Alpine's packages last: a library that cig has (curl) is there by then and is
+	 * used; the other way round Alpine's came first and what only that needed stayed */
+	for (int set = 0; set < 2; set++)
+		for (int i = 0; i < s->ncomp; i++)
+			if (s->comps[i].on && !*s->comps[i].set == !set)
+				xappend(&names, " %s", s->comps[i].name);
+	char *skipped = add_components(s, names, false);
+	if (*skipped) {   /* once more, when all else is there: the network, or the pool while it was being renewed */
+		char *failed = skipped;
+		/* its list of packages counts as old: fetched anew (not deleted: an older one than it is refused) */
+		const struct timespec old[2] = { { 0 }, { 0 } };
+		utimensat(AT_FDCWD, TARGET "/var/cig/pool/INDEX", old, 0);
+		skipped = add_components(s, failed, true);
+		free(failed);
 	}
-	unsetenv("CIG_PKG_MIRROR");   /* until here: such a program may need one of cig's too (fish, btop: gcc-libs) */
+	if (*skipped)
+		warning(s, "Not installed (failed, see /var/log/cig-install.log%s):%s\n"
+		        "Try again after the first boot: smoke add <name>\n",
+		        log_to_medium() ? ", also on the medium's CIG-DATA partition" : "", skipped);
+	free(skipped);
+	free(names);
+	free(base);
+}
 
-	/* build tools chosen: the medium's meson and Python (and what they need that the new system
-	 * lacks) wait in its /var/cig/pkgs, not installed. smoke installs them for a build that needs
-	 * them and removes them afterwards (remove_build_deps): the first such build need not
-	 * compile Python. Not fatal: without them that build compiles them */
-	bool build_tools = false;
-	for (int i = 0; i < s->ncomp; i++)
-		if (s->comps[i].on && !strcmp(s->comps[i].name, "build-tools"))
-			build_tools = true;
-	if (build_tools) {
-		char *list = pkg_closure(s->share, "meson"), *sv = NULL;
-		int n = 0;
-		for (char *p = strtok_r(list, "\n", &sv); p; p = strtok_r(NULL, "\n", &sv)) {
-			char *inst[] = { s->smoke, "installed", p, NULL };
-			if (run(inst) == 0)
-				continue;
-			char *var = xasprintf("CIG_VAR=%s", media_var);
-			char *argv[] = { "env", var, s->cigbuild, "pkgfile", p, NULL }, *f = capture(argv);
-			free(var);
-			char *sum = f ? xasprintf("%s.sha256", f) : NULL;
-			if (f && file_exists(f) && file_exists(sum)) {
-				char *cp[] = { "cp", f, sum, TARGET "/var/cig/pkgs/", NULL };
-				if (run(cp) == 0)
-					n++;
-			} else {
-				logf_("    no package of %s on the medium to keep\n", p);
-			}
-			free(f);
-			free(sum);
+/* packages from Alpine Linux (alpineui.c): checked against Alpine's signed index and unpacked into cig
+ * packages by cigbuild alpine, for the new system (its libraries decide what else is imported; the local
+ * recipes stay in its /var/cig/local), then installed. Optional like the components: one that fails is skipped */
+static void alpine_packages(struct state *s)
+{
+	char *list = xstrdup(s->alpine ? s->alpine : ""), *sv = NULL, *skipped = xstrdup("");
+	for (char *p = strtok_r(list, " ", &sv); p; p = strtok_r(NULL, " ", &sv)) {
+		step("Packages from Alpine Linux: %s", p);
+		char *n = xasprintf("alpine-%s", p);
+		for (char *c = n; *c; c++)
+			if (*c >= 'A' && *c <= 'Z')
+				*c = (char)(*c - 'A' + 'a');
+		char *imp[] = { s->cigbuild, "alpine", p, NULL }, *add[] = { s->smoke, "add", "-p", "-y", n, NULL };
+		if (run(imp) != 0 || run(add) != 0) {
+			logf_("    ! %s (Alpine) failed and was skipped\n", p);
+			xappend(&skipped, " %s", p);
 		}
-		logf_("build tools: %d package(s) kept in /var/cig/pkgs for builds (meson, Python)\n", n);
-		free(list);
-	}
-	unsetenv("SMOKE_ROOT");
-
-	/* later additions come from cig's package pool or are compiled (smoke add -p / -c): the
-	 * medium's prebuilt packages are no longer kept on the new system (they were ~300 MiB). Its
-	 * verified pool index stays in /var/cig/pool: an older one is refused from now on */
-	RUN("sh", "-c", "rm -rf " TARGET "/var/cig/build/*");
-
-	if (s->rollback) {   /* cig-tools' own file with the one setting changed */
-		char *conf = read_text(TARGET "/etc/smoke/smoke.conf"), *at = conf ? strstr(conf, "\nrollback=no\n") : NULL;
-		char *n = at ? xasprintf("%.*s\nrollback=yes\n%s", (int)(at - conf), conf, at + strlen("\nrollback=no\n"))
-		             : xstrdup("rollback=yes\n");
-		mkdirs(TARGET "/etc/smoke");
-		put_file(TARGET "/etc/smoke/smoke.conf", n, 0644);
-		free(conf);
 		free(n);
 	}
+	if (*skipped)
+		warning(s, "Not installed from Alpine (see /var/log/cig-install.log):%s\n"
+		        "Try again after the first boot: smoke add <name>\n", skipped);
+	free(skipped);
+	free(list);
+}
 
+/* build tools chosen: the medium's meson and Python (and what they need that the new system lacks) wait in
+ * its /var/cig/pkgs, not installed. smoke installs them for a build that needs them and removes them
+ * afterwards (remove_build_deps): the first such build need not compile Python. Not fatal: without them that
+ * build compiles them */
+static void keep_build_tools(const struct state *s, const char *media_var)
+{
+	char *list = pkg_closure(s->share, "meson"), *sv = NULL;
+	int n = 0;
+	for (char *p = strtok_r(list, "\n", &sv); p; p = strtok_r(NULL, "\n", &sv)) {
+		char *inst[] = { s->smoke, "installed", p, NULL };
+		if (run(inst) == 0)
+			continue;
+		char *var = xasprintf("CIG_VAR=%s", media_var);
+		char *argv[] = { "env", var, s->cigbuild, "pkgfile", p, NULL }, *f = capture(argv);
+		free(var);
+		char *sum = f ? xasprintf("%s.sha256", f) : NULL;
+		if (f && file_exists(f) && file_exists(sum)) {
+			char *cp[] = { "cp", f, sum, TARGET "/var/cig/pkgs/", NULL };
+			if (run(cp) == 0)
+				n++;
+		} else {
+			logf_("    no package of %s on the medium to keep\n", p);
+		}
+		free(f);
+		free(sum);
+	}
+	logf_("build tools: %d package(s) kept in /var/cig/pkgs for builds (meson, Python)\n", n);
+	free(list);
+}
+
+/* the packages' own setup, in the new system: also what puts the kernel in its place */
+static void set_up_packages(struct state *s)
+{
 	step("Running package setup inside the new system");
 	RUN("mount", "--bind", "/dev", TARGET "/dev");
-	{
-		char *argv[] = { "mount", "-t", "devpts", "devpts", TARGET "/dev/pts", NULL };
-		run(argv);
-	}
+	char *pts[] = { "mount", "-t", "devpts", "devpts", TARGET "/dev/pts", NULL };
+	run(pts);
 	RUN("mount", "-t", "proc", "proc", TARGET "/proc");
 	RUN("mount", "-t", "sysfs", "sysfs", TARGET "/sys");
 	RUN("mount", "-t", "tmpfs", "tmpfs", TARGET "/run");
 	if (!keep_loader())   /* the kernel's setup below takes its place */
 		fail("the other system's EFI/BOOT/BOOTX64.EFI on the shared ESP cannot be kept (is the ESP damaged or read-only?)");
-	{
-		char *argv[] = { "env", "SMOKE_ROOT=" TARGET, s->smoke, "hooks", "--all", NULL };
-		char *before = read_text(LOG);
-		size_t at = before ? strlen(before) : 0;
-		free(before);
-		if (run(argv) != 0) {
-			logf_("    ! some package setup failed\n");
-			char *log = read_text(LOG), *names = setup_failed(log && strlen(log) >= at ? log + at : log);
-			snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-			         "Setup failed (see /var/log/cig-install.log): %s\n"
-			         "Try again after the first boot, as root: smoke hooks %s\n",
-			         *names ? names : "some package", *names ? names : "--all");
-			free(names);
-			free(log);
-		}
+	char *hooks[] = { "env", "SMOKE_ROOT=" TARGET, s->smoke, "hooks", "--all", NULL }, *before = read_text(LOG);
+	size_t at = before ? strlen(before) : 0;
+	free(before);
+	if (run(hooks) != 0) {
+		logf_("    ! some package setup failed\n");
+		char *log = read_text(LOG), *names = setup_failed(log && strlen(log) >= at ? log + at : log);
+		warning(s, "Setup failed (see /var/log/cig-install.log): %s\n"
+		        "Try again after the first boot, as root: smoke hooks %s\n",
+		        *names ? names : "some package", *names ? names : "--all");
+		free(names);
+		free(log);
 	}
 
 	/* a system without its kernel on the ESP does not start (a full ESP, for example): not a
 	 * warning at the end */
-	{
-		char *argv[] = { "chroot", TARGET, "sh", "-c",
-			"for k in /usr/lib/modules/*/vmlinuz; do cmp -s \"$k\" /boot/EFI/BOOT/BOOTX64.EFI && exit 0; done; exit 1", NULL };
-		if (run(argv) != 0)
-			fail("the kernel is not on the ESP (EFI/BOOT/BOOTX64.EFI): see the log for why it could not be put there");
-	}
+	char *there[] = { "chroot", TARGET, "sh", "-c",
+		"for k in /usr/lib/modules/*/vmlinuz; do cmp -s \"$k\" /boot/EFI/BOOT/BOOTX64.EFI && exit 0; done; exit 1", NULL };
+	if (run(there) != 0)
+		fail("the kernel is not on the ESP (EFI/BOOT/BOOTX64.EFI): see the log for why it could not be put there");
 
 	/* Layer 3: every installed program signed, then smoke signs what it installs from now on */
 	if (s->layer3) {
 		step("Layer 3: signing every installed program");
-		char *in = xasprintf("%s\n", s->l3pass);
-		char *argv[] = { "env", "SMOKE_ROOT=" TARGET, s->smoke, "sign", "--all", NULL };
-		if (run_input(argv, in) != 0)
+		char *sign[] = { "env", "SMOKE_ROOT=" TARGET, s->smoke, "sign", "--all", NULL };
+		if (!run_secret(sign, "", s->l3pass))
 			fail("Layer 3: signing failed");
-		explicit_bzero(in, strlen(in));
-		free(in);
 		put_file(TARGET "/etc/cig/ima/active",
 		         "# Layer 3: smoke signs what it installs (src/smoke/ima.c). The kernel's policy:\n"
 		         "# /etc/cig/ima/policy (rc.init).\n", 0644);
 	}
 	explicit_bzero(s->l3pass, sizeof(s->l3pass));
+}
 
-	step("UEFI boot entry");
-	for (int i = 0; i < s->lay.n; i++)
-		if (!strcmp(s->lay.p[i].mount, "/boot"))
-			efi_boot_entry(s, &s->lay.p[i]);
-
-	if (comp_on(s, "limine"))
-		boot_menu(s);
-
+static void check_system(const struct state *s)
+{
 	/* the new system must contain exactly what its inventory says, nothing more */
 	step("Checking the new system (smoke audit)");
 	RUN("env", "SMOKE_ROOT=" TARGET, s->smoke, "audit", "--quick");
 
 	/* every user must be able to reach the system (a wrong umask once made /usr 0750) */
-	{
-		static const char *dirs[] = { "", "/usr", "/usr/bin", "/usr/lib", "/usr/sbin", "/usr/share",
-		                              "/usr/pkg", "/etc", "/var", NULL };
-		for (int i = 0; dirs[i]; i++) {
-			struct stat st;
-			char *p = xasprintf("%s%s", TARGET, dirs[i]);
-			if (stat(p, &st) == 0 && (st.st_mode & 0005) != 0005)
-				fail(xasprintf("%s is not readable for all users (mode %o)", *dirs[i] ? dirs[i] : "/",
-				               st.st_mode & 07777));
-			free(p);
-		}
+	static const char *dirs[] = { "", "/usr", "/usr/bin", "/usr/lib", "/usr/sbin", "/usr/share",
+	                              "/usr/pkg", "/etc", "/var", NULL };
+	for (int i = 0; dirs[i]; i++) {
+		struct stat st;
+		char *p = xasprintf("%s%s", TARGET, dirs[i]);
+		if (stat(p, &st) == 0 && (st.st_mode & 0005) != 0005)
+			fail(xasprintf("%s is not readable for all users (mode %o)", *dirs[i] ? dirs[i] : "/",
+			               st.st_mode & 07777));
+		free(p);
 	}
+}
 
+static void add_user(struct state *s)
+{
 	step("Users");
-	{
-		char *folder = xasprintf("/home/%s", s->user);
-		RUN("chroot", TARGET, "adduser", "-D", "-s", "/bin/bash", "-h", folder, s->user);
-		free(folder);
-		/* not "input": its members read every key typed on the machine (/dev/input/event*),
-		 * and the compositors get their input through seatd */
-		static const char *groups[] = { "wheel", "audio", "video", "users" };
-		for (size_t i = 0; i < sizeof(groups) / sizeof(*groups); i++)
-			RUN("chroot", TARGET, "addgroup", s->user, (char *)groups[i]);
-		char *in = xasprintf("%s:%s\n", s->user, s->userpass);
-		char *argv[] = { "chroot", TARGET, "chpasswd", "-c", "sha512", NULL };
-		if (run_input(argv, in) != 0)
-			fail("cannot set the user's password");
-		explicit_bzero(in, strlen(in));
-		free(in);
-		if (!s->root_lock) {
-			in = xasprintf("root:%s\n", s->rootpass);
-			if (run_input(argv, in) != 0)
-				fail("cannot set the root password");
-			explicit_bzero(in, strlen(in));
-			free(in);
-		}
-		char *ida[] = { "chroot", TARGET, "id", "-u", s->user, NULL }, *idg[] = { "chroot", TARGET, "id", "-g", s->user, NULL };
-		char *uid = capture(ida), *gid = capture(idg);
-		if (!uid || !gid)
-			fail("cannot find the new user");
-		char *home = xasprintf("%s/home/%s", TARGET, s->user), *own = xasprintf("%s:%s", uid, gid);
-		RUN("chown", "-R", own, home);
-		chmod(home, 0700);
-		/* a data partition that was just made belongs to the user; one that was there keeps its owners */
-		const struct part *data[MAX_PARTS];
-		int nd = data_parts(s, data);
-		for (int i = 0; i < nd; i++) {   /* a folder before those in it, which are made on its partition */
-			char *at = xasprintf(TARGET "%s", data[i]->mount);
-			part_dev(s->disk, data[i]->num, dev, sizeof(dev));
-			mkdirs(at);
-			RUN("mount", "-t", (char *)eff_fs(data[i]), dev, at);
-			if (data[i]->format)
-				RUN("chown", own, at);
-			free(at);
-		}
-		while (nd-- > 0) {
-			char *at = xasprintf(TARGET "%s", data[nd]->mount);
-			RUN("umount", at);
-			free(at);
-		}
-		free(uid); free(gid); free(home); free(own);
-	}
-
-	step("Network");
-	mkdirs(TARGET "/etc/service");
-	for (int i = 0; i < s->ncomp; i++) {   /* chosen services that wait for the user's word */
-		const struct comp *c = &s->comps[i];
-		if (!comp_in(s, i) || !c->ask_start || !c->start)
-			continue;
-		char *to = xasprintf("/etc/sv/%s", c->name), *at = xasprintf(TARGET "/etc/service/%s", c->name);
-		if (symlink(to, at) != 0 && errno != EEXIST)
-			fail(xasprintf("cannot enable the service %s", c->name));
-		free(to);
+	char *folder = xasprintf("/home/%s", s->user);
+	RUN("chroot", TARGET, "adduser", "-D", "-s", "/bin/bash", "-h", folder, s->user);
+	free(folder);
+	/* not "input": its members read every key typed on the machine (/dev/input/event*),
+	 * and the compositors get their input through seatd */
+	static const char *groups[] = { "wheel", "audio", "video", "users" };
+	for (size_t i = 0; i < sizeof(groups) / sizeof(*groups); i++)
+		RUN("chroot", TARGET, "addgroup", s->user, (char *)groups[i]);
+	char *argv[] = { "chroot", TARGET, "chpasswd", "-c", "sha512", NULL }, *who = xasprintf("%s:", s->user);
+	if (!run_secret(argv, who, s->userpass))
+		fail("cannot set the user's password");
+	free(who);
+	if (!s->root_lock && !run_secret(argv, "root:", s->rootpass))
+		fail("cannot set the root password");
+	char *ida[] = { "chroot", TARGET, "id", "-u", s->user, NULL }, *idg[] = { "chroot", TARGET, "id", "-g", s->user, NULL };
+	char *uid = capture(ida), *gid = capture(idg);
+	if (!uid || !gid)
+		fail("cannot find the new user");
+	char *home = xasprintf("%s/home/%s", TARGET, s->user), *own = xasprintf("%s:%s", uid, gid);
+	RUN("chown", "-R", own, home);
+	chmod(home, 0700);
+	/* a data partition that was just made belongs to the user; one that was there keeps its owners */
+	const struct part *data[MAX_PARTS];
+	int nd = data_parts(s, data);
+	for (int i = 0; i < nd; i++) {   /* a folder before those in it, which are made on its partition */
+		char dev[96], *at = xasprintf(TARGET "%s", data[i]->mount);
+		part_dev(s->disk, data[i]->num, dev, sizeof(dev));
+		mkdirs(at);
+		RUN("mount", "-t", (char *)eff_fs(data[i]), dev, at);
+		if (data[i]->format)
+			RUN("chown", own, at);
 		free(at);
 	}
+	while (nd-- > 0) {
+		char *at = xasprintf(TARGET "%s", data[nd]->mount);
+		RUN("umount", at);
+		free(at);
+	}
+	free(uid); free(gid); free(home); free(own);
+}
+
+/* the WiFi network chosen at the start, for wpa_supplicant: behind its own settings */
+static bool wpa_network(const struct state *s)
+{
+	return write_block(TARGET "/etc/wpa_supplicant/wpa_supplicant.conf", "a", "\n", wifi_block(s, true));
+}
+
+static void set_up_network(struct state *s)
+{
+	step("Network");
+	mkdirs(TARGET "/etc/service");
+	for (int i = 0; i < s->ncomp; i++)   /* chosen services that wait for the user's word */
+		if (comp_in(s, i) && s->comps[i].ask_start && s->comps[i].start)
+			start_at_boot(s->comps[i].name);
 	if (s->dns != DNS_DHCP && target_has("/usr/sbin/unbound")) {   /* the local validating resolver answers all DNS */
 		if (s->dns == DNS_TLS) {   /* unbound.conf includes every unbound.conf.d file; without one it recurses */
 			mkdirs(TARGET "/etc/unbound/unbound.conf.d");
@@ -1635,71 +1606,133 @@ void do_install(struct state *s)
 			         "    forward-addr: 1.0.0.1@853#cloudflare-dns.com\n"
 			         "    forward-addr: 2606:4700:4700::1111@853#cloudflare-dns.com\n", 0644);
 		}
-		RUN("ln", "-sfn", "/etc/sv/unbound", TARGET "/etc/service/unbound");
+		start_at_boot("unbound");
 		put_file(TARGET "/etc/resolv.conf.static", "nameserver 127.0.0.1\nnameserver ::1\n", 0644);
 		put_file(TARGET "/etc/resolv.conf", "nameserver 127.0.0.1\nnameserver ::1\n", 0644);
 	}
 	if (file_exists("/sys/class/net/eth0") && file_exists(TARGET "/etc/sv/udhcpc-eth0"))
-		RUN("ln", "-sfn", "/etc/sv/udhcpc-eth0", TARGET "/etc/service/udhcpc-eth0");
+		start_at_boot("udhcpc-eth0");
 	/* a phone's USB tethering: the new system uses it too */
 	if (file_exists("/sys/class/net/usb0") && file_exists(TARGET "/etc/sv/udhcpc-usb0"))
-		RUN("ln", "-sfn", "/etc/sv/udhcpc-usb0", TARGET "/etc/service/udhcpc-usb0");
+		start_at_boot("udhcpc-usb0");
 	if (*used_if) {   /* the one the packages came through (a second card, a phone unplugged since) */
-		char *sv = xasprintf("/etc/sv/udhcpc-%s", used_if), *in = xasprintf(TARGET "%s", sv);
-		char *ln = xasprintf(TARGET "/etc/service/udhcpc-%s", used_if);
+		char *sv = xasprintf("udhcpc-%s", used_if), *in = xasprintf(TARGET "/etc/sv/%s", sv);
 		if (file_exists(in))
-			RUN("ln", "-sfn", sv, ln);
+			start_at_boot(sv);
 		else
 			logf_("    ! no DHCP service for %s: the new system will not use it by itself\n", used_if);
-		free(ln);
 		free(in);
 		free(sv);
 	}
 	/* iwd replaces wpa_supplicant (its setup switched that off): two would fight for the card */
-	bool iwd = target_has("/usr/lib/iwd/iwd");
-	if (file_exists("/sys/class/net/wlan0") && (iwd || target_has("/usr/sbin/wpa_supplicant")))
-		RUN("ln", "-sfn", "/etc/sv/udhcpc-wlan0", TARGET "/etc/service/udhcpc-wlan0");
-	if (iwd && *s->ssid && !iwd_network(s)) {
+	bool iwd = target_has("/usr/lib/iwd/iwd"), card = file_exists("/sys/class/net/wlan0");
+	bool wpa = !iwd && card && target_has("/usr/sbin/wpa_supplicant");
+	if (wpa)
+		start_at_boot("wpa_supplicant");
+	if (wpa || (iwd && card))
+		start_at_boot("udhcpc-wlan0");
+	/* a WiFi network that can't be set up is a warning, never a failed install (everything that boots the
+	 * system is done by now). A WiFi card and no network for it: said here, or the new system just seems to
+	 * have no WiFi */
+	if (*s->ssid && (iwd || wpa) && !(iwd ? iwd_network(s) : wpa_network(s))) {
 		logf_("    ! the WiFi network could not be set up\n");
-		snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-		         "The WiFi network \"%s\" could not be set up. After the first boot%s\n", s->ssid, wifi_later(true));
+		warning(s, "The WiFi network \"%s\" could not be set up. After the first boot%s\n", s->ssid, wifi_later(iwd));
+	} else if (!*s->ssid && (wpa || (iwd && card))) {
+		warning(s, "No WiFi network was chosen: the new system joins none by itself. After the first boot%s\n",
+		        wifi_later(iwd));
 	}
-	/* a WiFi card and no network for it: said here, or the new system just seems to have no WiFi */
-	if (!*s->ssid && file_exists("/sys/class/net/wlan0") && (iwd || target_has("/usr/sbin/wpa_supplicant")))
-		snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-		         "No WiFi network was chosen: the new system joins none by itself. After the first boot%s\n",
-		         wifi_later(iwd));
-	if (file_exists("/sys/class/net/wlan0") && !iwd && target_has("/usr/sbin/wpa_supplicant")) {
-		RUN("ln", "-sfn", "/etc/sv/wpa_supplicant", TARGET "/etc/service/wpa_supplicant");
-		if (*s->ssid) {
-			const char *conf = TARGET "/etc/wpa_supplicant/wpa_supplicant.conf";
-			char *net = wifi_block(s, true);
-			FILE *f = net ? fopen(conf, "a") : NULL;
-			bool ok = f && chmod(conf, 0600) == 0;
-			if (f) {
-				fprintf(f, "\n%s", net);
-				ok = fclose(f) == 0 && ok;
-			}
-			if (net) {
-				explicit_bzero(net, strlen(net));
-				free(net);
-			}
-			/* optional: a WiFi network that can't be set up is a warning, never a failed
-			 * install (everything that boots the system is done by now) */
-			if (!ok) {
-				logf_("    ! the WiFi network could not be set up\n");
-				snprintf(s->warnings + strlen(s->warnings), sizeof(s->warnings) - strlen(s->warnings),
-				         "The WiFi network \"%s\" could not be set up. After the first boot%s\n", s->ssid, wifi_later(false));
-			}
-		}
+}
+
+void do_install(struct state *s)
+{
+	struct fs fs[NFS] = { 0 };
+	S = s;
+	run_tick = redraw;
+	unlink(MENU_MADE);
+	char *old = xasprintf("%s.old", LOG);   /* the log of an earlier try stays, once */
+	rename(LOG, old);
+	free(old);
+	put_file(LOG, "", 0600);
+
+	check_hardware();
+	check_packages(s);
+	write_table(s);
+	char *root_id = make_filesystems(s, fs);
+	mount_target(s, fs);
+	base_layout(s);
+	write_fstab(s, fs);
+	write_choices(s);
+
+	/* Everything is built on the target disk, in the new system's own /var/cig. Nothing
+	 * is copied in bulk: cigbuild takes a source (or, for prebuilt, a package) from the
+	 * install media only when a chosen package needs it (checked by smoke audit below).
+	 * media_var is a copy: CIG_VAR is set to the target here */
+	char *media_var = xstrdup(getenv("CIG_VAR") ? getenv("CIG_VAR") : "/var/cig");
+	char *media_sources = xasprintf("%s/sources", media_var), *media_pkgs = xasprintf("%s/pkgs", media_var);
+	char *media_generic = xasprintf("%s/generic", media_var);
+	setenv("CIG_VAR", TARGET "/var/cig", 1);
+	mkdirs(TARGET "/var/cig/sources");
+	mkdirs(TARGET "/var/cig/pkgs");
+	mkdirs(TARGET "/var/cig/build");
+	mkdirs(TARGET "/var/cig/logs");
+	setenv("CIG_SOURCE_MIRROR", media_sources, 1);
+	step("Preparing packages (%s)", s->compile_pkgs ? "compile" : "prebuilt");
+	if (s->generic_kernel) {   /* the media's generic kernel (only looked up when chosen) */
+		char *media_linux = cigbuild_pkgfile("linux", media_generic);
+		/* a plain copy: root's, whoever owned the file on the medium */
+		RUN("cp", media_linux, TARGET "/var/cig/pkgs/");
+		free(media_linux);
+	}
+	if (s->layer3)
+		layer3_key(s);
+	if (!s->generic_kernel)
+		make_kernel(s, root_id);
+	select_firmware(s);
+	if (!s->compile_pkgs)
+		setenv("CIG_PKG_MIRROR", media_pkgs, 1);   /* only after kernel and firmware */
+
+	setenv("SMOKE_ROOT", TARGET, 1);
+	install_packages(s);
+	unsetenv("CIG_SOURCE_MIRROR");
+	alpine_packages(s);
+	unsetenv("CIG_PKG_MIRROR");   /* until here: such a program may need one of cig's too (fish, btop: gcc-libs) */
+	if (comp_on(s, "build-tools"))
+		keep_build_tools(s, media_var);
+	unsetenv("SMOKE_ROOT");
+
+	/* later additions come from cig's package pool or are compiled (smoke add -p / -c): the
+	 * medium's prebuilt packages are no longer kept on the new system (they were ~300 MiB). Its
+	 * verified pool index stays in /var/cig/pool: an older one is refused from now on */
+	RUN("sh", "-c", "rm -rf " TARGET "/var/cig/build/*");
+
+	if (s->rollback) {   /* cig-tools' own file with the one setting changed */
+		char *conf = read_text(TARGET "/etc/smoke/smoke.conf"), *at = conf ? strstr(conf, "\nrollback=no\n") : NULL;
+		char *n = at ? xasprintf("%.*s\nrollback=yes\n%s", (int)(at - conf), conf, at + strlen("\nrollback=no\n"))
+		             : xstrdup("rollback=yes\n");
+		mkdirs(TARGET "/etc/smoke");
+		put_file(TARGET "/etc/smoke/smoke.conf", n, 0644);
+		free(conf);
+		free(n);
 	}
 
+	set_up_packages(s);
+
+	step("UEFI boot entry");
+	for (int i = 0; i < s->lay.n; i++)
+		if (!strcmp(s->lay.p[i].mount, "/boot"))
+			efi_boot_entry(s, &s->lay.p[i]);
+
+	if (comp_on(s, "limine"))
+		boot_menu(s);
+
+	check_system(s);
+	add_user(s);
+	set_up_network(s);
+
 	step("Finishing");
-	{   /* the system is complete: a log that does not fit is no reason to undo it */
-		char *argv[] = { "cp", (char *)LOG, TARGET "/var/log/cig-install.log", NULL };
-		if (run(argv) != 0)
-			logf_("    ! the log could not be copied to the new system\n");
-	}
+	char *cp[] = { "cp", (char *)LOG, TARGET "/var/log/cig-install.log", NULL };
+	if (run(cp) != 0)   /* the system is complete: a log that does not fit is no reason to undo it */
+		logf_("    ! the log could not be copied to the new system\n");
 	chmod(TARGET "/var/log/cig-install.log", 0600);
 	sync();
 	*s->installed = true;   /* from here on nothing is taken back */
@@ -1707,7 +1740,7 @@ void do_install(struct state *s)
 	unlink(ENTRY_NOTE);
 	cleanup_mounts();
 	run_tick = NULL;
-	free(DEV_ESP); free(DEV_ROOT); free(DEV_HOME); free(DEV_SWAP);
-	free(U_ESP); free(U_ROOT); free(U_HOME); free(U_SWAP); free(PU_ROOT);
-	free(media_var); free(media_sources); free(media_pkgs); free(media_generic);
+	for (int i = 0; i < NFS; i++)
+		free(fs[i].uuid);
+	free(root_id); free(media_var); free(media_sources); free(media_pkgs); free(media_generic);
 }

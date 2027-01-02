@@ -20,11 +20,8 @@ bool word_in(const char *list, const char *word)
 
 static void add_word(char **list, const char *word)
 {
-	if (word_in(*list, word))
-		return;
-	char *n = xasprintf("%s%s%s", *list, **list ? " " : "", word);
-	free(*list);
-	*list = n;
+	if (!word_in(*list, word))
+		xappend(list, "%s%s", **list ? " " : "", word);
 }
 
 static bool same_module(const char *a, const char *b)

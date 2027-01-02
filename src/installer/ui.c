@@ -196,22 +196,19 @@ static void lit(bool on)
 		attroff(a);
 }
 
-int ui_menu(const char *title, const char *text, const char *const *items,
-            const char *const *values, int n, int *sel)
+/* a list, from the item cur on: to choose one (values: what is behind each), or with on to tick them. Returns
+ * the item Enter was pressed on, -1: Esc */
+static int list(const char *title, const char *text, const char *const *items, const char *const *values, bool *on,
+                int n, int cur)
 {
-	int cur = sel && *sel >= 0 && *sel < n ? *sel : 0, top = 0;
+	int top = 0, wname = on ? COLS : 0;   /* the widest item; a tick list has all of the row */
+	for (int i = 0; i < n && !on; i++)
+		if ((int)strlen(items[i]) > wname)
+			wname = (int)strlen(items[i]);
 	for (;;) {
-		int k, rows, wname = 0;
 		bool cut;
-		int y = menu_text(frame(title), text, n, &cut);
-		rows = LINES - 3 - y;
-		if (rows < 1)
-			rows = 1;
-		for (int i = 0; i < n; i++)
-			if ((int)strlen(items[i]) > wname)
-				wname = (int)strlen(items[i]);
-		if (wname > COLS - 5)
-			wname = COLS - 5;
+		int y = menu_text(frame(title), text, n, &cut), rows = LINES - 3 - y > 1 ? LINES - 3 - y : 1;
+		int most = COLS - (on ? 12 : 5), w = wname < most ? wname : most;
 		if (cur < top)
 			top = cur;
 		if (cur >= top + rows)
@@ -219,15 +216,15 @@ int ui_menu(const char *title, const char *text, const char *const *items,
 		for (int i = top; i < n && i < top + rows; i++) {
 			if (i == cur)
 				lit(true);
-			mvprintw(y + i - top, 2, " %-*.*s ", wname, wname, items[i]);
+			mvprintw(y + i - top, 2, "%s %-*.*s ", !on ? "" : on[i] ? " [x]" : " [ ]", w, w, items[i]);
 			if (values && values[i])
-				printw(" %.*s", COLS - wname - 8 > 0 ? COLS - wname - 8 : 0, values[i]);
+				printw(" %.*s", COLS - w - 8 > 0 ? COLS - w - 8 : 0, values[i]);
 			if (i == cur)
 				lit(false);
 		}
-		footer("Up/Down move   Enter choose   Esc back");
+		footer(on ? "Up/Down move   Space toggle   Enter done" : "Up/Down move   Enter choose   Esc back");
 		refresh();
-		k = key();
+		int k = key();
 		switch (k) {
 		case KEY_UP: case 'k': cur = cur > 0 ? cur - 1 : n - 1; break;
 		case KEY_DOWN: case 'j': cur = cur < n - 1 ? cur + 1 : 0; break;
@@ -235,62 +232,37 @@ int ui_menu(const char *title, const char *text, const char *const *items,
 		case KEY_END: cur = n - 1; break;
 		case KEY_PPAGE: cur = cur > rows ? cur - rows : 0; break;
 		case KEY_NPAGE: cur = cur + rows < n ? cur + rows : n - 1; break;
-		case '\n':
-			if (sel)
-				*sel = cur;
-			trace_screen(k);
-			return cur;
-		case KEY_ESC: case 'q':
-			escaped = true;
-			trace_screen(k);
-			return -1;
+		case ' ':
+			if (on)
+				on[cur] = !on[cur];
+			break;
 		case '?':
 			if (cut)
 				ui_text(title, text);
 			break;
 		}
 		trace_screen(k);
+		if (k == '\n')
+			return cur;
+		if (k == KEY_ESC || (k == 'q' && !on))
+			return -1;
 	}
+}
+
+int ui_menu(const char *title, const char *text, const char *const *items,
+            const char *const *values, int n, int *sel)
+{
+	int c = list(title, text, items, values, NULL, n, sel && *sel >= 0 && *sel < n ? *sel : 0);
+	if (c < 0)
+		escaped = true;
+	else if (sel)
+		*sel = c;
+	return c;
 }
 
 void ui_checklist(const char *title, const char *text, const char *const *items, bool *on, int n)
 {
-	int cur = 0, top = 0;
-	for (;;) {
-		int rows, k;
-		bool cut;
-		int y = menu_text(frame(title), text, n, &cut);
-		rows = LINES - 3 - y;
-		if (rows < 1)
-			rows = 1;
-		if (cur < top)
-			top = cur;
-		if (cur >= top + rows)
-			top = cur - rows + 1;
-		for (int i = top; i < n && i < top + rows; i++) {
-			if (i == cur)
-				lit(true);
-			mvprintw(y + i - top, 2, " [%c] %-*.*s ", on[i] ? 'x' : ' ', COLS - 12, COLS - 12, items[i]);
-			if (i == cur)
-				lit(false);
-		}
-		footer("Up/Down move   Space toggle   Enter done");
-		refresh();
-		k = key();
-		switch (k) {
-		case KEY_UP: case 'k': cur = cur > 0 ? cur - 1 : n - 1; break;
-		case KEY_DOWN: case 'j': cur = cur < n - 1 ? cur + 1 : 0; break;
-		case ' ': on[cur] = !on[cur]; break;
-		case '?':
-			if (cut)
-				ui_text(title, text);
-			break;
-		case '\n': case KEY_ESC:
-			trace_screen(k);
-			return;
-		}
-		trace_screen(k);
-	}
+	list(title, text, items, NULL, on, n, 0);
 }
 
 /* case-insensitive: does s contain the (lowercase) needle? */
