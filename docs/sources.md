@@ -71,7 +71,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | nasm | upstream publishes no signatures (the pin matches Arch's checksum); builds limine only, never on an installed system | none upstream |
 | nss (+ nspr) | Mozilla publishes only a SHA256SUMS file on the same host (the pin matches it) | signed releases |
 | at-spi2-core, gdk-pixbuf | GNOME does not sign tarballs (its .sha256sum on the same host matches the pin) | signed git tags with a published key |
-| rust-bindgen, alacritty (crates) | crates.io has no signatures; every .crate pin matches the checksum in the Cargo.lock that names it (bindgen 71, alacritty 288) | crates.io signing (not available) |
+| rust-bindgen, alacritty, cbindgen, mesa (crates) | crates.io has no signatures; every .crate pin matches the checksum in the Cargo.lock that names it (bindgen 71, alacritty 288, cbindgen 72; cargo compares them again when it builds) or in Mesa's own wrap files (6) | crates.io signing (not available) |
+| cbindgen | Mozilla signs neither its tags nor its releases; the archive matches Void's SHA256 and holds the same source files as the release on crates.io. A build tool for Mesa, never installed on a target | signed tags |
 | rust (patches) | Alpine's musl patches from aports at a pinned commit (the compiler and the seed themselves are signed) | signed aports commits |
 | python | since 3.14 upstream signs only with Sigstore; its git tags are unsigned. 3.14.11: the SHA-512 is the one in Alpine's and Gentoo's packages | GPG signatures again, or a Sigstore check cig can do |
 | python-mako, -markupsafe, -packaging, -pyyaml | PyPI: no GPG signatures | Sigstore (PEP 740) attestations |
@@ -105,6 +106,8 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | ca-certificates | curl.se | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | cairo | cairographics.org | signed git tag (archive = tag tree) |
 | cava | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| cbindgen | github.com | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
+| cbindgen | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | chrony | chrony-project.org | upstream GPG signature |
 | cmake | github.com | signed checksum file |
 | compiler-rt | github.com | upstream GPG signature |
@@ -193,6 +196,7 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | mandoc | mandoc.bsd.lv | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | mesa-clc | archive.mesa3d.org | upstream GPG signature |
 | mesa | archive.mesa3d.org | upstream GPG signature |
+| mesa | static.crates.io | **UNVERIFIED** (pinned SHA256 only, trusted on first use) |
 | meson | github.com | upstream GPG signature |
 | mpc | ftp.gnu.org | upstream GPG signature |
 | mpfr | www.mpfr.org | upstream GPG signature |
@@ -278,4 +282,4 @@ on first download (trust on first use), and `smoke add` warns about it on every 
 | zlib | github.com | upstream GPG signature |
 | zstd | github.com | upstream GPG signature |
 
-123 sources verified, 914 flagged.
+122 sources verified, 616 flagged.

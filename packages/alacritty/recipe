@@ -301,21 +301,9 @@ depends="wayland libxkbcommon mesa fontconfig freetype gcc-libs font-jetbrains-m
 makedepends="rust pkgconf"
 style=custom
 do_build() {
-    local n v c
-    tar -C "$WORK" -xzf "$CIG_VAR/sources/alacritty-$version.tar.gz"
-    cd "$WORK/alacritty-$version"
-    # the pinned crates as a vendored source, each named with its Cargo.lock checksum
-    mkdir -p "$WORK/vendor" .cargo
-    awk '/^\[\[package\]\]/{n="";v=""} /^name = /{gsub(/"/,"",$3);n=$3} /^version = /{gsub(/"/,"",$3);v=$3}
-         /^checksum = /{gsub(/"/,"",$3); print n, v, $3}' Cargo.lock |
-    while read -r n v c; do
-        tar -C "$WORK/vendor" -xzf "$CIG_VAR/sources/$n-$v.crate"
-        printf '{"files":{},"package":"%s"}' "$c" > "$WORK/vendor/$n-$v/.cargo-checksum.json"
-    done
-    printf '%s\n' '[source.crates-io]' 'replace-with = "vendored"' '[source.vendored]' \
-        "directory = \"$WORK/vendor\"" > .cargo/config.toml
+    cargo_vendor "alacritty-$version"
     # dynamically linked: it loads libwayland and libEGL while it runs, which a static musl binary cannot
-    RUSTFLAGS="-Ctarget-feature=-crt-static" CARGO_HOME="$WORK/cargo" cargo build --release --offline --locked \
+    RUSTFLAGS="-Ctarget-feature=-crt-static" cargo build --release --offline --locked \
         -p alacritty --no-default-features --features wayland
 }
 do_install() {
@@ -326,5 +314,5 @@ do_install() {
     # its terminfo entry (TERM=alacritty) is ncurses' own; without ncurses it says xterm-256color
 }
 group="terminal"
-notice="Alacritty draws with the graphics card and starts only on AMD and Intel graphics. With NVIDIA graphics and in
-a virtual machine it does not start; foot does."
+notice="Alacritty draws with the graphics card: AMD, Intel, or NVIDIA (nobody has tried it on a real NVIDIA card yet).
+In a virtual machine it does not start; foot does."

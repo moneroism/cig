@@ -1,27 +1,39 @@
 # mesa - GPU drivers without LLVM: Vulkan for AMD (RADV, with its own ACO compiler) and OpenGL/GLES
-# through Vulkan (Zink); for Intel OpenGL/GLES (Iris) and Vulkan (ANV); EGL and GBM for Wayland
-# compositors. (no software renderer: without a GPU driver, wlroots uses pixman)
+# through Vulkan (Zink); for Intel OpenGL/GLES (Iris) and Vulkan (ANV); for NVIDIA Vulkan (NVK, GeForce 600
+# and later) and OpenGL/GLES: through Zink from GeForce 16 and RTX 20 on, nouveau's own before (Mesa chooses);
+# EGL and GBM for Wayland compositors. (no software renderer: without a GPU driver, wlroots uses pixman)
 name=mesa
 version=26.3.3
+rel=2
 license="MIT"
-source="https://archive.mesa3d.org/mesa-$version.tar.xz"
-signature="https://archive.mesa3d.org/mesa-$version.tar.xz.sig"
+# NVK is partly Rust: the crates Mesa's own subprojects/*.wrap name, with the checksums given there
+source="https://archive.mesa3d.org/mesa-$version.tar.xz
+    paste-1.0.14.crate::https://static.crates.io/crates/paste/paste-1.0.14.crate
+    proc-macro2-1.0.86.crate::https://static.crates.io/crates/proc-macro2/proc-macro2-1.0.86.crate
+    quote-1.0.35.crate::https://static.crates.io/crates/quote/quote-1.0.35.crate
+    rustc-hash-2.1.1.crate::https://static.crates.io/crates/rustc-hash/rustc-hash-2.1.1.crate
+    syn-2.0.87.crate::https://static.crates.io/crates/syn/syn-2.0.87.crate
+    unicode-ident-1.0.12.crate::https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.12.crate"
+signature="https://archive.mesa3d.org/mesa-$version.tar.xz.sig - - - - - -"
 keys="57551DE15B968F6341C248F68D8E31AFC32428A6 71C4B75620BC75708B4BDB254C95FAAB3EB073EC"
-sha256="36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025"
+sha256="36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025 de3145af08024dea9fa9914f381a17b8fc6034dfb00f3a84013f7ff43f29ed4c 5e719e8df665df0d1c8fbfd238015744736151d4445ec0836b8e628aae103b77 291ec9ab5efd934aaf503a6466c5d5251535d108ee747472c3977cc5acc868ef 357703d41365b4b27c590e3ed91eabb1b663f07c4c084095e60cbed4362dff0d 25aa4ce346d03a6dcd68dd8b4010bcb74e54e62c90c573f394c46eae99aba32d 3354b9ac3fae1ff6755cb6db53683adb661634f67557942dea4facebec0fee4b"
 depends="libdrm expat zlib wayland libudev-zero elfutils vulkan-loader libdisplay-info"
 makedepends="meson pkgconf python-mako python-packaging python-pyyaml wayland-protocols bison flex glslang"
 style=meson
+wrksrc="mesa-$version"
 group="graphics"
 # Wayland only, no LLVM, no X11; only what the drivers above need. The drivers follow the GPUs
-# this build is for (lib/hardware.sh; CIG_PROFILE=generic, the prebuilt packages: all). Intel's
-# drivers compile their internal shaders with mesa-clc's tools (-Dmesa-clc=system), so LLVM is
+# this build is for (lib/hardware.sh; CIG_PROFILE=generic, the prebuilt packages: all). Intel's and
+# NVIDIA's compile their internal shaders with mesa-clc's tools (-Dmesa-clc=system), so LLVM is
 # needed only to build mesa-clc, never by mesa or on an installed system
 _gallium=zink _vulkan=
 if has_gpu amd; then _vulkan=amd; fi
-if has_gpu intel; then
-    _gallium="$_gallium,iris" _vulkan="${_vulkan:+$_vulkan,}intel"
-    makedepends="$makedepends mesa-clc"
+if has_gpu intel; then _gallium="$_gallium,iris" _vulkan="${_vulkan:+$_vulkan,}intel"; fi
+if has_gpu nvidia; then
+    _gallium="$_gallium,nouveau" _vulkan="${_vulkan:+$_vulkan,}nouveau"
+    makedepends="$makedepends rust rust-bindgen cbindgen"
 fi
+if has_gpu intel || has_gpu nvidia; then makedepends="$makedepends mesa-clc"; fi
 # QEMU's accelerated card (virtio-vga-gl): the host's graphics card does the work
 if has_gpu virtio; then _gallium="$_gallium,virgl"; fi
 meson_args="-Dplatforms=wayland -Dgallium-drivers=$_gallium -Dvulkan-drivers=$_vulkan -Dllvm=disabled
@@ -36,8 +48,18 @@ meson_args="-Dplatforms=wayland -Dgallium-drivers=$_gallium -Dvulkan-drivers=$_v
 pre_build() {
     export LDFLAGS="$LDFLAGS -static-libgcc -static-libstdc++"
     # mesa-clc's tools must come from the same Mesa release as this build
-    if has_gpu intel; then
+    if has_gpu intel || has_gpu nvidia; then
         [ "$(sed -n 's/^version=//p' "$CIG_REPO/packages/mesa-clc/recipe")" = "$version" ] \
             || die "mesa-clc's recipe is not at mesa $version: bump both together"
+    fi
+    # meson takes a crate only as a folder under subprojects, with Mesa's own build file in it
+    if has_gpu nvidia; then
+        local c d w
+        for c in "$WORK"/src/*.crate; do
+            d=${c##*/}; d=${d%.crate}
+            w=$(grep -lx "directory = $d" subprojects/*.wrap) || die "Mesa $version does not use $d"
+            tar -C subprojects -xzf "$c"
+            cp -R "subprojects/packagefiles/$(sed -n 's/^patch_directory = //p' "$w")/." "subprojects/$d/"
+        done
     fi
 }

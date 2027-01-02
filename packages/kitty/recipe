@@ -148,5 +148,5 @@ do_install() {
     rm -rf "$DEST/usr/share/doc"   # the web manual; the man pages stay
 }
 group="terminal"
-notice="kitty draws with the graphics card and starts only on AMD and Intel graphics. With NVIDIA graphics and in
-a virtual machine it does not start; foot does."
+notice="kitty draws with the graphics card: AMD, Intel, or NVIDIA (nobody has tried it on a real NVIDIA card yet).
+In a virtual machine it does not start; foot does."

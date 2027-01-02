@@ -243,7 +243,7 @@ if [ "${CIG_MEDIA_PACKAGES:-}" = yes ]; then
     step "Packages on the medium"
     for r in "$REPO"/packages/*/recipe; do
         p=${r%/recipe}; p=${p##*/}
-        case $p in linux|linux-firmware|go|nodejs*|rust|rust-bindgen) continue ;; esac
+        case $p in linux|linux-firmware|go|nodejs*|rust|rust-bindgen|cbindgen) continue ;; esac
         var=$DEV_VAR
         case " $REPO_PKGS " in *" $p "*) var=$MEDIA_VAR ;; esac   # built above, only there
         f=$(CIG_VAR=$var "$CIGBUILD" pkgfile "$p" 2>/dev/null) && [ -f "$f" ] || { echo "    not there: $p"; continue; }

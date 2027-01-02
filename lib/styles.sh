@@ -52,6 +52,25 @@ python_module() {
     find "$DEST$site" \( -name '*.c' -o -name '*.pyi' -o -name __pycache__ \) -prune -exec rm -rf {} +
 }
 
+# cargo_vendor <name>-<version>: a Rust program from its pinned sources alone (noextract=1): unpacks its archive
+# and the crates its Cargo.lock names, and goes into its folder; cargo then builds without the network. Each
+# crate is handed over with its own file's checksum, so cargo refuses one that Cargo.lock does not name
+cargo_vendor() {
+    local n v
+    tar -C "$WORK" -xzf "$CIG_VAR/sources/$1.tar.gz"
+    cd "$WORK/$1"
+    mkdir -p "$WORK/vendor" .cargo
+    awk '/^name = /{gsub(/"/, "", $3); n = $3} /^version = /{gsub(/"/, "", $3); v = $3} /^checksum = /{print n, v}' Cargo.lock |
+    while read -r n v; do
+        tar -C "$WORK/vendor" -xzf "$CIG_VAR/sources/$n-$v.crate"
+        printf '{"files":{},"package":"%s"}' "$(sha256sum < "$CIG_VAR/sources/$n-$v.crate" | cut -d' ' -f1)" \
+            > "$WORK/vendor/$n-$v/.cargo-checksum.json"
+    done
+    printf '%s\n' '[source.crates-io]' 'replace-with = "vendored"' '[source.vendored]' \
+        "directory = \"$WORK/vendor\"" > .cargo/config.toml
+    export CARGO_HOME="$WORK/cargo"
+}
+
 style_build() {
     case "$style" in
         gnu)

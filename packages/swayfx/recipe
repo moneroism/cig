@@ -10,8 +10,8 @@ makedepends="meson pkgconf wayland-protocols"
 style=meson
 group="desktop"
 instead="sway"
-notice="SwayFX draws its effects with the graphics card and starts only on AMD and Intel graphics. With NVIDIA graphics
-and in a virtual machine it does not start; sway does."
+notice="SwayFX draws its effects with the graphics card: AMD, Intel, or NVIDIA (nobody has tried it on a real NVIDIA card
+yet). In a virtual machine it does not start; sway does."
 session=sway
 meson_args="-Dwerror=false -Dman-pages=disabled -Dtray=disabled -Dgdk-pixbuf=disabled -Ddefault-wallpaper=false
     -Dfish-completions=false -Dzsh-completions=false -Dbash-completions=false"
