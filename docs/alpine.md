@@ -123,6 +123,7 @@ not work with cig's. It gets all its libraries from Alpine, in a folder of its o
 - **Chromium has no box**: it sees your home folder. It shuts its pages in itself, and for that needs a small helper
   that is setuid root (`chrome-sandbox`, Alpine's build, the only such file from Alpine): cig's kernel gives users no
   namespaces, and under `pledge` the helper would gain nothing. Firefox runs in its box and needs no setuid program.
+- **Waydroid (Android's programs) does not work**: cig's kernel has no Binder, and there are no container services.
 - **Programs that show pages with WebKit or Qt WebEngine do not work** (tried 2026-12-31: GNOME Web/Epiphany,
   Foliate as soon as a book is opened, Falkon, qutebrowser). WebKit insists on bubblewrap, Qt WebEngine's sandbox
   on namespaces of its own: both need user namespaces, which `pledge` refuses. Firefox, Thunderbird and
