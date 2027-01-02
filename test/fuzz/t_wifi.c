@@ -19,12 +19,13 @@ void fuzz_one(const uint8_t *data, size_t len)
 	for (int i = 0; i < n; i++) {
 		char *f = iwd_file_name(nets[i].ssid), *t = iwd_file_text(nets[i].ssid);
 		char derived[] = "network={\n\t#psk=\"x\"\n\tpsk=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\n}\n";
-		char *b = wpa_block(nets[i].ssid, nets[i].ssid, derived);
+		bool hidden = len & 1;          /* one line more: scan_ssid */
+		char *b = wpa_block(nets[i].ssid, nets[i].ssid, hidden, derived);
 		int lines = 0;
 		for (const char *c = b; c && *c; c++)
 			lines += *c == '\n';
 		/* a name must never lead out of iwd's folder, nor add a line to a settings file */
-		if (strchr(f, '/') || strchr(nets[i].ssid, '\n') || strchr(nets[i].shown, '\n') || !b || lines != 7 ||
+		if (strchr(f, '/') || strchr(nets[i].ssid, '\n') || strchr(nets[i].shown, '\n') || !b || lines != 7 + hidden ||
 		    strchr(strchr(t, '\n') + 1, '\n') != t + strlen(t) - 1)
 			abort();
 		free(b);

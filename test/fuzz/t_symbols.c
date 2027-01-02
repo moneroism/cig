@@ -27,8 +27,8 @@ void fuzz_one(const uint8_t *data, size_t len)
 	struct obj *o = obj_read(f);
 	ROOT = root;
 	for (size_t i = 0; i < o->nundef; i++)
-		(void)defines(o, o->undef[i]);
+		(void)defines(o, o->undef[i], hash(o->undef[i]));
 	for (size_t i = 0; i < o->ncopies; i++)
-		(void)defines(o, o->copies[i]);
+		(void)defines(o, o->copies[i], hash(o->copies[i]));
 	obj_free(o);
 }

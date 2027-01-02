@@ -189,6 +189,7 @@ refresh() (
     mkdir -p "$CIG_VAR/local/packages/alpine-bad"; echo old > "$CIG_VAR/local/packages/alpine-bad/recipe"
     alpine_index() { :; }; alpine_settle() { :; }; warn() { :; }
     alpine_import() { mkdir -p "$ALPINE_OUT/alpine-${1,,}"; echo "new $1" > "$ALPINE_OUT/alpine-${1,,}/recipe"; [ "$1" != bad ] || exit 1; }
+    info() { :; }
     alpine_refresh
 )
 refresh; is "update: programs are read again, one that fails stays" \

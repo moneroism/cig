@@ -22,7 +22,7 @@ done
 for p; do
     v=$(bash -c 'PKGDIR=$CIG_REPO/packages/$1; . "$PKGDIR/recipe" >/dev/null 2>&1; echo "$version"' _ "$p") || true
     [ -n "$v" ] || { echo "check-cves.sh: cannot read the recipe of $p" >&2; exit 2; }
-    echo "$p $v $(grep -oE 'CVE-[0-9]+-[0-9]+' "$CIG_REPO/packages/$p/recipe" | sort -u | tr '\n' ' ' || true)"
+    echo "$p $v $(grep -oE '(CVE|OVE)-[0-9]+-[0-9]+' "$CIG_REPO/packages/$p/recipe" | sort -u | tr '\n' ' ' || true)"
 done > "$t/recipes"
 python3 -I - "$t" <<'PY'
 import json, re, sys
