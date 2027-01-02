@@ -3,7 +3,7 @@
 # Copyright (C) 2026 moneroism
 #
 # build-initramfs.sh <folder> - the install medium's initramfs: BusyBox and musl from this
-# system plus scripts/initramfs/init, and <folder>/initramfs.list describing them in the
+# system, medium-open (src/medium) and scripts/initramfs/init, and <folder>/initramfs.list describing them in the
 # kernel's gen_init_cpio format. The medium's kernel is built with
 # CIG_KERNEL_INITRAMFS=<folder> (scripts/build-media.sh shows the command).
 #
@@ -23,6 +23,7 @@ mkdir -p "$OUT/files"
 cp -L "$BUSYBOX" "$OUT/files/busybox"
 cp -L "$LIBC" "$OUT/files/libc.so"
 cp "$REPO/scripts/initramfs/init" "$OUT/files/init"
+make -s -C "$REPO/src/medium" O="$OUT/files" "$OUT/files/medium-open"
 echo "CIG_${VERSION//./_}" > "$OUT/files/medium-label"   # the ISO's volume label (build-media.sh)
 
 F="$OUT/files"
@@ -42,6 +43,7 @@ slink /bin usr/bin 777 0 0
 slink /sbin usr/bin 777 0 0
 slink /lib usr/lib 777 0 0
 file /usr/bin/busybox $F/busybox 755 0 0
+file /usr/bin/medium-open $F/medium-open 755 0 0
 file /usr/lib/libc.so $F/libc.so 755 0 0
 slink /usr/lib/ld-musl-x86_64.so.1 libc.so 777 0 0
 file /etc/medium-label $F/medium-label 644 0 0

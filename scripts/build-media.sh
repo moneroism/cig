@@ -22,7 +22,8 @@
 # CIG_<version> is what the initramfs looks for), and an EFI system partition image with the
 # medium's kernel as EFI/BOOT/BOOTX64.EFI, used for El Torito (CD/DVD) and appended as a GPT
 # partition (USB stick). The kernel's built-in initramfs (scripts/initramfs/init) finds the
-# ISO by its label, mounts it and starts the live system.
+# ISO by its label, mounts it and starts the live system. The medium checks itself (src/medium):
+# a hash tree over the live system lies in a partition of its own, its root hash beside the kernel.
 # The live system (cig-live) keeps the medium read-only and works in RAM. It is a netinstall
 # medium: the installer fetches prebuilt packages from cig's package pool (lib/pool.sh,
 # scripts/publish-packages.sh) and sources from their upstreams; the medium carries only the
@@ -213,6 +214,10 @@ done
 libs=$(SMOKE_ROOT=$STAGE "$SMOKE" audit --quick 2>&1 | grep ' needs ' || true)
 [ -z "$libs" ] || { echo "$libs" >&2; die "programs on the live system miss libraries (above)"; }
 [ -f "$STAGE/boot/EFI/BOOT/BOOTX64.EFI" ] || die "the kernel did not reach the ESP"
+# the medium's checksum: empty until the ISO is made, the kernel reads it from here (its built-in initrd=)
+make -s -C "$REPO/src/medium" O="$MEDIA_VAR" "$MEDIA_VAR/medium-seal"
+mkdir -p "$STAGE/boot/EFI/cig"
+"$MEDIA_VAR/medium-seal" note > "$STAGE/boot/EFI/cig/medium.cpio"
 [ "$(df -k "$STAGE/boot" | awk 'NR == 2 { print $4 }')" -gt 1024 ] \
     || die "the ESP image ($ESP_MB MiB, the El Torito limit) is full: the kernel is too large for it"
 unmounted
@@ -267,12 +272,20 @@ rm -f "$MEDIA_VAR/data.img"
 truncate -s 64M "$MEDIA_VAR/data.img"
 mkfs.fat -F 32 -n CIG-DATA "$MEDIA_VAR/data.img" > /dev/null
 
+# room for the hash tree: 32 bytes for each block of 2048, and its upper levels; the filesystem's own
+# structures are not in du's sum. medium-seal stops when it does not fit
+rm -f "$MEDIA_VAR/tree.img"
+truncate -s "$(( $(du -sk --apparent-size "$STAGE" 2>/dev/null | cut -f1 || echo 0) / 62 + 2048 ))K" "$MEDIA_VAR/tree.img"
+
 xorriso -as mkisofs -o "$OUT" -V "$LABEL" -iso-level 3 -R \
     -append_partition 2 0xef "$MEDIA_VAR/esp.img" -appended_part_as_gpt \
     -append_partition 3 ebd0a0a2-b9e5-4433-87c0-68b6b72699c7 "$MEDIA_VAR/data.img" \
+    -append_partition 4 2c7357ed-ebd2-46d9-aec1-23d437ec2bf5 "$MEDIA_VAR/tree.img" \
     -e --interval:appended_partition_2:all:: -no-emul-boot \
     "$STAGE" 2> "$MEDIA_VAR/xorriso.log" || { tail -n 20 "$MEDIA_VAR/xorriso.log" >&2; die "xorriso failed"; }
-rm -f "$MEDIA_VAR/esp.img" "$MEDIA_VAR/data.img"
+rm -f "$MEDIA_VAR/esp.img" "$MEDIA_VAR/data.img" "$MEDIA_VAR/tree.img"
+step "The medium's checksum"
+"$MEDIA_VAR/medium-seal" seal "$OUT" || die "the ISO could not be sealed"
 chown "$(stat -c %u:%g "$REPO")" "$OUT"    # QEMU runs as the developer, not as root
 sync
 step "Done: $OUT ($(du -h "$OUT" | cut -f1))"

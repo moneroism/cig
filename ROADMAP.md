@@ -454,19 +454,22 @@ Moved to Phase 6 (2026-12-24), not done yet:
 - read-only root filesystem
 - cig's own kernel base config: ~~replacing Alpine's~~ (0.7.0: frozen from it, without kexec, crash dumps,
   hibernation, kprobes and debugfs, and since 2026-12-25 without in-kernel file servers, InfiniBand, TV and
-  radio receivers and eleven old or flash filesystems: 276 modules fewer), reviewed group by group from here on, with loadpin and safesetid
+  radio receivers and eleven old or flash filesystems: 276 modules fewer), reviewed group by group from here on. LoadPin (modules
+  and firmware only from the system's own filesystem) is switched on since 2027-01-02, with the next kernel build; before, it
+  was named in the kernel's list but not built in. SafeSetID is left out: it limits programs that may change their user
+  without being root, and cig has none
 - ~~module loading locked after boot as an installer option~~ (done, 0.5.0)
-- the install medium verified before it starts: the initramfs holds a hash of the ISO's
-  filesystem (or a dm-verity root hash) and starts only a medium that matches (since
-  2026-11-17 it already stops when two devices carry the label, but does not check content)
+- ~~the install medium verified before it starts~~ (written 2027-01-02, in the next ISO): `src/medium` seals the ISO with a
+  hash tree, and the kernel compares every block it reads from the medium with it (dm-verity). Tried with the sealed ISO
+  of 0.7.0 as a CD and as a USB stick: it starts, another medium is refused, and one changed bit gives a read error
 
 **Exit criteria:** each layer can be enabled at install time and is documented. Met with 0.5.0.
 
 ### Phase 6 – cig as a daily system – in progress (since 0.6.0)
 
-- read-only root, cig's own kernel base config, a medium that verifies itself (from Phase 5)
-- smoke: conflicts found before anything changes, an interrupted update can be finished or undone
-  (planned for 0.7.0, see [`docs/dependencies.md`](docs/dependencies.md))
+- read-only root, cig's own kernel base config, ~~a medium that verifies itself~~ (from Phase 5, see there)
+- ~~smoke: conflicts found before anything changes, an interrupted update can be finished or undone~~
+  (done: 0.7.0, see [`docs/dependencies.md`](docs/dependencies.md))
 - ~~web browser as an optional component~~ (done: Chromium, 0.4.0; the notes from before: Firefox-class; needs Rust, LLVM/clang, Node.js
   to build, glibc compatibility would allow upstream binaries instead)
 - **cig as a daily system:** used for a full day or more on the laptop (moved here from
@@ -581,8 +584,8 @@ tested in VMs: `screens.py`, `live.py`)
   tool (NTFS: ntfsresize, ext4: resize2fs, Btrfs; XFS cannot shrink), a check before, and a way through a power
   failure in the middle; BitLocker and LUKS cannot be done from outside. Until then the other system does it.
 
-**Before 0.7.0 is released** (checked 2026-12-27)
-- [ ] every package at its newest version. 2026-12-28: all. By hand, the script cannot: go, rust, libisofs, xorriso, torsocks. Once more right before the release
+**Before 0.7.0 is released** (released 2026-12-31; settled 2027-01-02)
+- [x] every package at its newest version: all on 2026-12-28. By hand, the script cannot: go, rust, libisofs, xorriso, torsocks
 - [x] Python 3.14 (developer 2026-12-27): 3.13 is the last series with GPG-signed releases, but gets its fixes later, and Python is no
   longer only a build tool: kitty runs on it. Listed as unsigned
 - [x] the pool's index: a warning when it was signed more than 60 days ago; publish-packages.sh signs it again on every run
@@ -597,10 +600,12 @@ tested in VMs: `screens.py`, `live.py`)
   boxes, pledge's for boxes, and every input the fuzzer kept (`test/fuzz/run.sh asan`): no error besides that one. shellcheck
   over the scripts: under pipefail a long output of gpg or a list could turn a match into none (`cigbuild pin`,
   publish-packages.sh; fixed, two tests), the other warnings read one by one, none a fault
-- [ ] a final ISO, with the live system chosen by the recipes, and all tests on it without a build beside them
-- [ ] dwl, GNOME and Plasma installed alone from that ISO; the update from 0.6.1 once more
-- [ ] real hardware: graphics card, WiFi, battery, brightness, suspend, a Flatpak call with microphone
-- [ ] the code review (bugs, security, scripts that can go, speed), as the last step before the release
+- [x] a final ISO, with the live system chosen by the recipes. All of the installer's tests ran on the ISO before it
+  (2026-12-31: 209 cases of its screens, 24 installs); the released one was installed once from the real package pool
+- [x] dwl, GNOME and Plasma each installed alone from an ISO (2026-12-31); the update from 0.6.1 (2026-12-28 and 29)
+- [ ] real hardware: one laptop so far (dwl, then Plasma; WiFi works, sound does not). A graphics card, battery, brightness,
+  suspend and a Flatpak call with microphone are open: Phase 6
+- [x] the code review (bugs, security, scripts that can go, speed): [`docs/security-review-0.7.0.md`](docs/security-review-0.7.0.md)
 
 ### Phase 7 – Code quality – begun
 

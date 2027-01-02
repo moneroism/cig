@@ -440,6 +440,11 @@ filesystem can be exFAT, NTFS, FAT32, UDF, XFS or ext4 (not Btrfs); Ventoy's nor
 only, like cig itself (its memdisk mode cannot work, its GRUB2 mode has nothing to start).
 When the medium is not found, the screen says why, lists the disks the kernel sees and gives a shell.
 
+The medium checks itself while it runs: every block read from it is compared with a hash tree on the
+medium, whose root hash lies beside its kernel (dm-verity, `src/medium`). A damaged stick, or another
+disk that carries the same label, is refused or gives read errors instead of wrong programs. This does
+not replace checking the download: whoever can change the whole ISO can change its kernel too.
+
 On a USB stick the image also has a small writable FAT partition, `CIG-DATA`. `cig-check`
 (log in as root on the live system) checks the machine's hardware and stress-tests it:
 devices and drivers, kernel errors, firmware, graphics, storage (read only), WiFi, Bluetooth,

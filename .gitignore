@@ -95,3 +95,5 @@ src/libre/libre-test
 # Chromium built in the dev chroot on the host disk (CIG_VAR=/cig/chromium-build)
 /chromium-build/
 /src/modload/cig-modload
+/src/medium/medium-open
+/src/medium/medium-seal

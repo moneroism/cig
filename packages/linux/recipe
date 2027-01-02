@@ -22,7 +22,7 @@ name=linux
 _kver=6.18.71
 _hardened=hardened1
 version=$_kver.$_hardened
-rel=2
+rel=3
 _tag="v$_kver-$_hardened"
 # updates: linux-hardened releases of the 6.18 LTS series
 upstream="https://github.com/anthraxx/linux-hardened.git"
@@ -52,10 +52,11 @@ _root() {
 
 _cmdline() {
     # the install medium logs every firmware file a driver loads ("Loaded FW: <name>", from
-    # CONFIG_FW_LOADER_DEBUG): the installer keeps only those of each driver's firmware= list
+    # CONFIG_FW_LOADER_DEBUG): the installer keeps only those of each driver's firmware= list. initrd=:
+    # the kernel's EFI stub reads the medium's checksum from the ESP (scripts/build-media.sh, src/medium)
     local media= root
     root=$(_root)
-    [ -z "${CIG_KERNEL_INITRAMFS:-}" ] || media="firmware_class.dyndbg=+p "
+    [ -z "${CIG_KERNEL_INITRAMFS:-}" ] || media="firmware_class.dyndbg=+p initrd=/EFI/cig/medium.cpio "
     echo "root=${root:-PARTLABEL=cig-root} rootfstype=ext4 rootwait=30 ro init=/usr/bin/sinit" \
          "loglevel=4 slab_nomerge init_on_alloc=1 init_on_free=1 page_alloc.shuffle=1" \
          "randomize_kstack_offset=on vsyscall=none $media${CIG_KERNEL_CMDLINE_EXTRA:-}"

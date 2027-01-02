@@ -13,6 +13,12 @@
 #     Ventoy's virtual drive exists only in the firmware. Ventoy leaves the disk, the partition
 #     and the file's path in an EFI variable that is gone after a reboot. That file and no
 #     other is used, whatever its name and folder; nothing is searched for.
+#
+# Then it is checked: the kernel compares every block it reads from the medium with a hash tree
+# (dm-verity, src/medium). The tree's root hash comes from the partition this kernel was started
+# from (its built-in initrd=, unpacked over this initramfs as /etc/medium-check). A damaged stick, or
+# another disk that carries the label, is refused or gives read errors instead of wrong programs.
+# Whoever can change the medium can change its kernel too: compare the ISO's signed SHA256.
 export PATH=/usr/bin
 [ -e /usr/bin/sh ] || /usr/bin/busybox --install -s /usr/bin
 mountpoint -q /dev || mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev
@@ -84,6 +90,7 @@ rescue() {
 
 # a retry starts over: what the try before mounted goes (with whatever it moved there)
 umount -l /mnt/medium 2>/dev/null
+medium-open -d 2>/dev/null
 losetup -d /dev/loop0 2>/dev/null
 umount -l /mnt/ventoy 2>/dev/null
 
@@ -197,7 +204,21 @@ $label: $found
 It starts only when one does: remove the others, then 'exit'." ;;
     esac
 fi
-mount -t iso9660 -o ro "$found" /mnt/medium || rescue "$found cannot be mounted: the ISO may be damaged (compare its SHA256)."
+from=$found again="
+Write the ISO again and compare its SHA256. To start it as it is, without the check:
+type 'touch /unchecked', then 'exit'."
+if [ -e /unchecked ]; then
+    echo "cig: the install medium is NOT checked"
+else
+    check= version= root= blocks= tree=
+    read -r check version root blocks tree 2>/dev/null < /etc/medium-check
+    [ "$check $version" = "cig-medium 1" ] || rescue "the kernel was started without the medium's
+checksum (EFI/cig/medium.cpio beside it).$again"
+    from=$(medium-open "$found" "$root" "$blocks" "$tree") || rescue "$found cannot be checked (above):
+the medium is not complete.$again"
+fi
+mount -t iso9660 -o ro "$from" /mnt/medium || rescue "$found is not what this kernel belongs to:
+the medium is damaged, or was changed.$again"
 if [ -n "$vpath" ]; then
     echo "cig: install medium on $dev: $(printf %s "$vpath" | clean)"
 else

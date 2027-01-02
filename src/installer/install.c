@@ -169,18 +169,47 @@ void install_cleanup(void)
 	cleanup_mounts();
 }
 
-/* is this device a partition of the disk the live system runs from? Any disk can have a partition with
- * the medium's label */
+/* the first entry of a folder, NULL: it has none */
+static char *first_in(const char *path)
+{
+	DIR *d = opendir(path);
+	struct dirent *de = NULL;
+	while (d && (de = readdir(d)) && (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")))
+		;
+	char *name = de ? xstrdup(de->d_name) : NULL;
+	if (d)
+		closedir(d);
+	return name;
+}
+
+/* the /sys folder of the disk the live system runs from, NULL: not known. It sees that disk through
+ * the kernel's check (dm-verity): "slaves" names the one below */
+static char *live_disk(void)
+{
+	struct stat root;
+	if (stat("/", &root) != 0)
+		return NULL;
+	char *r = xasprintf("/sys/dev/block/%u:%u", major(root.st_dev), minor(root.st_dev));
+	char *below = xasprintf("%s/slaves", r), *name = first_in(below);
+	if (name) {
+		free(r);
+		r = xasprintf("%s/%s", below, name);
+	}
+	char *disk = realpath(r, NULL);
+	free(r); free(below); free(name);
+	return disk;
+}
+
+/* is this device a partition of that disk? Any disk can have a partition with the medium's label */
 static bool on_medium(const char *dev)
 {
-	struct stat root, st;
-	if (stat("/", &root) != 0 || stat(dev, &st) != 0 || !S_ISBLK(st.st_mode))
+	struct stat st;
+	if (stat(dev, &st) != 0 || !S_ISBLK(st.st_mode))
 		return false;
-	char *r = xasprintf("/sys/dev/block/%u:%u", major(root.st_dev), minor(root.st_dev));
 	char *p = xasprintf("/sys/dev/block/%u:%u/..", major(st.st_rdev), minor(st.st_rdev));
-	char *disk = realpath(r, NULL), *of = realpath(p, NULL);
+	char *disk = live_disk(), *of = realpath(p, NULL);
 	bool yes = disk && of && !strcmp(disk, of);
-	free(r); free(p); free(disk); free(of);
+	free(p); free(disk); free(of);
 	return yes;
 }
 
@@ -321,33 +350,20 @@ static bool disk_in_use(const char *table, const char *disk)
 	return used;
 }
 
-/* does a dir hold anything but . and ..? */
-static bool dir_has_entries(const char *path)
-{
-	DIR *d = opendir(path);
-	struct dirent *de;
-	bool any = false;
-	while (d && !any && (de = readdir(d)))
-		any = strcmp(de->d_name, ".") && strcmp(de->d_name, "..");
-	if (d)
-		closedir(d);
-	return any;
-}
-
 /* is the disk or one of its partitions held by device-mapper or md (an open LUKS container,
  * LVM, RAID)? Its mounts and swaps show up as /dev/dm-N or /dev/mdN, not as the disk */
 static bool disk_held(const char *disk)
 {
 	char *p = xasprintf("/sys/block/%s", disk), *h = xasprintf("%s/holders", p);
-	bool held = dir_has_entries(h);
+	char *by = first_in(h);
 	DIR *d = opendir(p);
 	struct dirent *de;
-	while (d && !held && (de = readdir(d))) {
+	while (d && !by && (de = readdir(d))) {
 		char *dev = xasprintf("/dev/%s", de->d_name);
 		if (strcmp(de->d_name, disk) && on_disk(dev, disk)) {   /* a partition's folder */
 			free(h);
 			h = xasprintf("%s/%s/holders", p, de->d_name);
-			held = dir_has_entries(h);
+			by = first_in(h);
 		}
 		free(dev);
 	}
@@ -355,6 +371,8 @@ static bool disk_held(const char *disk)
 		closedir(d);
 	free(h);
 	free(p);
+	bool held = by;
+	free(by);
 	return held;
 }
 
@@ -364,6 +382,11 @@ const char *disk_busy(const char *disk)
 		return "it has mounted partitions; unmount them first";
 	if (disk_in_use("/proc/swaps", disk))
 		return "a swap partition on it is in use; swapoff it first";
+	char *live = live_disk();
+	bool own = live && !strcmp(strrchr(live, '/') + 1, disk);
+	free(live);
+	if (own)
+		return "this system runs from it";
 	if (disk_held(disk))
 		return "device-mapper or RAID uses it (LUKS, LVM, md); close it first";
 	/* anything else that holds the disk or a partition of it, also where /proc/mounts does not
