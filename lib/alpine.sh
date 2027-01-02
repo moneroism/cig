@@ -153,6 +153,17 @@ alpine_find() {
 
 field() { sed -n "s/^$1://p" <<< "$2" | head -n1; }
 
+# alpine_provider <name>: prov = the package of this name, or the first that provides it (so:..., cmd:..., pkgconfig)
+alpine_provider() {
+    if alpine_find P "$1"; then prov=$1
+    elif alpine_find p "$1"; then prov=$(field P "$FOUND_REC")
+    else return 1; fi
+}
+# alpine_also <Alpine's name>: this package too, and among the dependencies (deps) of the one being imported
+alpine_also() { alpine_import "$1"; deps="$deps $(alpine_name "$1")"; }
+# uniq_words <words>: each word once, the first time it comes
+uniq_words() { tr ' ' '\n' <<< "$1" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//'; }
+
 # alpine_tmp: a folder to unpack in, on the disk: /tmp is memory, and a game's data are larger than that
 # (SuperTuxKart: 700 MB). In a build it is the build's own, which the build user may write to
 alpine_tmp() {
@@ -494,8 +505,9 @@ EOF
 # apart_loader_recipe: alpine-app-loader, the folder's loader (cig's musl under another name) and
 # its library list
 apart_loader_recipe() {
-    mkdir -p "${ALPINE_OUT:-$CIG_VAR/local/packages}/alpine-app-loader"
-    cat > "${ALPINE_OUT:-$CIG_VAR/local/packages}/alpine-app-loader/recipe" <<EOF
+    local out; out=$(alpine_out)/alpine-app-loader
+    mkdir -p "$out"
+    cat > "$out/recipe" <<EOF
 # alpine-app-loader - what Alpine's desktop programs start with (lib/alpine.sh, docs/alpine.md)
 name=alpine-app-loader
 version=1
@@ -611,7 +623,7 @@ alpine_uncircle() {   # "name dep dep ..." a line, on stdin; the same, without c
 alpine_settle() {
     local n deps r file2
     while read -r n deps; do
-        r="${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe"
+        r=$(alpine_out)/$n/recipe
         sed -i "s|^depends=.*|depends=\"$deps\"|" "$r"
         # packed earlier, when this system had other libraries: the package must name today's
         file2="$CIG_VAR/pkgs/$n-$(sed -n 's/^version=//p' "$r")-$(sed -n 's/^rel=//p' "$r").tar.gz"
@@ -623,6 +635,7 @@ alpine_settle() {
 
 ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=
 ALPINE_OUT=   # where recipes are written; empty: $CIG_VAR/local/packages
+alpine_out() { echo "${ALPINE_OUT:-$CIG_VAR/local/packages}"; }
 # a folder, while several programs are read in one go: what was found out about a library they
 # share (its recipe, its dependencies, whom to read next), the same for all of them
 ALPINE_KEPT=
@@ -638,7 +651,7 @@ alpine_shares() {
     local d r f
     for d in $1; do
         case "$d" in alpine-app-*-data|alpine-app-*-common|alpine-app-*-shared|alpine-app-*-assets) ;; *) continue ;; esac
-        r="${ALPINE_OUT:-$CIG_VAR/local/packages}/$d/recipe"
+        r=$(alpine_out)/$d/recipe
         f="$CIG_VAR/sources/$(sed -n 's/^source="\([^:"]*\)::.*/\1/p' "$r")"
         # the system's own folders stay the system's; the names go into a recipe: nothing odd
         { gzip -dc "$f" | tar -tf - 2>/dev/null || true; } | sed -n 's,^\(\./\)\{0\,1\}usr/share/\([A-Za-z0-9+._-]*\)/.*,\2,p'
@@ -652,7 +665,7 @@ alpine_checked() {
 }
 # alpine_import <name>: a local recipe alpine-<name> (and for what it needs), then built
 alpine_import() {
-    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra walk= keep= shares=
+    local want=$1 repo rec P V C D L T url file sum deps d dn owner prov n t loader extra out walk= keep= shares=
     case "$ALPINE_DONE" in *" $want "*) return 0 ;; esac
     ALPINE_DONE="$ALPINE_DONE$want "
     if [ -n "$ALPINE_KEPT" ] && [ -n "$ALPINE_APART" ] && ! alpine_top "$want"; then
@@ -721,10 +734,8 @@ alpine_import() {
                 # PipeWire in its place, as Alpine offers it: two sound servers would want one card
                 pulseaudio) dn=pipewire-pulse ;;
             esac
-            if alpine_find P "$dn"; then prov=$dn
-            elif alpine_find p "$dn"; then prov=$(field P "$FOUND_REC")
-            else die "$P needs $dn: nothing in Alpine provides it"; fi
-            alpine_import "$prov"; deps="$deps $(alpine_name "$prov")" walk="$walk $prov"
+            alpine_provider "$dn" || die "$P needs $dn: nothing in Alpine $ALPINE_BRANCH provides it"
+            alpine_also "$prov"; walk="$walk $prov"
             continue
         fi
         case "$dn" in
@@ -732,48 +743,44 @@ alpine_import() {
             so:*)
                 if owner=$(farm_owner "lib/${dn#so:}") && ! to_refresh "$owner"; then deps="$deps $owner"
                 else
-                    alpine_find p "$dn" || die "$P needs $dn: nothing in Alpine provides it"
-                    if own_libs "$FOUND_REC"; then deps="$deps gcc-libs"; continue; fi
-                    prov=$(field P "$FOUND_REC")
-                    alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")"
+                    alpine_provider "$dn" || die "$P needs $dn: nothing in Alpine $ALPINE_BRANCH provides it"
+                    if own_libs "$FOUND_REC"; then deps="$deps gcc-libs"; else alpine_also "$prov"; fi
                 fi ;;
             cmd:*)
                 ! has_cmd "${dn#cmd:}" || to_refresh "$(farm_owner "bin/${dn#cmd:}")" || continue
-                alpine_find p "$dn" || die "$P needs $dn: nothing in Alpine provides it"
-                prov=$(field P "$FOUND_REC")
-                alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")" ;;
+                alpine_provider "$dn" || die "$P needs $dn: nothing in Alpine $ALPINE_BRANCH provides it"
+                alpine_also "$prov" ;;
             pc:*) ;;                       # build-time only
             ncurses-terminfo*) deps="$deps ncurses" ;;   # fish: the same files are in cig's ncurses
             /*) [ -e "${SMOKE_ROOT:-}$dn" ] || warn "$P wants $dn, which this system does not have" ;;
             *)
                 if [ -f "$CIG_REPO/packages/$dn/recipe" ]; then deps="$deps $dn"
                 else   # a package, or a name some package provides (pkgconfig: pkgconf)
-                    if alpine_find P "$dn"; then prov=$dn
-                    elif alpine_find p "$dn"; then prov=$(field P "$FOUND_REC")
-                    else die "$P needs $dn: no such package in Alpine $ALPINE_BRANCH, and none provides it"; fi
+                    alpine_provider "$dn" || die "$P needs $dn: nothing in Alpine $ALPINE_BRANCH provides it"
                     if [ -f "$CIG_REPO/packages/$prov/recipe" ]; then deps="$deps $prov"
                     elif own_libs "$FOUND_REC"; then deps="$deps gcc-libs"
-                    else alpine_import "$prov"; deps="$deps alpine-$(tr 'A-Z' 'a-z' <<< "$prov")"; fi
+                    else alpine_also "$prov"; fi
                 fi ;;
         esac
     done
     loader=/lib/alpine/lib/ld.so
     if [ -n "$ALPINE_APART" ] && alpine_top "$P"; then
         while extra=$(alpine_extras | sed -n 1p); [ -n "$extra" ]; do   # one may bring the next
-            alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
+            alpine_also "$extra"
         done
     fi
     if [ -n "$ALPINE_APART" ]; then
         case " $ALPINE_NO_HARDENED_MALLOC " in *" $P "*)
             loader=/lib/alpine/lib/ldp.so
-            alpine_import musl; deps="$deps alpine-app-musl" walk="$walk musl" ;;
+            alpine_also musl; walk="$walk musl" ;;
         esac
     fi
-    deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
+    deps=$(uniq_words "$deps")
 
     ALPINE_DEPS[$n]=$deps
-    mkdir -p "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n"
-    cat > "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe" <<EOF
+    out=$(alpine_out)/$n/recipe
+    mkdir -p "${out%/*}"
+    cat > "$out" <<EOF
 # $n - $T
 # Imported from Alpine Linux by cigbuild alpine ($(date -u +%Y-%m-%d)): $P $V, Alpine $ALPINE_BRANCH
 # $repo, x86_64. Alpine's build, not compiled here. Checked: the index's signature, the
@@ -812,9 +819,9 @@ EOF
                 apart_caches | sed "s|^post_install() {\$|&\n    chown root:root $ALPINE_ROOT/lib/$P/chrome-sandbox \&\& chmod 4755 $ALPINE_ROOT/lib/$P/chrome-sandbox \|\| return 1|" ;;
             *) apart_caches ;;
         esac
-    fi >> "${ALPINE_OUT:-$CIG_VAR/local/packages}/$n/recipe"
+    fi >> "$out"
     if [ -n "$keep" ]; then
-        mkdir -p "$keep"; echo "$deps" > "$keep/deps"; echo "$walk" > "$keep/walk"; cp "$ALPINE_OUT/$n/recipe" "$keep/recipe"
+        mkdir -p "$keep"; echo "$deps" > "$keep/deps"; echo "$walk" > "$keep/walk"; cp "$out" "$keep/recipe"
     fi
     # in an update one line for each program instead (alpine_refresh): hundreds of these looked like a new system
     [ -n "$ALPINE_KEPT" ] || info "$n: recipe $CIG_VAR/local/packages/$n/recipe (depends: ${deps:-nothing})"
@@ -826,18 +833,19 @@ EOF
 # set's programs ("program" in alpine-sets) are the packages that smoke add gives: one copy of each.
 # A "system" set is not apart: what smoke add <package> gives, and no caches for desktop programs
 alpine_set() {
-    local n=alpine-set-$1 list p extra deps= apart=1 out="${ALPINE_OUT:-$CIG_VAR/local/packages}" version
+    local n=alpine-set-$1 list p extra deps= apart=1 out version
+    out=$(alpine_out)
     list=$(awk -v s="$1" '!/^#/ && $1 == s { print $2 }' "$CIG_REPO/alpine-sets")
     [ -n "$list" ] || die "$1: no such set (alpine-sets)"
     ALPINE_TOP=$(awk -v s="$1" '!/^#/ && $1 == s && $3 == "program" { printf "%s ", $2 }' "$CIG_REPO/alpine-sets")
     ! awk -v s="$1" '!/^#/ && $1 == s && $3 == "system" { f = 1 } END { exit !f }' "$CIG_REPO/alpine-sets" || apart=
     ALPINE_DONE=" " ALPINE_APART=$apart ALPINE_DEPS=()
     [ -z "$apart" ] || apart_loader_recipe
-    for p in $list; do alpine_import "$p"; deps="$deps $(alpine_name "$p")"; done
+    for p in $list; do alpine_also "$p"; done
     while [ -n "$apart" ] && extra=$(alpine_extras | sed -n 1p) && [ -n "$extra" ]; do
-        alpine_import "$extra"; deps="$deps $(alpine_name "$extra")"
+        alpine_also "$extra"
     done
-    deps=$(tr ' ' '\n' <<< "$deps" | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
+    deps=$(uniq_words "$deps")
     # its version changes with any of theirs: then what cig prepares from their files is made again
     version=$(for p in "${!ALPINE_DEPS[@]}"; do echo "$p $(sed -n 's/^version=//p' "$out/$p/recipe")"; done | sort | cksum | cut -d' ' -f1)
     ALPINE_DEPS[$n]=$deps
@@ -954,7 +962,7 @@ alpine_refresh() {
 alpine_read() {
     case "$1" in set-*) alpine_set "${1#set-}"; return ;; esac
     ALPINE_DONE=" " ALPINE_APART= ALPINE_TOP=$1 ALPINE_DEPS=()
-    alpine_import "$1" && alpine_settle "alpine-$(tr 'A-Z' 'a-z' <<< "$1")"
+    alpine_import "$1" && alpine_settle "$(alpine_name "$1")"
 }
 
 alpine_main() {
