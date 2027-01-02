@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://ciglinux.org"><b>ciglinux.org</b></a> · <a href="https://ciglinux.org/wiki/">Wiki</a> · <a href="https://ciglinux.org/wiki/install.html">Install</a> · <a href="https://ciglinux.org/faq.html">FAQ</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/moneroism/cig/releases"><img alt="release" src="https://img.shields.io/github/v/release/moneroism/cig?include_prereleases&label=release"></a>
   <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/moneroism/cig"></a>
   <a href="https://github.com/moneroism/cig/commits/main"><img alt="last commit" src="https://img.shields.io/github/last-commit/moneroism/cig"></a>
