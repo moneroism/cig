@@ -242,7 +242,7 @@ static void components_screen(struct state *s)
 		ui_checklist("Components: start at boot",
 		             "These run in the background and connect to their network whenever they run. Ticked: "
 		             "started at every boot. Not ticked: only installed.\n"
-		             "Later: ln -s /etc/sv/<name> /etc/service/ starts one now and at every boot.", names, on, nask);
+		             "Later: ln -s /etc/sv/<name> /etc/service/, then smoke services: it starts now and at every boot.", names, on, nask);
 		nask = 0;
 		for (int i = 0; i < s->ncomp; i++)
 			if (comp_in(s, i) && s->comps[i].ask_start)
